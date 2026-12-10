@@ -7,6 +7,7 @@ import {
   numbersNotInSource,
   padding,
   pinSupplied,
+  aliasable,
   aliasText,
   unaliasSheet,
   rateMoved,
@@ -2289,4 +2290,133 @@ await test('long supplied ids: the real job ids round-trip through aliases', asy
     unaliasSheet(sheetOf, real).facts.map((x) => x.id),
     real.map((x) => x.id),
   );
+});
+
+// ---------- ids that must not be aliased, and a sheet un-aliased once ----------
+const textOf = (i: number): string => SUPPLIED[i]?.text ?? '';
+const derivedOf = (): Fact[] => SHEET.facts.filter((x) => x.source === 'derived');
+// a run whose supplied facts have `ids`; M3 answers with `shown` (what it was shown) for the same three facts
+async function suppliedRun(
+  ids: string[],
+  shown: string[],
+  more: Record<string, unknown> = {},
+  brief = BRIEF,
+) {
+  const supplied = ids.map((id, i) => ({ id, text: textOf(i) }));
+  const facts = [
+    ...shown.map((id, i) => ({ id, text: textOf(i), source: 'supplied' as const })),
+    ...derivedOf(),
+  ];
+  const ok = checked({ facts: facts.map((x) => ({ id: x.id, verdict: 'ok' })) });
+  const at = (id: string): string => (id === 'f1' ? shown[0] : id === 'f2' ? shown[1] : id) ?? id;
+  const spine = { ...SPINE, shots: SPINE.shots.map((x) => ({ ...x, facts: x.facts.map(at) })) };
+  const out = await runWriter(
+    {
+      ...reviewed({ shots: [] }),
+      facts: { ...SHEET, facts },
+      spine,
+      factcheck: ok,
+      'factcheck-2': ok,
+      ...more,
+    },
+    brief,
+    {},
+    {
+      supplied,
+      refBlock: () => `\n\nREFERENCE\n${supplied.map((x) => `${x.id}: ${x.text}`).join('\n')}`,
+    },
+  );
+  return { ...out, supplied };
+}
+
+await test('supplied ids that look like aliases (s2, s1, s3) are not aliased and keep their own texts', async () => {
+  assert.equal(aliasable([{ id: 's2', text: 'a' }]), false);
+  const { story, calls, supplied } = await suppliedRun(['s2', 's1', 's3'], ['s2', 's1', 's3']);
+  for (const x of supplied) assert.equal(story.facts.find((y) => y.id === x.id)?.text, x.text);
+  assert.ok(
+    calls
+      .find((c) => c.step === 'facts#1')
+      ?.system.includes(`s2: ${textOf(0)}\ns1: ${textOf(1)}\ns3: ${textOf(2)}`),
+    'the REFERENCE reaches M3 as it was',
+  );
+  assert.doesNotMatch(userMessage(calls, 'facts#1'), /short: s1/);
+});
+
+await test('plain supplied ids (1, 2, 3) leave the brief and the texts byte for byte as they were', async () => {
+  const brief = 'Compare 1 mm with 2 hairs and 3 atoms';
+  const { story, calls, supplied } = await suppliedRun(['1', '2', '3'], ['1', '2', '3'], {}, brief);
+  assert.ok(userMessage(calls, 'facts#1').startsWith(`Brief: ${brief}\n`));
+  assert.ok(calls.find((c) => c.step === 'facts#1')?.system.includes(`1: ${textOf(0)}\n2: `));
+  for (const x of supplied) assert.equal(story.facts.find((y) => y.id === x.id)?.text, x.text);
+});
+
+await test('long ids in a different order: the sheet is un-aliased once and every check sees the right fact', async () => {
+  const ids = LONG.map((x) => x.id).reverse();
+  const { story, supplied } = await suppliedRun(ids, ['s1', 's2', 's3']);
+  assert.deepEqual(
+    story.facts.filter((x) => x.source === 'supplied').map((x) => [x.id, x.text]),
+    supplied.map((x) => [x.id, x.text]),
+  );
+  assert.deepEqual(story.shots[0]?.facts, [ids[0]]);
+});
+
+await test('a fact-check claim "s1: ..." (an alias or a colon id) reaches the shots that use the fact', async () => {
+  for (const ids of [LONG.map((x) => x.id), ['doc:3', 'doc:4', 'doc:5']]) {
+    const shown = ids[0]?.length === 45 ? ['s1', 's2', 's3'] : ids;
+    const claim = `${shown[0] ?? ''}: ${textOf(0)}`;
+    const bad = checked({
+      facts: [...shown, 'f3', 'f4', 'f6'].map((id) => ({ id, verdict: 'ok' })),
+      problems: [{ shot: 'sheet', kind: 'wrong', claim, problem: 'it is off', fix: '' }],
+    });
+    const { calls } = await suppliedRun(ids, shown, {
+      factcheck: bad,
+      'factcheck-2': bad,
+      'script-fix': { shots: [] },
+      'script-fix-2': { shots: [] },
+    });
+    assert.ok(
+      calls.some((c) => c.step.startsWith('script-fix')),
+      `the sheet claim of ${ids.join()} reached a shot`,
+    );
+  }
+});
+
+await test('long ids: facts-answer adds a supplied fact by its alias', async () => {
+  const hair = { id: `claim-${'d'.repeat(40)}`, text: 'A human hair is about 0.1 mm wide' };
+  const supplied = [...LONG, hair];
+  const noAnswer = {
+    ...VIEWER,
+    answers_request: 'no: it never says how wide a hair is',
+    want: 'hair',
+  };
+  const bigger = {
+    ...SHEET_ALIASED,
+    facts: [
+      ...SHEET_ALIASED.facts.slice(0, 3),
+      { id: 's4', text: hair.text, source: 'supplied' },
+      ...SHEET_ALIASED.facts.slice(3),
+    ],
+  };
+  const ok = checked({
+    facts: [...bigger.facts.map((x) => ({ id: x.id, verdict: 'ok' }))],
+  });
+  const { story } = await runWriter(
+    {
+      ...reviewed({ shots: [] }),
+      facts: SHEET_ALIASED,
+      spine: SPINE_ALIASED,
+      viewer: noAnswer,
+      'facts-answer': bigger,
+      'spine-revise': SPINE_ALIASED,
+      factcheck: ok,
+      'factcheck-2': ok,
+      'factcheck-2-again': ok,
+    },
+    BRIEF,
+    {},
+    { supplied },
+  );
+  assert.equal(story.facts.filter((x) => x.id === hair.id).length, 1);
+  assert.equal(story.facts.find((x) => x.id === hair.id)?.text, hair.text);
+  assert.ok(!story.facts.some((x) => /^s\d$/.test(x.id)));
 });

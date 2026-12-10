@@ -39,6 +39,7 @@ export interface SuppliedFact {
 export function pinSupplied(f: FactSheet, supplied: SuppliedFact[]): FactSheet;
 // M3 reads the caller's ids as short aliases s1, s2, ... (supplied order); code maps them back before the sheet is checked
 export function aliasOf(i: number): string;
+export function aliasable(supplied?: SuppliedFact[] | null): boolean;
 export function aliasText(text: string, supplied: SuppliedFact[]): string;
 export function unaliasAnswer<T>(o: T, supplied: SuppliedFact[]): T;
 // the sheet's aliases become the caller's ids and a repeated supplied fact is dropped (the first stays)
