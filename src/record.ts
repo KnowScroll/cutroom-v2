@@ -27,6 +27,9 @@ export const Job = z.object({
   error: z.string().nullable(),
   /** The process running the job (design §8): another process resumes it only when this pid is dead. */
   owner: z.object({ pid: z.number().int() }).nullable().default(null),
+  /** The caller's own key for this order (POST /reels `request_id`) and the sha256 of the canonical body it came with. */
+  request_id: z.string().nullable().default(null),
+  body_sha: z.string().nullable().default(null),
 });
 export type Job = z.infer<typeof Job>;
 
@@ -304,6 +307,7 @@ export async function createJob(
   varDir: string,
   request: JobRequest,
   now = new Date(),
+  caller: { request_id: string; body_sha: string } | null = null,
 ): Promise<Job> {
   const parsed = JobRequest.parse(request);
   const base = `${stamp(now)}-${slugOf(parsed.request)}`;
@@ -328,6 +332,8 @@ export async function createJob(
       finished: null,
       error: null,
       owner: null,
+      request_id: caller?.request_id ?? null,
+      body_sha: caller?.body_sha ?? null,
     };
     await writeJson(join(runDir(varDir, id), 'job.json'), job);
     return job;

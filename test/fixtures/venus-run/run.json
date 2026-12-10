@@ -1,0 +1,743 @@
+{
+  "id": "20261127-013542-why-a-day-on-venus-is-longer-than-its-ye",
+  "request": { "request": "why a day on Venus is longer than its year" },
+  "intake": {
+    "template": "globe-zoom-explainer",
+    "fit": "good",
+    "reason": "The request is about a place on Earth... rather, about a planet's rotation and orbit compared through real measured values, which fits the globe camera measuring sizes and durations on a world; the location-and-measurement structure carries the comparison directly.",
+    "audience": "General-curious viewers who know basic astronomy (planets orbit, spin on axis) but not Venus's numbers.",
+    "goal": "The viewer should understand that Venus rotates once every 243 Earth days while its orbit takes only 225 days, so its day is longer than its year, and feel the surprising satisfaction of that fact clicking.",
+    "tone": "Wry, calm, lightly amazed",
+    "seconds": 45
+  },
+  "git_commit": "6228a1f58c5bf3dbca9fd6ac575ce55047f73015",
+  "sync_conflicts": [],
+  "cuts": [
+    {
+      "n": 1,
+      "dir": "C:\\Users\\XZNON\\cutroom-v2\\var\\runs\\20261127-013542-why-a-day-on-venus-is-longer-than-its-ye\\reel-v1",
+      "template": "globe-zoom-explainer",
+      "template_sha": "ba103e2662faef2bcf5168d925000d2571363492af20445e258bcdfd1e84e400",
+      "voice_model": "heygen (heygen/heygen-voice-1-turbo:free)",
+      "film_s": 44.338,
+      "wall_s": 307,
+      "engine_cost": {
+        "story": { "usd": 0.0203, "tokens_in": 20019, "tokens_out": 9229 },
+        "plan": { "usd": 0.0076, "tokens_in": 12676, "tokens_out": 3186 },
+        "kit": { "usd": 0.0158, "tokens_in": 10275, "tokens_out": 10372 },
+        "assets": { "usd": 0.0083, "tokens_in": 12777, "tokens_out": 3711 },
+        "sprite sheet": { "usd": 0.0099, "tokens_in": 21978, "tokens_out": 2763 },
+        "shots": { "usd": 0.0638, "tokens_in": 72439, "tokens_out": 27619 },
+        "voice": { "usd": 0, "tokens_in": 0, "tokens_out": 0 },
+        "music": { "usd": 0, "tokens_in": 0, "tokens_out": 0 },
+        "earlier attempts": { "usd": 0.00009347999999999999, "tokens_in": 374, "tokens_out": 10 }
+      },
+      "gates": [
+        {
+          "name": "format",
+          "value": "1080x1920, 30 fps, audio, 44.33 s (timeline 44.34 s)",
+          "threshold": "1080x1920, 30 fps, audio stream, duration = timeline total +-0.1 s",
+          "pass": true,
+          "mode": "block"
+        },
+        {
+          "name": "shipped_failing",
+          "value": "none",
+          "threshold": "none",
+          "pass": true,
+          "mode": "block"
+        },
+        { "name": "voice_pitch", "value": 4.15, "threshold": 4, "pass": true, "mode": "block" },
+        { "name": "music_fit", "value": true, "threshold": true, "pass": true, "mode": "block" },
+        {
+          "name": "voice_over_music",
+          "value": 11.7,
+          "threshold": "10-14",
+          "pass": true,
+          "mode": "block"
+        },
+        { "name": "same_view", "value": 0, "threshold": "<= 14 s", "pass": true, "mode": "block" },
+        { "name": "frame0", "value": 0.189, "threshold": ">= 0.05", "pass": true, "mode": "block" },
+        { "name": "blank", "value": 0, "threshold": "none", "pass": true, "mode": "block" },
+        {
+          "name": "balance",
+          "value": { "lower_half": 0.23, "centre": 0.38 },
+          "threshold": "lower half >= 0.33, centre 0.42-0.62",
+          "pass": false,
+          "mode": "info"
+        },
+        { "name": "flat", "value": 0.66, "threshold": "<= 0.60", "pass": false, "mode": "block" },
+        {
+          "name": "static_band",
+          "value": 6,
+          "threshold": "<= 14 s",
+          "pass": true,
+          "mode": "block"
+        },
+        {
+          "name": "alive",
+          "value": { "gap_s": 5.4, "still": 0.45 },
+          "threshold": "gap <= 3 s, still <= 0.20",
+          "pass": false,
+          "mode": "info"
+        }
+      ],
+      "review": {
+        "approve": false,
+        "summary": "The cut has the right structure and factual arc, but it is not publishable because the flat-visualization blocking gate fails and several shots show a generic Earth map with Venus plotted on Africa rather than a recognizable Venus measurement.",
+        "scores": { "hook": 3, "clarity": 2, "visual": 2, "pacing": 3, "audio": 4, "fit": 3 },
+        "notes": {
+          "lines": {
+            "4": [
+              {
+                "who": "chris",
+                "text": "That tighter path takes just two hundred and twenty-five Earth days."
+              }
+            ],
+            "6": [
+              {
+                "who": "chris",
+                "text": "But its solar day is only one hundred sixteen point seven five Earth days."
+              }
+            ],
+            "7": [
+              {
+                "who": "chris",
+                "text": "Its spin takes eighteen days longer than its orbit, so its day outlasts its year."
+              }
+            ]
+          },
+          "assets": {
+            "globe": "The asset is an Earth globe, but every shot needs Venus and its orbit rather than Earth geography. Redraw the hero as a distinct Venus globe with a smooth ochre-gold cloud surface, subtle cream swirling cloud bands, shallow polar brighter regions, a warm shadow along the lower-right rim, a cool pale-blue atmosphere halo, and no recognisable continents, coastlines, country borders, or Earth graticule. Keep the rim outline consistent and centred so it remains a clean named planetary silhouette in every shot."
+          },
+          "shots": {
+            "1": "0.0-3.5 s: the frame initially shows an Earth globe and later places a tiny orange buoy on Africa, so the picture does not identify Venus. Replace the globe with the Venus asset, enlarge it to roughly 70% of frame height, and reveal a gold orbital highlight or gold planetary glow around Venus rather than a buoy on a map. Keep the title above it and hold the final composition for at least 0.8 s.",
+            "2": "0.3-4.4 s: the camera dives into a map of Africa and drops a buoy over the ocean, making Venus look like a location on Earth. Replace the geographic dive with a smooth zoom toward the Venus globe; show a small gold orbital path around it and a compact VENUS label beside the planet. Keep the marker off the surface and use the gold path as the subject-specific clue.",
+            "3": "0.3-4.2 s: the gold line does not depict an orbit around the Sun and appears only as a loose loop over Africa; the counter is partly hidden by the caption. Redraw this as a clean gold elliptical orbit surrounding the Venus globe, with the Sun represented by a small gold point at one side of the orbit and a node on Venus. Move the 225 DAYS counter fully into y 260-460 and keep it unobstructed for at least 0.8 s after it lands.",
+            "4": "0.3-4.2 s: the dashed Earth-orbit comparison is not visible, so the stated comparison cannot be read with sound off; the shot also repeats the 225-day fact from shot 3. Show two concentric orbital paths in one solar-system diagram: a smaller gold Venus orbit and a larger dashed white Earth orbit, with clear SUN, VENUS ORBIT, and EARTH ORBIT labels and no Earth globe occupying the view.",
+            "5": "0.3-4.8 s: the ice-blue ring reads as a halo around a buoy on Africa, not as Venus's rotation, and the 243-day counter appears to land at 241 in the sampled frame. Use the Venus globe as the hero, draw an ice-blue rotation arrow around its axis with a visible direction arrowhead, and place 243 DAYS fully at the top. Ensure the final counter reads exactly 243 and remains unchanged for the full ending hold.",
+            "6": "0.3-5.6 s: the orange 116.75-day catch is completely absent from all sampled frames, so the narration's key number has no visual support. Show an orange Sun-relative solar-day arc or directional marker distinct from the ice-blue sidereal-spin arrow, and reveal an ORANGE 116.75 DAYS counter at the top by the spoken number, then hold it for at least 0.8 s.",
+            "7": "0.3-5.1 s: the two measurement paths are absent from the sampled frames, leaving only a buoy and the two counters. Build a clear two-path comparison around the Venus globe: an ice-blue 225-day orbital ellipse and a gold 243-day rotation indication, each paired with its counter at the top. Keep both counters fully visible, separate from the caption, and hold the completed answer for at least 0.8 s.",
+            "8": "0.3-5.3 s: the ending shows an Earth globe with two short arcs over Africa rather than Venus, so it does not call back to the hook or answer visually. Pull back to the exact opening Venus composition, show the gold and ice-blue paths together around the Venus globe, and keep both counters fixed and fully readable from the first frame through at least the final two seconds."
+          }
+        },
+        "template_patch": []
+      },
+      "notes_applied": null,
+      "patch_applied": null,
+      "engine_rejections": [
+        "spine rejected: fact f6 is used in shots 3, 4: one fact, one shot (the hook may tease a fact one later shot explains; the last shot may call back the hook or the payoff)",
+        "spine rejected: fact f4 is used in shots 2, 4: one fact, one shot (the hook may tease a fact one later shot explains; the last shot may call back the hook or the payoff)",
+        "spine rejected: fact f5 is used in shots 3, 4: one fact, one shot (the hook may tease a fact one later shot explains; the last shot may call back the hook or the payoff)",
+        "spine rejected: fact f4 is used in shots 2, 4: one fact, one shot (the hook may tease a fact one later shot explains; the last shot may call back the hook or the payoff)",
+        "script rejected: \"cast\" needs \"narrator\" with a voice; shot 1 opens with a definition (\"Venus is the second planet from the Sun, and its day somehow outlasts its year?\"). Open with a hook instead (a surprising fact, a striking image or a question the viewer wants answered) and give the definition in the next line; the lines total 133 words; with 8 shots and their pauses the budget is 102 words (the narrator speaks about 2.98 words a second), about 12 per shot. Cut 31 words: shot 1 has 15, cut it to 12; shot 2 has 20, cut it to 12; shot 4 has 15, cut it to 12; shot 6 has 21, cut it to 12; shot 7 has 21, cut it to 12; shot 8 has 19, cut it to 12. Count each shot's words before returning.",
+        "script-revise rejected: shot 3: line \"So one full lap takes about 225 Earth days.\" has digits; write numbers as words, including inside names (write \"225\" as \"two hundred and twenty-five\"); shot 5: line \"But Venus itself spins once only every 243 Earth days.\" has digits; write numbers as words, including inside names (write \"243\" as \"two hundred and forty-three\"); shot 6: line \"And because Venus spins backwards, measured against the Sun, its solar day is 116.75 Earth days.\" has digits; write numbers as words, including inside names (write \"116.75\" in words); shot 7: line \"So its 243-day rotation is 18 days longer than its 225-day orbit, making its day outlast its year.\" has digits; write numbers as words, including inside names (write \"243\" as \"two hundred and forty-three\"; write \"18\" as \"eighteen\"; write \"225\" as \"two hundred and twenty-five\")",
+        "script-revise rejected: the lines total 131 words; with 8 shots and their pauses the budget is 106 words (the narrator speaks about 3.1 words a second), about 13 per shot. Cut 25 words: shot 2 has 18, cut it to 13; shot 6 has 21, cut it to 13; shot 7 has 24, cut it to 13; shot 8 has 23, cut it to 13. Count each shot's words before returning.",
+        "shot2 attempt 1: rejected: speaker \"chris\" is not anchored while talking: call h.anchor('chris', x, yAboveHead) every frame they are on screen",
+        "shot5 attempt 1: rejected: speaker \"chris\" is not anchored while talking: call h.anchor('chris', x, yAboveHead) every frame they are on screen",
+        "shot3 attempt 1: rejected: speaker \"chris\" is not anchored while talking: call h.anchor('chris', x, yAboveHead) every frame they are on screen",
+        "shot4 attempt 1: rejected: runtime error at lt=0.25s: h.cue(\"days\"): this shot's lines never say \"days\"; cue a word they say: \"Because Venus's orbit lies inside Earth's wider orbit around the Sun.\" (your code line 184: `const counterCue = h.cue(\"days\");`)",
+        "shot8 attempt 1: rejected: speaker \"chris\" is not anchored while talking: call h.anchor('chris', x, yAboveHead) every frame they are on screen",
+        "shot6 attempt 1: rejected: speaker \"chris\" is not anchored while talking: call h.anchor('chris', x, yAboveHead) every frame they are on screen; text \"VENUS\" runs to the frame edge (x 37 to 183), where phones and panels cut it off; keep text inside x 60 to 1020: shorten it or use a smaller font",
+        "shot7 attempt 1: rejected: speaker \"chris\" is not anchored while talking: call h.anchor('chris', x, yAboveHead) every frame they are on screen",
+        "shot4 attempt 2: rejected: after kit.bg you paint a solid rectangle over 100% of the frame, which hides the background's place: let kit.bg draw the room, walls and floor, and only add objects and characters on top (a tint must be a gradient or under 50% opacity); speaker \"chris\" is not anchored while talking: call h.anchor('chris', x, yAboveHead) every frame they are on screen"
+      ],
+      "credits": "# Credits and posting checklist\n\n- Music: \"Whimsy Groove\" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0, https://creativecommons.org/licenses/by/4.0/ (put this line in the post description; ISRC USUAN1100011 answers a Content ID claim)\n- Voice: synthetic (heygen/heygen-voice-1-turbo:free): tick the AI-label toggle on Reels and TikTok.\n"
+    },
+    {
+      "n": 2,
+      "dir": "C:\\Users\\XZNON\\cutroom-v2\\var\\runs\\20261127-013542-why-a-day-on-venus-is-longer-than-its-ye\\reel-v2",
+      "template": "globe-zoom-explainer",
+      "template_sha": "ba103e2662faef2bcf5168d925000d2571363492af20445e258bcdfd1e84e400",
+      "voice_model": "heygen (heygen/heygen-voice-1-turbo:free)",
+      "film_s": 43.059,
+      "wall_s": 93,
+      "engine_cost": {
+        "review round 0": { "usd": 0.0517, "tokens_in": 61684, "tokens_out": 22904 },
+        "voice": { "usd": 0, "tokens_in": 0, "tokens_out": 0 },
+        "music": { "usd": 0, "tokens_in": 0, "tokens_out": 0 }
+      },
+      "gates": [
+        {
+          "name": "format",
+          "value": "1080x1920, 30 fps, audio, 43.06 s (timeline 43.06 s)",
+          "threshold": "1080x1920, 30 fps, audio stream, duration = timeline total +-0.1 s",
+          "pass": true,
+          "mode": "block"
+        },
+        {
+          "name": "shipped_failing",
+          "value": "none",
+          "threshold": "none",
+          "pass": true,
+          "mode": "block"
+        },
+        { "name": "voice_pitch", "value": 4.29, "threshold": 4, "pass": true, "mode": "block" },
+        { "name": "music_fit", "value": true, "threshold": true, "pass": true, "mode": "block" },
+        {
+          "name": "voice_over_music",
+          "value": 11.3,
+          "threshold": "10-14",
+          "pass": true,
+          "mode": "block"
+        },
+        {
+          "name": "same_view",
+          "value": 19,
+          "threshold": "<= 14 s",
+          "pass": false,
+          "mode": "block"
+        },
+        { "name": "frame0", "value": 0.147, "threshold": ">= 0.05", "pass": true, "mode": "block" },
+        { "name": "blank", "value": 0, "threshold": "none", "pass": true, "mode": "block" },
+        {
+          "name": "balance",
+          "value": { "lower_half": 0.03, "centre": 0.3 },
+          "threshold": "lower half >= 0.33, centre 0.42-0.62",
+          "pass": false,
+          "mode": "info"
+        },
+        { "name": "flat", "value": 0.71, "threshold": "<= 0.60", "pass": false, "mode": "block" },
+        {
+          "name": "static_band",
+          "value": 19,
+          "threshold": "<= 14 s",
+          "pass": false,
+          "mode": "block"
+        },
+        {
+          "name": "alive",
+          "value": { "gap_s": 4.8, "still": 0.52 },
+          "threshold": "gap <= 3 s, still <= 0.20",
+          "pass": false,
+          "mode": "info"
+        }
+      ],
+      "review": {
+        "approve": false,
+        "summary": "The cut is not publishable because three blocking visual gates fail, and several shots misstate or contradict the brief’s intended Venus-day explanation despite the strong opening and clear final comparison.",
+        "scores": { "hook": 4, "clarity": 2, "visual": 2, "pacing": 2, "audio": 5, "fit": 2 },
+        "notes": {
+          "lines": {
+            "3": [
+              {
+                "who": "chris",
+                "text": "So one full lap around the Sun takes about two hundred and twenty-five Earth days."
+              }
+            ],
+            "5": [
+              {
+                "who": "chris",
+                "text": "But Venus itself turns once only every two hundred and forty-three Earth days."
+              }
+            ],
+            "6": [
+              {
+                "who": "chris",
+                "text": "Now here is the catch: Venus turns backward, so its solar day lasts one hundred sixteen point seven five Earth days."
+              }
+            ],
+            "7": [
+              {
+                "who": "chris",
+                "text": "So Venus needs two hundred and forty-three Earth days to turn once, but only two hundred and twenty-five to orbit the Sun. That makes its day eighteen days longer than its year."
+              }
+            ]
+          },
+          "assets": {
+            "globe": "The asset sheet shows a generic golden planet with faint wave-like lines, not a readable Earth map with continents, coastlines, borders and graticule. Redraw it as the actual orthographic Earth described by the kit, using real land, coast and border paths, with the land confined inside the globe."
+          },
+          "shots": {
+            "1": "0.0-1.2 s: the camera movement is visible, but the subject is presented as one generic golden globe rather than Earth and Venus in a readable solar-system relationship. Replace the generic globe with a small true Earth globe plus a distinct gold Venus point placed on its actual heliocentric path; keep the Earth large enough to be the hero while making Venus clearly separate from it.",
+            "2": "0.0-1.6 s: the zoom dives into the golden globe surface, and the buoy is absurdly tiny, so the picture does not show Venus or its place relative to Earth. Stage Earth as a readable globe, show the Sun and Venus’s closer orbit in profile, and drop the marker onto a clearly identifiable Venus point rather than onto the globe surface.",
+            "3": "0.3-4.3 s: the gold orbit is essentially absent and the gold counter never appears; the buoy and tiny node do not communicate a complete lap. Draw a closed gold orbit around the Sun, place Venus on it, animate the full circuit, and roll a large gold 225 DAYS counter at x 540, y 380 so it lands and holds.",
+            "4": "0.0-4.1 s: the comparison fails visually and factually: the opening frame shows 204 DAYS even though the narration says 225, the labels overlap the caption, and the nested orbit paths are not visible. Remove the 204 counter, show both Venus’s gold 225-day orbit and Earth’s larger dashed white orbit in the same solar-system view, and keep both labels above y 1440.",
+            "5": "0.3-5.0 s: the ice-blue ring appears only at the end and looks like an arbitrary oval, while the gold orbit disappears; the 243 DAYS counter also lands as 242 before settling. Make the blue spin ring visible and animated around Venus, keep the gold orbit simultaneously, and roll directly to exactly 243 DAYS with a readable hold.",
+            "6": "0.3-4.6 s: the subject and orange ring are absent, leaving an empty yellow field; the line also introduces a solar day that conflicts with the reel’s stated 243-day definition. Replace the shot with a visible Venus globe turning retrograde against a small directional spin arrow and the Sun’s direction, then show an orange 116.75 DAYS counter and label it as the solar day.",
+            "7": "0.3-6.0 s: the opening frames show only a buoy, while the matching rotation and orbit paths do not appear until the end and are hard to distinguish. Bring Venus and both paths into frame immediately, animate the gold 243-day spin indicator and ice-blue 225-day orbit separately, and reveal the counters by 0.8 s so their side-by-side comparison holds for the rest of the shot.",
+            "8": "0.0-6.9 s: the ending correctly holds both counters, but the visible blue oval does not match the stated gold 243-day rotation versus blue 225-day orbit, and the caption partly covers the globe during the pullback. Use distinct gold and ice-blue indicators with matching colors, place Venus and both paths above y 1440, and keep the whole-globe payoff visible and readable for the final two seconds."
+          }
+        },
+        "template_patch": []
+      },
+      "notes_applied": {
+        "lines": {
+          "4": [
+            {
+              "who": "chris",
+              "text": "That tighter path takes just two hundred and twenty-five Earth days."
+            }
+          ],
+          "6": [
+            {
+              "who": "chris",
+              "text": "But its solar day is only one hundred sixteen point seven five Earth days."
+            }
+          ],
+          "7": [
+            {
+              "who": "chris",
+              "text": "Its spin takes eighteen days longer than its orbit, so its day outlasts its year."
+            }
+          ]
+        },
+        "assets": {
+          "globe": "The asset is an Earth globe, but every shot needs Venus and its orbit rather than Earth geography. Redraw the hero as a distinct Venus globe with a smooth ochre-gold cloud surface, subtle cream swirling cloud bands, shallow polar brighter regions, a warm shadow along the lower-right rim, a cool pale-blue atmosphere halo, and no recognisable continents, coastlines, country borders, or Earth graticule. Keep the rim outline consistent and centred so it remains a clean named planetary silhouette in every shot."
+        },
+        "shots": {
+          "1": "0.0-3.5 s: the frame initially shows an Earth globe and later places a tiny orange buoy on Africa, so the picture does not identify Venus. Replace the globe with the Venus asset, enlarge it to roughly 70% of frame height, and reveal a gold orbital highlight or gold planetary glow around Venus rather than a buoy on a map. Keep the title above it and hold the final composition for at least 0.8 s.",
+          "2": "0.3-4.4 s: the camera dives into a map of Africa and drops a buoy over the ocean, making Venus look like a location on Earth. Replace the geographic dive with a smooth zoom toward the Venus globe; show a small gold orbital path around it and a compact VENUS label beside the planet. Keep the marker off the surface and use the gold path as the subject-specific clue.",
+          "3": "0.3-4.2 s: the gold line does not depict an orbit around the Sun and appears only as a loose loop over Africa; the counter is partly hidden by the caption. Redraw this as a clean gold elliptical orbit surrounding the Venus globe, with the Sun represented by a small gold point at one side of the orbit and a node on Venus. Move the 225 DAYS counter fully into y 260-460 and keep it unobstructed for at least 0.8 s after it lands.",
+          "4": "0.3-4.2 s: the dashed Earth-orbit comparison is not visible, so the stated comparison cannot be read with sound off; the shot also repeats the 225-day fact from shot 3. Show two concentric orbital paths in one solar-system diagram: a smaller gold Venus orbit and a larger dashed white Earth orbit, with clear SUN, VENUS ORBIT, and EARTH ORBIT labels and no Earth globe occupying the view.",
+          "5": "0.3-4.8 s: the ice-blue ring reads as a halo around a buoy on Africa, not as Venus's rotation, and the 243-day counter appears to land at 241 in the sampled frame. Use the Venus globe as the hero, draw an ice-blue rotation arrow around its axis with a visible direction arrowhead, and place 243 DAYS fully at the top. Ensure the final counter reads exactly 243 and remains unchanged for the full ending hold.",
+          "6": "0.3-5.6 s: the orange 116.75-day catch is completely absent from all sampled frames, so the narration's key number has no visual support. Show an orange Sun-relative solar-day arc or directional marker distinct from the ice-blue sidereal-spin arrow, and reveal an ORANGE 116.75 DAYS counter at the top by the spoken number, then hold it for at least 0.8 s.",
+          "7": "0.3-5.1 s: the two measurement paths are absent from the sampled frames, leaving only a buoy and the two counters. Build a clear two-path comparison around the Venus globe: an ice-blue 225-day orbital ellipse and a gold 243-day rotation indication, each paired with its counter at the top. Keep both counters fully visible, separate from the caption, and hold the completed answer for at least 0.8 s.",
+          "8": "0.3-5.3 s: the ending shows an Earth globe with two short arcs over Africa rather than Venus, so it does not call back to the hook or answer visually. Pull back to the exact opening Venus composition, show the gold and ice-blue paths together around the Venus globe, and keep both counters fixed and fully readable from the first frame through at least the final two seconds."
+        }
+      },
+      "patch_applied": null,
+      "engine_rejections": [
+        "shot1-rev attempt 1: rejected: the largest subject is only 0 px; the hero asset should be 400 to 900 px during its moment",
+        "shot4-rev attempt 1: rejected: runtime error at lt=0.25s: h.cue(\"inside\"): this shot's lines never say \"inside\"; cue a word they say: \"That tighter path takes just two hundred and twenty-five Earth days.\" (your code line 4: `const insideCue = h.cue(\"inside\");`)",
+        "shot6-rev attempt 1: rejected: not animated: frames at 55% and 80% of the shot are identical; keep things moving",
+        "shot1-rev attempt 2: rejected: the largest subject is only 0 px; the hero asset should be 400 to 900 px during its moment",
+        "shot5-rev attempt 1: rejected: speaker \"chris\" is not anchored while talking: call h.anchor('chris', x, yAboveHead) every frame they are on screen",
+        "shot4-rev attempt 2: rejected: the largest subject is only 0 px; the hero asset should be 400 to 900 px during its moment",
+        "shot6-rev attempt 2: rejected: not animated: frames at 55% and 80% of the shot are identical; keep things moving",
+        "shot6-rev attempt 3: rejected: not animated: frames at 55% and 80% of the shot are identical; keep things moving",
+        "shot1-rev attempt 3: rejected: runtime error at lt=0.25s: Failed to execute 'ellipse' on 'CanvasRenderingContext2D': 7 arguments required, but only 6 present. (your code line 77: `ctx.ellipse(i * 92, 24, 42, 250, 0, Math.PI * 2);`)",
+        "shot4-rev attempt 3: rejected: the largest subject is only 0 px; the hero asset should be 400 to 900 px during its moment"
+      ],
+      "credits": "# Credits and posting checklist\n\n- Music: \"Whimsy Groove\" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0, https://creativecommons.org/licenses/by/4.0/ (put this line in the post description; ISRC USUAN1100011 answers a Content ID claim)\n- Voice: synthetic (heygen/heygen-voice-1-turbo:free): tick the AI-label toggle on Reels and TikTok.\n"
+    },
+    {
+      "n": 3,
+      "dir": "C:\\Users\\XZNON\\cutroom-v2\\var\\runs\\20261127-013542-why-a-day-on-venus-is-longer-than-its-ye\\reel-v3",
+      "template": "globe-zoom-explainer",
+      "template_sha": "ba103e2662faef2bcf5168d925000d2571363492af20445e258bcdfd1e84e400",
+      "voice_model": "heygen (heygen/heygen-voice-1-turbo:free)",
+      "film_s": 50.07,
+      "wall_s": 185,
+      "engine_cost": {
+        "review round 0": { "usd": 0.0548, "tokens_in": 50236, "tokens_out": 28497 },
+        "voice": { "usd": 0, "tokens_in": 0, "tokens_out": 0 },
+        "music": { "usd": 0, "tokens_in": 0, "tokens_out": 0 }
+      },
+      "gates": [
+        {
+          "name": "format",
+          "value": "1080x1920, 30 fps, audio, 50.07 s (timeline 50.07 s)",
+          "threshold": "1080x1920, 30 fps, audio stream, duration = timeline total +-0.1 s",
+          "pass": true,
+          "mode": "block"
+        },
+        {
+          "name": "shipped_failing",
+          "value": "none",
+          "threshold": "none",
+          "pass": true,
+          "mode": "block"
+        },
+        { "name": "voice_pitch", "value": 4.48, "threshold": 4, "pass": true, "mode": "block" },
+        { "name": "music_fit", "value": true, "threshold": true, "pass": true, "mode": "block" },
+        {
+          "name": "voice_over_music",
+          "value": 10.7,
+          "threshold": "10-14",
+          "pass": true,
+          "mode": "block"
+        },
+        { "name": "same_view", "value": 9, "threshold": "<= 14 s", "pass": true, "mode": "block" },
+        { "name": "frame0", "value": 0.081, "threshold": ">= 0.05", "pass": true, "mode": "block" },
+        { "name": "blank", "value": 0, "threshold": "none", "pass": true, "mode": "block" },
+        {
+          "name": "balance",
+          "value": { "lower_half": 0.23, "centre": 0.37 },
+          "threshold": "lower half >= 0.33, centre 0.42-0.62",
+          "pass": false,
+          "mode": "info"
+        },
+        { "name": "flat", "value": 0.64, "threshold": "<= 0.60", "pass": false, "mode": "block" },
+        {
+          "name": "static_band",
+          "value": 7,
+          "threshold": "<= 14 s",
+          "pass": true,
+          "mode": "block"
+        },
+        {
+          "name": "alive",
+          "value": { "gap_s": 9.2, "still": 0.44 },
+          "threshold": "gap <= 3 s, still <= 0.20",
+          "pass": false,
+          "mode": "info"
+        }
+      ],
+      "review": {
+        "approve": false,
+        "summary": "The narration reaches the intended comparison, but the cut is not publishable because the visual model is geographically incoherent, the block-level flatness gate fails, and several shots contradict their own overlays or facts.",
+        "scores": { "hook": 3, "clarity": 2, "visual": 2, "pacing": 3, "audio": 5, "fit": 3 },
+        "notes": {
+          "lines": {
+            "6": [
+              {
+                "who": "chris",
+                "text": "Now here is the catch: Venus turns backward, so one sunrise to the next comes after about one hundred sixteen point seven five Earth days."
+              }
+            ]
+          },
+          "assets": {
+            "globe": "Redraw this as a clearly spherical Earth with an orthographic ocean light pool, top-left highlight, bottom-right rim shadow, visible real continents and a thin atmosphere halo. The current globe is too flat and dark, and it is repeatedly presented as if it were Venus; do not substitute Earth's land for Venus or add invented coastlines.",
+            "marker": "Make the buoy read as a space-orbit marker rather than a sea buoy: a compact red-and-cream cylindrical body with a short mast and glowing cream lamp, no broad water-like base. Keep the contact/foot ring centered beneath it and the flag variant clearly separate."
+          },
+          "shots": {
+            "1": "0.0-3.5 s: The opening shows Earth, while the narration asks about Venus and the final frame labels a gold point as Venus. Replace the Earth-centred opening with a solar-system composition that visibly identifies Venus as the second planet from the Sun, while keeping Venus as the gold hook subject and Earth as a separate reference; do not place Venus at longitude zero on Earth.",
+            "2": "3.5-8.5 s: The zoom centers on Earth, then adds a buoy beneath a gold Sun and labels Earth, so the claimed Venus location is false and the picture contradicts the line. Reframe the whole solar-system diagram around the Sun, with Venus visibly between the Sun and Earth; place the marker on Venus, not Earth, and keep the title and subline fully inside the safe area.",
+            "3": "8.5-13.5 s: The line is measured from Venus to Venus at identical coordinates, while the frames show a long horizontal line and a generic Earth map; this does not depict a complete orbit around the Sun. Draw a real gold closed elliptical orbit centred on the Sun, put the Venus marker on that orbit, and roll the counter to 225 DAYS before holding it readable for at least 0.8 seconds.",
+            "4": "13.5-18.0 s: The frame adds the unsupported label 'VENUS ORBITS FASTER' and does not show the promised nested Venus and Earth orbit paths; the first sampled frame also starts at zero days. Show concentric or clearly nested gold and dashed white orbital paths centred on the Sun with distinct Venus and Earth markers, remove the extra claim label, and roll the counter from zero to 225 DAYS.",
+            "5": "18.0-24.0 s: A straight horizontal gold line cuts through the frame, while a small ice-blue ring reads as a local ring rather than Venus's rotation; the claimed 243-day spin is not visible with the sound off. Replace it with a large curved rotation arrow wrapping around a clearly identified Venus, color-matched to the ice-blue 243 DAYS counter, and keep the gold orbital reference separate from that spin cue.",
+            "6": "24.0-31.5 s: The orange counter required by the shot is absent, and the frame shows an Earth-sized brown planet with a Sun at the edge while claiming a solar-day measurement. Use a distinct gold-orange Venus, show the orange retrograde rotation arrow opposing the ice-blue spin direction, and display 116.75 DAYS at the top with sufficient hold.",
+            "7": "31.5-43.1 s: The payoff repeats the 225-day fact and line shown in shot three, and the 243 counter is clipped by the caption during the early reveal. Remove the repeated spoken comparison or replace the whole line so this beat adds only the 18-day difference; begin both counters fully visible at x 290 and x 790, and keep the gold 243 and ice-blue 225 paths visibly distinguishable around Venus.",
+            "8": "43.1-50.1 s: The final frame returns to an Earth globe and adds labels that were not in the intended close, while the spoken line ends without explaining the eighteen-day result. Return to the same solar-system composition used in the hook, show the 243-day spin and 225-day orbit cues on the Venus inset, and end with the spoken takeaway that the spin takes eighteen days longer."
+          }
+        },
+        "template_patch": [
+          {
+            "section": "story",
+            "op": "append",
+            "text": "For subjects outside Earth geography, adapt the continuous globe camera into a continuous solar-system diagram: preserve one moving camera, real relative positions, and the same measurement-and-payoff rhythm, but do not project orbital mechanics onto Earth coordinates.",
+            "reason": "The template's Earth-specific globe and longitude-latitude overlay instructions forced Venus, its Sun, and orbital paths onto incorrect Earth map locations, causing repeated visual contradictions."
+          },
+          {
+            "section": "shots",
+            "op": "append",
+            "text": "When adapting the template to another planet, use a clearly distinct planet asset or rendered planetary body and a solar-system spatial diagram; show orbit and rotation as separate, color-matched geometric cues rather than self-lines between identical coordinates.",
+            "reason": "The existing line and ring instructions cannot represent a planetary orbit, and zero-length self-lines made the key 225-day and 243-day measurements visually meaningless."
+          }
+        ]
+      },
+      "notes_applied": {
+        "lines": {
+          "3": [
+            {
+              "who": "chris",
+              "text": "So one full lap around the Sun takes about two hundred and twenty-five Earth days."
+            }
+          ],
+          "5": [
+            {
+              "who": "chris",
+              "text": "But Venus itself turns once only every two hundred and forty-three Earth days."
+            }
+          ],
+          "6": [
+            {
+              "who": "chris",
+              "text": "Now here is the catch: Venus turns backward, so its solar day lasts one hundred sixteen point seven five Earth days."
+            }
+          ],
+          "7": [
+            {
+              "who": "chris",
+              "text": "So Venus needs two hundred and forty-three Earth days to turn once, but only two hundred and twenty-five to orbit the Sun. That makes its day eighteen days longer than its year."
+            }
+          ]
+        },
+        "assets": {
+          "globe": "The asset sheet shows a generic golden planet with faint wave-like lines, not a readable Earth map with continents, coastlines, borders and graticule. Redraw it as the actual orthographic Earth described by the kit, using real land, coast and border paths, with the land confined inside the globe."
+        },
+        "shots": {
+          "1": "0.0-1.2 s: the camera movement is visible, but the subject is presented as one generic golden globe rather than Earth and Venus in a readable solar-system relationship. Replace the generic globe with a small true Earth globe plus a distinct gold Venus point placed on its actual heliocentric path; keep the Earth large enough to be the hero while making Venus clearly separate from it.",
+          "2": "0.0-1.6 s: the zoom dives into the golden globe surface, and the buoy is absurdly tiny, so the picture does not show Venus or its place relative to Earth. Stage Earth as a readable globe, show the Sun and Venus’s closer orbit in profile, and drop the marker onto a clearly identifiable Venus point rather than onto the globe surface.",
+          "3": "0.3-4.3 s: the gold orbit is essentially absent and the gold counter never appears; the buoy and tiny node do not communicate a complete lap. Draw a closed gold orbit around the Sun, place Venus on it, animate the full circuit, and roll a large gold 225 DAYS counter at x 540, y 380 so it lands and holds.",
+          "4": "0.0-4.1 s: the comparison fails visually and factually: the opening frame shows 204 DAYS even though the narration says 225, the labels overlap the caption, and the nested orbit paths are not visible. Remove the 204 counter, show both Venus’s gold 225-day orbit and Earth’s larger dashed white orbit in the same solar-system view, and keep both labels above y 1440.",
+          "5": "0.3-5.0 s: the ice-blue ring appears only at the end and looks like an arbitrary oval, while the gold orbit disappears; the 243 DAYS counter also lands as 242 before settling. Make the blue spin ring visible and animated around Venus, keep the gold orbit simultaneously, and roll directly to exactly 243 DAYS with a readable hold.",
+          "6": "0.3-4.6 s: the subject and orange ring are absent, leaving an empty yellow field; the line also introduces a solar day that conflicts with the reel’s stated 243-day definition. Replace the shot with a visible Venus globe turning retrograde against a small directional spin arrow and the Sun’s direction, then show an orange 116.75 DAYS counter and label it as the solar day.",
+          "7": "0.3-6.0 s: the opening frames show only a buoy, while the matching rotation and orbit paths do not appear until the end and are hard to distinguish. Bring Venus and both paths into frame immediately, animate the gold 243-day spin indicator and ice-blue 225-day orbit separately, and reveal the counters by 0.8 s so their side-by-side comparison holds for the rest of the shot.",
+          "8": "0.0-6.9 s: the ending correctly holds both counters, but the visible blue oval does not match the stated gold 243-day rotation versus blue 225-day orbit, and the caption partly covers the globe during the pullback. Use distinct gold and ice-blue indicators with matching colors, place Venus and both paths above y 1440, and keep the whole-globe payoff visible and readable for the final two seconds."
+        }
+      },
+      "patch_applied": null,
+      "engine_rejections": [
+        "shot4-rev attempt 1: rejected: runtime error at lt=0.25s: h.cue(\"inside\"): this shot's lines never say \"inside\"; cue a word they say: \"That tighter path takes just two hundred and twenty-five Earth days.\" (your code line 4: `const insideCue = h.cue(\"inside\");`)",
+        "shot5-rev attempt 1: rejected: speaker \"chris\" is not anchored while talking: call h.anchor('chris', x, yAboveHead) every frame they are on screen",
+        "shot1-rev attempt 1: rejected: text \"VENUS\" runs to the frame edge (x -66 to 93), where phones and panels cut it off; keep text inside x 60 to 1020: shorten it or use a smaller font",
+        "shot6-rev attempt 1: rejected: runtime error at lt=0.25s: Failed to execute 'arc' on 'CanvasRenderingContext2D': The radius provided (-3) is negative. (your code line 68: `ctx.arc(0, 0, vr - 3, 0, Math.PI * 2);`)",
+        "shot6-rev attempt 2: rejected: after kit.bg you paint a solid rectangle over 100% of the frame, which hides the background's place: let kit.bg draw the room, walls and floor, and only add objects and characters on top (a tint must be a gradient or under 50% opacity)"
+      ],
+      "credits": "# Credits and posting checklist\n\n- Music: \"Whimsy Groove\" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0, https://creativecommons.org/licenses/by/4.0/ (put this line in the post description; ISRC USUAN1100011 answers a Content ID claim)\n- Voice: synthetic (heygen/heygen-voice-1-turbo:free): tick the AI-label toggle on Reels and TikTok.\n"
+    },
+    {
+      "n": 4,
+      "dir": "C:\\Users\\XZNON\\cutroom-v2\\var\\runs\\20261127-013542-why-a-day-on-venus-is-longer-than-its-ye\\reel-v4",
+      "template": "globe-zoom-explainer",
+      "template_sha": "1df727ea7b7374d9df1d280867339ab7377de18a4ff100aa2f7ef151985c1d88",
+      "voice_model": "heygen (heygen/heygen-voice-1-turbo:free)",
+      "film_s": 42.99,
+      "wall_s": 323,
+      "engine_cost": {
+        "story": { "usd": 0.0228, "tokens_in": 23135, "tokens_out": 10216 },
+        "plan": { "usd": 0.0072, "tokens_in": 12914, "tokens_out": 2735 },
+        "kit": { "usd": 0.0153, "tokens_in": 10079, "tokens_out": 9976 },
+        "assets": { "usd": 0.0092, "tokens_in": 12832, "tokens_out": 4418 },
+        "sprite sheet": { "usd": 0.0157, "tokens_in": 31877, "tokens_out": 5118 },
+        "shots": { "usd": 0.0716, "tokens_in": 68698, "tokens_out": 34178 },
+        "voice": { "usd": 0, "tokens_in": 0, "tokens_out": 0 },
+        "music": { "usd": 0, "tokens_in": 0, "tokens_out": 0 }
+      },
+      "gates": [
+        {
+          "name": "format",
+          "value": "1080x1920, 30 fps, audio, 42.99 s (timeline 42.99 s)",
+          "threshold": "1080x1920, 30 fps, audio stream, duration = timeline total +-0.1 s",
+          "pass": true,
+          "mode": "block"
+        },
+        {
+          "name": "shipped_failing",
+          "value": "shot8",
+          "threshold": "none",
+          "pass": false,
+          "mode": "block"
+        },
+        { "name": "voice_pitch", "value": 4.56, "threshold": 4, "pass": true, "mode": "block" },
+        { "name": "music_fit", "value": true, "threshold": true, "pass": true, "mode": "block" },
+        {
+          "name": "voice_over_music",
+          "value": 10.5,
+          "threshold": "10-14",
+          "pass": true,
+          "mode": "block"
+        },
+        { "name": "same_view", "value": 12, "threshold": "<= 14 s", "pass": true, "mode": "block" },
+        { "name": "frame0", "value": 0.193, "threshold": ">= 0.05", "pass": true, "mode": "block" },
+        { "name": "blank", "value": 0, "threshold": "none", "pass": true, "mode": "block" },
+        {
+          "name": "balance",
+          "value": { "lower_half": 0.34, "centre": 0.43 },
+          "threshold": "lower half >= 0.33, centre 0.42-0.62",
+          "pass": true,
+          "mode": "info"
+        },
+        { "name": "flat", "value": 0.45, "threshold": "<= 0.60", "pass": true, "mode": "block" },
+        {
+          "name": "static_band",
+          "value": 10,
+          "threshold": "<= 14 s",
+          "pass": true,
+          "mode": "block"
+        },
+        {
+          "name": "alive",
+          "value": { "gap_s": 5.3, "still": 0.69 },
+          "threshold": "gap <= 3 s, still <= 0.20",
+          "pass": false,
+          "mode": "info"
+        }
+      ],
+      "review": {
+        "approve": false,
+        "summary": "The cut has the right eight-shot arc and strong visual setup, but it is not publishable because the blocking shot-eight text overflow is shipped, the central fact is inverted across shots three, six, seven, and eight, and the visuals use an Earth globe and geographic overlays to explain Venus's orbit and spin.",
+        "scores": { "hook": 4, "clarity": 2, "visual": 3, "pacing": 3, "audio": 4, "fit": 2 },
+        "notes": {
+          "lines": {
+            "1": [
+              { "who": "narrator", "text": "How can a day on Venus last longer than its year?" }
+            ],
+            "2": [{ "who": "narrator", "text": "Venus is the rocky planet second from the Sun." }],
+            "3": [
+              {
+                "who": "narrator",
+                "text": "One full rotation takes about two hundred forty-three Earth days."
+              }
+            ],
+            "4": [{ "who": "narrator", "text": "That is about eight months of Earth time." }],
+            "5": [
+              {
+                "who": "narrator",
+                "text": "Yet Venus circles the Sun in only two hundred twenty-four point seven Earth days."
+              }
+            ],
+            "6": [
+              {
+                "who": "narrator",
+                "text": "Its retrograde spin still cannot finish before the orbit does."
+              }
+            ],
+            "7": [
+              {
+                "who": "narrator",
+                "text": "Two hundred forty-three days of spin beats two hundred twenty-four point seven days of orbit."
+              }
+            ],
+            "8": [{ "who": "narrator", "text": "So on Venus, one day lasts longer than one year." }]
+          },
+          "assets": {
+            "globe": "This asset is recognizably Earth and cannot depict Venus. Redesign the same globe asset as Venus's real silhouette and surface: a nearly spherical, pale cream-gold cloud-covered planet with broad, subtle sulfuric-acid cloud bands and a warmer ochre region, not blue oceans, Earth continents, country borders, or a terrestrial graticule. Keep the orthographic globe, halo, rim lighting, and relief treatment consistent.",
+            "marker": "Keep the striped pole and orange flag, but resize its screen footprint so the pole and flag remain clearly readable in the wider Venus compositions; at the hook's current scale it competes with the gold orbit arc."
+          },
+          "shots": {
+            "1": "0.0-4.2 s: Replace the Earth globe with Venus and the geographic gold ring with a gold orbital/spin cue around the planet. The opening must pose the paradox without stating that the day is only half as long as the year; the current subtitle visibly contradicts the goal.",
+            "2": "0.0-4.3 s: Replace the geographic zoom and surface marker with a clear Sun-to-Venus orbital diagram. Place a glowing Sun on one side of the composition and Venus on its real inner-planet orbit, with one ice-blue orbit path and no Earth-style longitude/latitude framing.",
+            "3": "0.0-5.3 s: Show a gold full-rotation arc around Venus with a clear backward arrow, while the counter rolls to two hundred forty-three days. The current horizontal line and 116.75-day counter express the wrong fact and the wrong unit of rotation.",
+            "4": "0.0-4.6 s: Keep the four-month comparison, but show the comparison against the gold 243-day full rotation; use a simple calendar strip only if it remains attached to the Venus globe and does not obscure it. Remove the stray white geographic ring.",
+            "5": "0.0-5.3 s: Replace the featureless blue sphere with a readable Sun-and-Venus orbital relationship: glowing Sun, labeled Venus, and an ice-blue orbital ellipse with visible directional motion. The current frames show neither Sun nor Venus and the counter still reads 191.3 days in the final sampled frame.",
+            "6": "0.0-5.2 s: Show the gold full-rotation cue visibly extending beyond the ice-blue orbital path around the same Venus. Replace the line claiming retrograde spin makes the day shorter, and change the orange counter to 243 days so it agrees with the intended comparison.",
+            "7": "0.0-8.3 s: Use one gold 243-day rotation counter at left and one ice-blue 224.7-day orbit counter at right, each fully inside x 60-1020. Make the gold path visibly longer than the blue path and keep both counters and paths on screen throughout the full payoff hold; remove the unrelated 341.45-day sum.",
+            "8": "0.0-5.8 s: Reduce the counter size or move the right counter left so the ice-blue DAYS unit ends no later than x 1020. Keep both counters fixed from frame zero and end on the hook's Venus composition with the gold and blue paths still visible; do not substitute the 116.75-day solar-day value or the 1.92-days ratio."
+          }
+        },
+        "template_patch": [
+          {
+            "section": "assets",
+            "op": "append",
+            "text": "For a non-Earth planet, the globe asset must depict that planet's real surface and atmosphere rather than a geographically projected Earth. The surrounding shot design must use real orbital positions and relative distances in a continuous solar-system view, with the Sun, planet, orbit, and spin cue readable without sound.",
+            "reason": "The Earth globe and geographic rings/labels contradict the reference and make Venus's spin and orbit visually indistinguishable."
+          },
+          {
+            "section": "shots",
+            "op": "append",
+            "text": "For two counters at the top, measure both the number and unit together before drawing and shrink the font or move the centers inward until each complete counter ends within x 60 to 1020. Never allow a unit to touch the frame edge.",
+            "reason": "The shipped shot-eight blocking failure and repeated shot-seven overflow are caused by measuring or positioning the two counters without checking the complete number-plus-unit width."
+          }
+        ]
+      },
+      "notes_applied": null,
+      "patch_applied": [
+        {
+          "section": "story",
+          "op": "append",
+          "text": "For subjects outside Earth geography, adapt the continuous globe camera into a continuous solar-system diagram: preserve one moving camera, real relative positions, and the same measurement-and-payoff rhythm, but do not project orbital mechanics onto Earth coordinates.",
+          "reason": "The template's Earth-specific globe and longitude-latitude overlay instructions forced Venus, its Sun, and orbital paths onto incorrect Earth map locations, causing repeated visual contradictions."
+        },
+        {
+          "section": "shots",
+          "op": "append",
+          "text": "When adapting the template to another planet, use a clearly distinct planet asset or rendered planetary body and a solar-system spatial diagram; show orbit and rotation as separate, color-matched geometric cues rather than self-lines between identical coordinates.",
+          "reason": "The existing line and ring instructions cannot represent a planetary orbit, and zero-length self-lines made the key 225-day and 243-day measurements visually meaningless."
+        }
+      ],
+      "engine_rejections": [
+        "shipped failing: shot8: text \"DAYS\" runs to the frame edge (x 926 to 1037), where phones and panels cut it off; keep text inside x 60 to 1020: shorten it or use a smaller font",
+        "facts rejected: fact f19: 224.7 + 116.75 = 341.45, but its text says \"A Venusian day lasts 243 Earth days, longer than the 225 Earth days Venus needs to orbit the Sun, so the Sun rises in the west and the planet's rotation outlasts its own year.\"; write the computed value (rounded) in the text; fact f20: 224.7 / 116.75 = 1.92, but its text says \"One Venusian solar year is about 2 Venusian days long.\"; write the computed value (rounded) in the text",
+        "script rejected: Expected ',' or ']' after array element in JSON at position 3174 (line 105 column 13). The JSON breaks here: «7 DAYS side by side, with the spin path longer than the orbit path.\"",
+        "script rejected: \"cast\" needs \"narrator\" with a voice; the payoff shot (7) must say the answer's own number in words (\"three hundred and forty-one\", from f19: 341.45 Earth days is the combined length of one Venusian day and one Venusian year, so the Venusian day alone (116.75 Earth days) is shorter than the Venusian year (224.7 Earth days).); the lines total 111 words; with 8 shots and their pauses the budget is 100 words (the narrator speaks about 2.98 words a second), about 12 per shot. Cut 11 words: shot 2 has 18, cut it to 12; shot 7 has 17, cut it to 12; shot 8 has 16, cut it to 12. Count each shot's words before returning.",
+        "script rejected: the payoff shot (7) must say the answer's own number in words (\"three hundred and forty-one\", from f19: 341.45 Earth days is the combined length of one Venusian day and one Venusian year, so the Venusian day alone (116.75 Earth days) is shorter than the Venusian year (224.7 Earth days).)",
+        "script-revise rejected: shot 6: line \"But its retrograde spin makes its solar day run for 116.75 Earth days.\" has digits; write numbers as words, including inside names (write \"116.75\" in words); the payoff shot (7) must say the answer's own number in words (\"three hundred and forty-one\", from f19: 341.45 Earth days is the combined length of one Venusian day and one Venusian year, so the Venusian day alone (116.75 Earth days) is shorter than the Venusian year (224.7 Earth days).)",
+        "script-revise rejected: shots 3 and 6 both say \"one hundred sixteen point\": say it once (one shot, one new point; only the last shot may call it back)",
+        "shot5 attempt 1: rejected: not animated: frames at 55% and 80% of the shot are identical; keep things moving",
+        "shot7 attempt 1: rejected: text \"DAYS\" runs to the frame edge (x 933 to 1042), where phones and panels cut it off; keep text inside x 60 to 1020: shorten it or use a smaller font",
+        "shot8 attempt 1: rejected: text \"DAYS\" runs to the frame edge (x 954 to 1080), where phones and panels cut it off; keep text inside x 60 to 1020: shorten it or use a smaller font",
+        "shot6 attempt 1: rejected: runtime error at lt=1.57s: Cannot read properties of undefined (reading '0') (your code line 48: `i ? ctx.lineTo(pt[0], pt[1]) : ctx.moveTo(pt[0], pt[1]);`). You indexed into something that is undefined: check that the array or object exists (and has that many items) before indexing it",
+        "shot3 attempt 1: rejected: runtime error at lt=0.25s: draw() calls ctx.save() 1 time(s) more than ctx.restore() in this frame, so the canvas state leaks into the next frame and the zoom builds up: every ctx.save() needs exactly one ctx.restore() after it (count them, including inside if blocks, loops and early returns)",
+        "shot6 attempt 2: rejected: after kit.bg you paint a solid rectangle over 100% of the frame, which hides the background's place: let kit.bg draw the room, walls and floor, and only add objects and characters on top (a tint must be a gradient or under 50% opacity)",
+        "shot5 attempt 2: rejected: not animated: frames at 55% and 80% of the shot are identical; keep things moving",
+        "shot8 attempt 2: rejected: text \"DAYS\" runs to the frame edge (x 953 to 1074), where phones and panels cut it off; keep text inside x 60 to 1020: shorten it or use a smaller font",
+        "shot8 attempt 3: rejected: text \"DAYS\" runs to the frame edge (x 926 to 1037), where phones and panels cut it off; keep text inside x 60 to 1020: shorten it or use a smaller font",
+        "shot5 craft pass rejected (not animated: frames at 55% and 80% of the shot are identical; keep things moving), one repair try"
+      ],
+      "credits": "# Credits and posting checklist\n\n- Music: \"Whimsy Groove\" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0, https://creativecommons.org/licenses/by/4.0/ (put this line in the post description; ISRC USUAN1100011 answers a Content ID claim)\n- Voice: synthetic (heygen/heygen-voice-1-turbo:free): tick the AI-label toggle on Reels and TikTok.\n"
+    }
+  ],
+  "rounds": [
+    {
+      "n": 1,
+      "cut": 2,
+      "kind": "notes",
+      "notes_file": "C:\\Users\\XZNON\\cutroom-v2\\var\\runs\\20261127-013542-why-a-day-on-venus-is-longer-than-its-ye\\notes-2.json",
+      "ignored_notes": [],
+      "patch": null,
+      "rejected_patches": [],
+      "drops_rounds": [],
+      "voice": null,
+      "changed": { "lines": [4, 6, 7], "shots": [2, 3, 5, 7, 8], "assets": ["globe"] },
+      "unchanged": { "lines": [], "shots": [1, 4, 6], "assets": [] }
+    },
+    {
+      "n": 2,
+      "cut": 3,
+      "kind": "notes",
+      "notes_file": "C:\\Users\\XZNON\\cutroom-v2\\var\\runs\\20261127-013542-why-a-day-on-venus-is-longer-than-its-ye\\notes-3.json",
+      "ignored_notes": [],
+      "patch": null,
+      "rejected_patches": [],
+      "drops_rounds": [],
+      "voice": null,
+      "changed": { "lines": [3, 5, 6, 7], "shots": [1, 2, 3, 4, 5, 6, 7, 8], "assets": ["globe"] },
+      "unchanged": { "lines": [], "shots": [], "assets": [] }
+    },
+    {
+      "n": 3,
+      "cut": 4,
+      "kind": "template",
+      "notes_file": null,
+      "ignored_notes": [
+        "lines of shot 6: skipped by the template round",
+        "asset globe: skipped by the template round",
+        "asset marker: skipped by the template round",
+        "shot 1: skipped by the template round",
+        "shot 2: skipped by the template round",
+        "shot 3: skipped by the template round",
+        "shot 4: skipped by the template round",
+        "shot 5: skipped by the template round",
+        "shot 6: skipped by the template round",
+        "shot 7: skipped by the template round",
+        "shot 8: skipped by the template round"
+      ],
+      "patch": {
+        "k": 1,
+        "from": "facts.json",
+        "deleted": [
+          "asset_globe.js",
+          "asset_globe.preview",
+          "asset_marker.js",
+          "asset_marker.preview",
+          "facts.json",
+          "kit.js",
+          "music.json",
+          "plan.json",
+          "script.json",
+          "script.md",
+          "sheet-r2.jpg",
+          "sheet-review-r1.json",
+          "sheet-review.json",
+          "sheet.jpg",
+          "shot_1.js",
+          "shot_2.js",
+          "shot_3.js",
+          "shot_4.js",
+          "shot_5.js",
+          "shot_6.js",
+          "shot_7.js",
+          "shot_8.js",
+          "spine.json"
+        ]
+      },
+      "rejected_patches": [],
+      "drops_rounds": [1, 2],
+      "voice": null,
+      "changed": null,
+      "unchanged": null
+    }
+  ],
+  "loop_end": "the 3 fix rounds are used up; the fixes of cut 4 are recorded, not applied",
+  "voice_switches": [],
+  "harness_calls": [
+    { "step": "intake", "tokens_in": 3987, "tokens_out": 162, "usd": 0.00135978 },
+    { "step": "review-1", "tokens_in": 22076, "tokens_out": 1156, "usd": 0.00797136 },
+    { "step": "review-1", "tokens_in": 23342, "tokens_out": 1140, "usd": 0.0030723599999999997 },
+    { "step": "review-2", "tokens_in": 21335, "tokens_out": 1078, "usd": 0.007663379999999999 },
+    { "step": "review-3", "tokens_in": 21241, "tokens_out": 1246, "usd": 0.00783678 },
+    { "step": "review-4", "tokens_in": 22420, "tokens_out": 1368, "usd": 0.00833688 }
+  ],
+  "selected": {
+    "cut": 4,
+    "why": "best of 4 cut(s) by fewest blocking gate FAILs, then highest score sum, then the later cut: 1 blocking gate FAIL(s), score sum 18, review wants fixes"
+  },
+  "status": "done",
+  "error": null,
+  "approved": false,
+  "totals": { "usd": 0.41033401999999997, "wall_s": 1051.472, "cuts": 4, "harness_calls": 6 },
+  "started": "2026-11-27T01:35:42.167Z",
+  "finished": "2026-11-27T01:53:28.511Z"
+}

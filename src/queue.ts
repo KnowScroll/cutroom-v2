@@ -1,5 +1,7 @@
-import { readdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { z } from 'zod';
 import { runJob, type JobOptions } from './job.ts';
 import { pidAlive } from './proc.ts';
 import { createJob, readJob, setJobStatus, type Job, type JobRequest } from './record.ts';
@@ -11,6 +13,66 @@ export type WorkerOptions = Omit<JobOptions, 'request' | 'jobId'>;
 /** Creates a queued job folder (job.json) and returns its id. */
 export async function enqueue(varDir: string, request: JobRequest): Promise<string> {
   return (await createJob(varDir, request)).id;
+}
+
+const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex');
+
+/** The same order always hashes the same: fixed key order, absent fields left out. */
+function bodySha(request: JobRequest): string {
+  const { request: text, template, seconds } = request;
+  return sha256(JSON.stringify({ request: text, template, seconds }));
+}
+
+const RequestFile = z.object({ request_id: z.string(), body_sha: z.string(), job_id: z.string() });
+
+const requestFile = (varDir: string, requestId: string): string =>
+  path.join(varDir, 'requests', `${sha256(requestId)}.json`);
+
+/** The job a request id was made for, or undefined. */
+export async function jobIdForRequest(
+  varDir: string,
+  requestId: string,
+): Promise<string | undefined> {
+  try {
+    return RequestFile.parse(JSON.parse(await readFile(requestFile(varDir, requestId), 'utf8')))
+      .job_id;
+  } catch (e) {
+    if (e instanceof Error && 'code' in e && e.code === 'ENOENT') return undefined;
+    throw e;
+  }
+}
+
+// One service process owns a var folder (design �8), so check-then-create runs one at a time here; the `wx` create
+// of the request file is the second guard, and it is what survives a restart.
+let requestLock: Promise<unknown> = Promise.resolve();
+
+export type EnqueueOnce = { id: string; existing: boolean } | { conflict: true };
+
+/**
+ * Creates the job for `requestId` unless one exists: the same body returns it (`existing`, nothing queued), another
+ * body is a conflict.
+ */
+export function enqueueOnce(
+  varDir: string,
+  request: JobRequest,
+  requestId: string,
+): Promise<EnqueueOnce> {
+  const run = async (): Promise<EnqueueOnce> => {
+    const body_sha = bodySha(request);
+    const known = await jobIdForRequest(varDir, requestId);
+    if (known !== undefined) {
+      const job = await readJob(varDir, known);
+      return job.body_sha === body_sha ? { id: known, existing: true } : { conflict: true };
+    }
+    const job = await createJob(varDir, request, new Date(), { request_id: requestId, body_sha });
+    await mkdir(path.join(varDir, 'requests'), { recursive: true });
+    const entry: z.infer<typeof RequestFile> = { request_id: requestId, body_sha, job_id: job.id };
+    await writeFile(requestFile(varDir, requestId), JSON.stringify(entry), { flag: 'wx' });
+    return { id: job.id, existing: false };
+  };
+  const result = requestLock.then(run);
+  requestLock = result.catch(() => undefined);
+  return result;
 }
 
 /**
