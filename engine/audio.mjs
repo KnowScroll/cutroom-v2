@@ -3,13 +3,15 @@
 //   voice  ElevenLabs v4, direct when ELEVENLABS_API_KEY is set, else through OpenRouter (cutroom's 2026-11-16 bake-off: Kokoro measured pitch spread 3.1 semitones,
 //          "not human enough"; brian/chris/george 4.1-4.5), a [tone] tag before each line, pitch spread measured on the narrator.
 //          Spoken directly, each word's time comes from ElevenLabs' with-timestamps endpoint (wordTimes), for h.cue and the captions.
-//   music  CC BY 4.0 library (Kevin MacLeod, incompetech) searched by feel, bpm and length; each candidate is FITTED to the reel
-//          (start offset so the track builds into the payoff, peaks near it, has no limp intro); Lyria 3 if no library track fits;
-//          the procedural synth only if both fail (offline).
+//   music  Lyria 3 first (OpenRouter); every Lyria track is saved to $CUTROOM_VAR/music-library/. If Lyria fails or its track does not fit:
+//          the saved Lyria tracks and the CC BY 4.0 library (Kevin MacLeod, incompetech) searched by feel, bpm and length. Each candidate is
+//          FITTED to the reel (start offset so the track builds into the payoff, peaks near it, has no limp intro);
+//          the procedural synth only if all fail (offline).
 //   mix    ffmpeg sidechain: the music ducks under the voice and comes back up in the pauses. Gate: voice 10-14 dB over the music
 //          during speech, music +4..+10 dB in the gaps, -14 LUFS integrated, true peak <= -1 dBTP after the AAC encode.
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { VAR, SR, run, log, loadKeys, music as synthMusic, writeWavStereo } from './lib.mjs';
 
@@ -349,10 +351,11 @@ export async function downloadTrack(t) {
 export const creditLine = t => `"${t.title}" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0, https://creativecommons.org/licenses/by/4.0/`;
 
 // ---------------- music: Lyria 3 (OpenRouter) ----------------
-export async function lyria(key, out, secs, mood) {
-  const model = secs <= 30 ? 'google/lyria-3-clip-preview' : 'google/lyria-3-pro-preview';
+// CUTROOM_OPENROUTER_URL replaces https://openrouter.ai/api/v1 for tests only (a fake server); never set it in a real run.
+export async function lyria(key, out, secs, mood, reelSecs = secs) {
+  const model = reelSecs <= 30 ? 'google/lyria-3-clip-preview' : 'google/lyria-3-pro-preview';
   const prompt = `Instrumental only, no vocals, no singing, no spoken words. About ${Math.round(secs)} seconds long. ${mood} Clean ending on a held chord (no fade-out needed). Leave room in the mid frequencies for a narrator's voice.`;
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+  const res = await fetch((process.env.CUTROOM_OPENROUTER_URL || 'https://openrouter.ai/api/v1') + '/chat/completions', {
     method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(600000),
     body: JSON.stringify({ model, modalities: ['text', 'audio'], audio: { format: 'mp3' }, stream: true, messages: [{ role: 'user', content: prompt }] }),
   });
@@ -370,8 +373,37 @@ export async function lyria(key, out, secs, mood) {
     }
   }
   if (!chunks.length) throw new Error('Lyria returned no audio');
-  fs.writeFileSync(out, Buffer.from(chunks.join(''), 'base64'));
+  fs.writeFileSync(out + '.part', Buffer.from(chunks.join(''), 'base64')); fs.renameSync(out + '.part', out);
   return { file: out, model, usd: usd || (model.includes('clip') ? 0.04 : 0.08), prompt };
+}
+
+// ---------------- music library: every Lyria track, kept (never in Git) ----------------
+// $CUTROOM_VAR/music-library/<sha256>.mp3 plus one line per track in index.jsonl. Another process may append at the same time,
+// so a line is one appendFileSync and a track file is written under .part and renamed.
+const libDir = () => path.join(VAR, 'music-library');
+export function saveLyriaTrack({ file, model, prompt, spec, length_s, job }) {
+  const buf = fs.readFileSync(file), sha256 = crypto.createHash('sha256').update(buf).digest('hex'), dir = libDir(), name = sha256 + '.mp3';
+  fs.mkdirSync(dir, { recursive: true });
+  if (!fs.existsSync(path.join(dir, name))) { const part = path.join(dir, `${name}.${process.pid}.part`); fs.writeFileSync(part, buf); fs.renameSync(part, path.join(dir, name)); }
+  const row = { sha256, file: name, model, prompt, mood: spec.feels, bpm: spec.bpm[1] < 1e9 ? spec.bpm : null, length_s, created: new Date().toISOString(), job };
+  fs.appendFileSync(path.join(dir, 'index.jsonl'), JSON.stringify(row) + '\n');
+  return row;
+}
+// saved Lyria tracks that share a feel with the reel, whose bpm band overlaps the asked one (a track saved without a band fits any), and that are long enough
+export function findSavedLyria(spec, minLen, skipSha, n = 3) {
+  const f = path.join(libDir(), 'index.jsonl');
+  if (!fs.existsSync(f)) return [];
+  const want = new Set(spec.feels.map(x => x.toLowerCase())), seen = new Set(), rows = [];
+  for (const line of fs.readFileSync(f, 'utf8').split('\n').reverse()) { // newest first
+    let r; try { r = JSON.parse(line); } catch { continue; }
+    if (!r || !r.sha256 || seen.has(r.sha256) || r.sha256 === skipSha) continue;
+    seen.add(r.sha256);
+    const file = path.join(libDir(), String(r.file));
+    if (!fs.existsSync(file) || !(r.length_s >= minLen) || !(r.mood || []).some(m => want.has(String(m).toLowerCase()))) continue;
+    if (Array.isArray(r.bpm) && (r.bpm[1] < spec.bpm[0] || r.bpm[0] > spec.bpm[1])) continue;
+    rows.push({ title: `Lyria 3 (${r.model}), saved ${String(r.created).slice(0, 10)}`, model: r.model, sha256: r.sha256, file, length_s: r.length_s });
+  }
+  return rows.slice(0, n);
 }
 
 // ---------------- fit the track to the reel (cutroom music_fit.py) ----------------
@@ -410,8 +442,9 @@ export async function fitTrack(file, dur, payoff) {
   return best;
 }
 
-// choose the bed: library candidates fitted 3 at a time, then Lyria, then the synth. The choice is kept in <work>/music.json,
-// so a resumed run or a director round reuses the same track (refitted to the new length).
+// choose the bed: Lyria 3 first (every track saved to the music library), then the saved Lyria tracks and the CC BY library (fitted 3 at a time),
+// then the synth. The choice is kept in <work>/music.json, so a resumed run or a director round reuses the same track (refitted to the new length).
+// source: 'library' = that whole chain; 'lyria' = Lyria only, then the synth; 'synth' = the synth.
 export async function pickMusic({ key, plan, dur, payoff, workDir, source = 'library' }) {
   const spec = musicSpec(plan.music), saved = path.join(workDir, 'music.json');
   const synth = () => {
@@ -425,27 +458,34 @@ export async function pickMusic({ key, plan, dur, payoff, workDir, source = 'lib
     const fit = await fitTrack(prev.file, dur, payoff);
     return { ...prev, fit, usd: 0 };
   }
-  const tried = []; let usd = 0;
-  if (source === 'library') {
+  const tried = []; let usd = 0, fresh = null;
+  if (key) { // cutroom source 2: say the energy at second 1 explicitly ("soft intro" prompts gave a 16.5 s quiet intro)
+    try {
+      const mood = `${spec.feels.join(', ')} instrumental bed${spec.bpm[1] < 1e9 ? `, ${spec.bpm[0]}-${spec.bpm[1]} BPM` : ''}. Energetic from the very first second, no slow or quiet intro; builds steadily to its peak at about ${Math.round(payoff)} seconds.`;
+      const g = await lyria(key, path.join(workDir, 'music_lyria.mp3'), dur + 10, mood, dur); usd += g.usd;
+      let fit = null; try { fit = await fitTrack(g.file, dur, payoff); } catch (e) { log(`music: Lyria track could not be fitted (${e.message.slice(0, 60)})`); }
+      try { fresh = saveLyriaTrack({ file: g.file, model: g.model, prompt: g.prompt, spec, length_s: fit ? fit.track_s : null, job: path.basename(path.dirname(workDir)) + '/' + path.basename(workDir) }); }
+      catch (e) { log(`music: Lyria track not saved to the library (${e.message.slice(0, 80)})`); }
+      if (fit) tried.push({ source: 'lyria', title: `Lyria 3 (${g.model})`, model: g.model, file: g.file, credit: null, prompt: g.prompt, fit });
+    } catch (e) { log(`music: Lyria failed (${e.message.slice(0, 80)})`); }
+  }
+  if (!tried.some(t => t.fit.pass) && source === 'library') {
     let cands = [];
-    try { cands = await findMusic(spec, dur + 5, 9); } catch (e) { log(`music: library search failed (${e.message.slice(0, 80)})`); }
+    try { cands = findSavedLyria(spec, dur, fresh?.sha256); } catch (e) { log(`music: music library search failed (${e.message.slice(0, 80)})`); }
+    cands = cands.map(t => ({ ...t, saved: true }));
+    try { cands.push(...await findMusic(spec, dur + 5, 9)); } catch (e) { log(`music: library search failed (${e.message.slice(0, 80)})`); }
     if (!cands.length) log(`music: no library track for feel "${spec.feels.join(' ')}" bpm ${spec.bpm.join('-')} at least ${Math.ceil(dur + 5)} s`);
     for (let i = 0; i < cands.length && !tried.some(t => t.fit.pass); i += 3) {
       const batch = await Promise.all(cands.slice(i, i + 3).map(async t => {
-        try { const file = await downloadTrack(t); return { source: 'library', ...t, file, credit: creditLine(t), fit: await fitTrack(file, dur, payoff) }; }
-        catch (e) { log(`music: ${t.title} skipped (${e.message.slice(0, 60)})`); return null; }
+        try {
+          if (t.saved) return { source: 'lyria', reused: true, ...t, credit: null, fit: await fitTrack(t.file, dur, payoff) };
+          const file = await downloadTrack(t); return { source: 'library', ...t, file, credit: creditLine(t), fit: await fitTrack(file, dur, payoff) };
+        } catch (e) { log(`music: ${t.title} skipped (${e.message.slice(0, 60)})`); return null; }
       }));
       tried.push(...batch.filter(Boolean));
     }
   }
-  if (!tried.some(t => t.fit.pass) && key) { // cutroom source 2: say the energy at second 1 explicitly ("soft intro" prompts gave a 16.5 s quiet intro)
-    try {
-      const mood = `${spec.feels.join(', ')} instrumental bed${spec.bpm[1] < 1e9 ? `, ${spec.bpm[0]}-${spec.bpm[1]} BPM` : ''}. Energetic from the very first second, no slow or quiet intro; builds steadily to its peak at about ${Math.round(payoff)} seconds.`;
-      const g = await lyria(key, path.join(workDir, 'music_lyria.mp3'), dur + 10, mood); usd += g.usd;
-      tried.push({ source: 'lyria', title: `Lyria 3 (${g.model})`, file: g.file, credit: null, prompt: g.prompt, fit: await fitTrack(g.file, dur, payoff) });
-    } catch (e) { log(`music: Lyria failed (${e.message.slice(0, 80)})`); }
-  }
-  if (!tried.length) { log('music: no track available; using the procedural synth'); return synth(); }
+  if (!tried.length) { log('music: no track available; using the procedural synth'); return { ...synth(), usd }; } // usd: a paid Lyria track that could not be fitted is still charged
   tried.sort((a, b) => (b.fit.pass - a.fit.pass) || (b.fit.score - a.fit.score));
   for (const t of tried) log(`music candidate: ${t.title} from ${t.fit.start}s rise ${t.fit.rise_db} dB, peak ${t.fit.peak_gap_s}s from payoff, quiet ${t.fit.quiet_s}s, covers ${t.fit.covers} -> ${t.fit.pass ? 'PASS' : 'fail'}`);
   const pick = { ...tried[0], usd, candidates: tried.map(t => ({ title: t.title, ...t.fit, file: undefined })) };
