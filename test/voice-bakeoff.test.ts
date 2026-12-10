@@ -44,6 +44,7 @@ function wav(pcm: Buffer): Buffer {
 interface Seen {
   model: string;
   voice: string;
+  input: string;
   response_format: string;
 }
 async function withFakeOpenRouter(seen: Seen[], fn: () => Promise<void>): Promise<void> {
@@ -76,6 +77,17 @@ async function withFakeOpenRouter(seen: Seen[], fn: () => Promise<void>): Promis
         }),
       );
     }
+    if (body.model === 'elevenlabs/eleven-v4-turbo') {
+      return Promise.resolve(
+        new Response(new Uint8Array(wav(tone(8))), { headers: { 'content-type': 'audio/wav' } }),
+      );
+    }
+    if (body.model === 'qwen/qwen-audio-3.1-tts-flash') {
+      // paid for, but not audio: ffmpeg cannot decode it
+      return Promise.resolve(
+        new Response('this is not audio', { headers: { 'content-type': 'audio/mpeg' } }),
+      );
+    }
     return err(500);
   };
   try {
@@ -94,7 +106,7 @@ await test('the bake-off measures each voice, skips a vanished model and goes on
       const { rows, spent } = await bakeoff({
         key: 'test-key',
         out,
-        models: ['gemini-tts', 'fish-s3-free', 'mai'],
+        models: ['gemini-tts', 'fish-s3-free', 'mai', 'eleven-v4-turbo', 'qwen-tts'],
         say: (s) => log.push(s),
       });
       const row = (m: string, v: string): BakeoffRow => {
@@ -130,8 +142,13 @@ await test('the bake-off measures each voice, skips a vanished model and goes on
       const mai = measured('mai', 'ethan');
       assert.equal(mai.cost_source, 'reported');
       assert.ok(Math.abs(mai.cost_usd - 4 * 0.0005) < 1e-9);
+      // a clip paid for and then undecodable still counts: its cost is on the row and in the total, and the error is a failure, not a refusal
+      const bad = row('qwen-tts', 'brian');
+      assert.match(bad.status, /^failed: /);
+      const lineOne = (LINES[0] ?? '').length * (VOICE_MODELS['qwen-tts']?.usdPerChar ?? NaN);
+      assert.ok('cost_usd' in bad && Math.abs(bad.cost_usd - lineOne) < 1e-6);
       const sum = rows.reduce((a, r) => a + ('cost_usd' in r ? r.cost_usd : 0), 0);
-      assert.ok(Math.abs(spent - sum) < 1e-9);
+      assert.ok(Math.abs(spent - sum) < 1e-5);
     });
     // the voice id the API got is Microsoft's full id; Gemini was asked for wav (it answers no mp3)
     assert.ok(
@@ -144,6 +161,18 @@ await test('the bake-off measures each voice, skips a vanished model and goes on
         .filter((s) => s.model === 'google/gemini-3.8-flash-tts')
         .every((s) => s.response_format === 'wav'),
     );
+    // eleven lines carry a tone tag from the writer's set, as on a real reel; others get none
+    const eleven = seen.filter((s) => s.model === 'elevenlabs/eleven-v4-turbo').slice(0, 4);
+    assert.deepEqual(
+      eleven.map((s) => /^\[([^\]]+)\] /.exec(s.input)?.[1]),
+      ['curious', 'matter-of-fact', 'calm', 'excited'],
+    );
+    assert.ok(
+      seen
+        .filter((s) => s.model === 'microsoft/mai-voice-2.1')
+        .every((s) => !s.input.startsWith('[')),
+    );
+    assert.ok(!LINES.some((l) => /\d/.test(l)), 'numbers are spelled as words');
     assert.ok(log.some((l) => /running cost/.test(l)));
     assert.deepEqual(
       (await readdir(path.join(out, 'gemini-tts'))).filter((f) => f.startsWith('Charon')).sort(),

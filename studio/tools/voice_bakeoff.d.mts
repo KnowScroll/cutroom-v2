@@ -10,7 +10,7 @@ export type BakeoffRow =
       cost_source: string;
       pass: boolean;
     }
-  | { model: string; voice: string; status: string; error?: string };
+  | { model: string; voice: string; status: string; cost_usd?: number; error?: string };
 export const CANDIDATES: Record<string, string[]>;
 export const LINES: string[];
 export function bakeoff(opts: {
