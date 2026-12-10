@@ -3,13 +3,15 @@
 //   voice  ElevenLabs v4, direct when ELEVENLABS_API_KEY is set, else through OpenRouter (cutroom's 2026-11-16 bake-off: Kokoro measured pitch spread 3.1 semitones,
 //          "not human enough"; brian/chris/george 4.1-4.5), a [tone] tag before each line, pitch spread measured on the narrator.
 //          Spoken directly, each word's time comes from ElevenLabs' with-timestamps endpoint (wordTimes), for h.cue and the captions.
-//   music  CC BY 4.0 library (Kevin MacLeod, incompetech) searched by feel, bpm and length; each candidate is FITTED to the reel
-//          (start offset so the track builds into the payoff, peaks near it, has no limp intro); Lyria 3 if no library track fits;
-//          the procedural synth only if both fail (offline).
+//   music  Lyria 3 first (OpenRouter); every Lyria track is saved to $CUTROOM_VAR/music-library/. If Lyria fails or its track does not fit:
+//          the saved Lyria tracks and the CC BY 4.0 library (Kevin MacLeod, incompetech) searched by feel, bpm and length. Each candidate is
+//          FITTED to the reel (start offset so the track builds into the payoff, peaks near it, has no limp intro);
+//          the procedural synth only if all fail (offline).
 //   mix    ffmpeg sidechain: the music ducks under the voice and comes back up in the pauses. Gate: voice 10-14 dB over the music
 //          during speech, music +4..+10 dB in the gaps, -14 LUFS integrated, true peak <= -1 dBTP after the AAC encode.
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { VAR, SR, run, log, loadKeys, music as synthMusic, writeWavStereo } from './lib.mjs';
 
@@ -28,14 +30,26 @@ export const VOICE_MODELS = {
   heygen: { id: 'heygen/heygen-voice-1-turbo:free', family: 'heygen', usdPerChar: 0, format: 'pcm' },
   'heygen-paid': { id: 'heygen/heygen-voice-1-turbo', family: 'heygen', usdPerChar: 0.000004, format: 'pcm' },
   // Gemini 3.8 Flash TTS through OpenRouter (text-to-speech rank 1 on its benchmark): needs OpenRouter credits; cost per char estimated from
-  // its audio-token price ($9 per million, about 25 tokens a second of speech). Not measured yet.
-  'gemini-tts': { id: 'google/gemini-3.8-flash-tts', family: 'gemini', usdPerChar: 0.000016 },
+  // its audio-token price ($9 per million, about 25 tokens a second of speech). Not measured yet. OpenRouter's speech listing
+  // (GET /api/v1/audio/speech/models/google/gemini-3.8-flash-tts, 2026-12-10) says it answers pcm or wav only, not mp3: 'wav' is self-describing.
+  'gemini-tts': { id: 'google/gemini-3.8-flash-tts', family: 'gemini', usdPerChar: 0.000016, format: 'wav' },
+  // The #96 bake-off candidates. Ids, voice lists and formats come from OpenRouter's public listing (GET /api/v1/models?output_modalities=speech and
+  // GET /api/v1/audio/speech/models/<id>, 2026-12-10); not one of them is measured yet (studio/tools/voice_bakeoff.mjs measures them).
+  // MAI-Voice-2.1 (Microsoft, via Azure): mp3 or pcm. $22 per million characters.
+  mai: { id: 'microsoft/mai-voice-2.1', family: 'mai', usdPerChar: 0.000022, apiVoice: v => `en-US-${v[0].toUpperCase()}${v.slice(1)}:MAI-Voice-2.1` },
+  // Fish Audio Drama 3: mp3 or pcm; a [direction] in square brackets before a line sets the delivery. $10 per million UTF-8 bytes (about a char).
+  'fish-drama': { id: 'fish-audio/drama-3', family: 'fish', usdPerChar: 0.00001 },
+  // Qwen-Audio-3.1-TTS Flash (Alibaba): mp3 or pcm. OpenRouter lists $0.23 per million input and $1.87 per million output (audio) tokens and says
+  // nothing about the unit; 0.0000021 is the upper bound of one input and one audio token per character. Cost unconfirmed until a run reports it.
+  'qwen-tts': { id: 'qwen/qwen-audio-3.1-tts-flash', family: 'qwen', usdPerChar: 0.0000021, apiVoice: v => `${v[0].toUpperCase()}${v.slice(1)}_v3.1` },
+  // Fish Audio S3 Pro, free tier: OpenRouter lists it (price 0) but its speech discovery endpoint answers 404 for it, so the first call may be refused.
+  'fish-s3-free': { id: 'fish-audio/s3-pro:free', family: 'fish', usdPerChar: 0 },
   // Windows' built-in speech (System.Speech, offline, free): a stand-in so QC can run when no voice model answers (#85: heygen free
   // at its daily limit, no OpenRouter credit). David at rate 0 spoke 39 words in 12.6 s (3.1 words/s, 2026-11-28); SSML pitch x-low
   // and x-high move his median pitch from 98 to 87 and 110 Hz (about 2 semitones), so two voices make six. Windows only.
   local: { id: 'windows-sapi', family: 'local', usdPerChar: 0 },
 };
-const VOICES = {
+export const VOICES = {
   eleven: { george: 'warm British narrator', brian: 'deep American narrator', chris: 'casual American storyteller', daniel: 'authoritative British newsreader',
     callum: 'husky, intense man', charlie: 'casual Australian man', roger: 'laid-back, confident American man', eric: 'smooth American man',
     liam: 'young, energetic American man', will: 'friendly young American man', bill: 'old, wise American man', harry: 'fierce, anxious young man',
@@ -61,7 +75,27 @@ const VOICES = {
     Sadaltager: 'knowledgeable', Sulafat: 'warm' },
   local: { zira: 'American woman', david: 'American man', david_deep: 'deeper American man', zira_bright: 'brighter American woman',
     david_bright: 'higher American man', zira_deep: 'lower American woman' },
+  // MAI-Voice-2.1's US English voices: the list is OpenRouter's (supported_voices of microsoft/mai-voice-2.1, 2026-12-10), which names the voices
+  // "en-US-<Name>:MAI-Voice-2.1" (apiVoice adds that). Microsoft does not say who is a man or a woman: the sex here is guessed from the first name.
+  mai: { ethan: 'man (sex guessed from the name)', jasper: 'man (guessed)', grant: 'man (guessed)', olivia: 'woman (guessed)', iris: 'woman (guessed)',
+    harper: 'voice, sex unconfirmed', sage: 'voice, sex unconfirmed' },
+  // Fish Audio takes any voice id from its public library (reference_id) and OpenRouter lists none. These came from Fish's public listing
+  // (GET https://api.fish.audio/model?language=en, 2026-12-10): title and tags are Fish's own; they are community voices, so one can vanish.
+  fish: { '0327fdb5da9e4fd782899a8058c8ae2b': 'Narrator, young man, calm, documentary', '536d3a5e000945adb7038665781a4aca': 'Ethan, man, educational narration',
+    '802e3bc2b27e49c2995d23ef70e6ac89': 'Energetic Male, young man', '69cea74eb8bb4a9c9403cdc795010229': 'narrator, man, warm, professional',
+    bf322df2096a46f18c579d0baa36f41d: 'Adrian, man, deep, slow', '5e79e8f5d2b345f98baa8c83c947532d': 'Paddington, British narrator, deep, warm',
+    '933563129e564b19a115bedd57b7406a': 'Sarah, young woman, soft, narration', '14a35dc1f1024e61a69cab445c0a8f7d': 'British woman narrator, expressive, energetic',
+    d3e59f3ac7f54c6b92fd2a206c774c4a: 'narrator, woman, warm, professional', b347db033a6549378b48d00acb0d06cd: 'Selene, woman, soft, calm narration' },
+  // Qwen-Audio-3.1-TTS Flash's English-named voices (supported_voices of qwen/qwen-audio-3.1-tts-flash, 2026-12-10; the full list has 153, mostly
+  // Chinese and dialect voices); the API id is "<Name>_v3.1" (apiVoice adds that). Sex guessed from the first name.
+  qwen: { brian: 'man (sex guessed from the name)', eric: 'man (guessed)', david: 'man (guessed)', andy: 'man (guessed)', luca: 'man (guessed)',
+    emily: 'woman (guessed)', ava: 'woman (guessed)', luna: 'woman (guessed)', abby: 'woman (guessed)', annie: 'woman (guessed)', beth: 'woman (guessed)',
+    betty: 'woman (guessed)', cally: 'woman (guessed)', cindy: 'woman (guessed)', donna: 'woman (guessed)' },
 };
+const KOKORO_MEN = ['bm_george', 'bm_fable', 'bm_daniel', 'bm_lewis', 'am_puck', 'am_adam', 'am_echo', 'am_eric', 'am_fenrir', 'am_liam', 'am_michael', 'am_onyx'];
+const KOKORO_WOMEN = ['af_heart', 'af_bella', 'af_nicole', 'af_sarah', 'af_sky', 'bf_emma', 'bf_isabella'];
+// the Kokoro ids in turn onto a list of men's voices and a list of women's (castVoices makes each speaker's voice distinct afterwards)
+const kokoroOnto = (men, women) => Object.fromEntries([...KOKORO_MEN.map((k, i) => [k, men[i % men.length]]), ...KOKORO_WOMEN.map((k, i) => [k, women[i % women.length]])]);
 // templates and old checkpoints name Kokoro voices: each maps to a distinct voice of the same kind in the other families
 const FROM_KOKORO = {
   eleven: { bm_george: 'george', bm_daniel: 'daniel', bm_fable: 'callum', bm_lewis: 'charlie', am_puck: 'will', am_adam: 'adam', am_echo: 'chris', am_eric: 'eric',
@@ -81,13 +115,21 @@ const FROM_KOKORO = {
   local: { bm_george: 'david', bm_fable: 'david_deep', bm_daniel: 'david', bm_lewis: 'david_deep', am_puck: 'david', am_adam: 'david', am_echo: 'david_deep', am_eric: 'david',
     am_fenrir: 'david_deep', am_liam: 'david', am_michael: 'david', am_onyx: 'david_deep', af_heart: 'zira', af_bella: 'zira_bright', af_nicole: 'zira', af_sarah: 'zira',
     af_sky: 'zira_bright', bf_emma: 'zira', bf_isabella: 'zira_bright' },
+  // mai, fish and qwen: the order of each family's list above; to be revised from the bake-off (#96)
+  mai: kokoroOnto(['ethan', 'jasper', 'grant'], ['olivia', 'iris', 'harper']),
+  fish: kokoroOnto(['0327fdb5da9e4fd782899a8058c8ae2b', '536d3a5e000945adb7038665781a4aca', '802e3bc2b27e49c2995d23ef70e6ac89', '69cea74eb8bb4a9c9403cdc795010229', 'bf322df2096a46f18c579d0baa36f41d', '5e79e8f5d2b345f98baa8c83c947532d'],
+    ['933563129e564b19a115bedd57b7406a', '14a35dc1f1024e61a69cab445c0a8f7d', 'd3e59f3ac7f54c6b92fd2a206c774c4a', 'b347db033a6549378b48d00acb0d06cd']),
+  qwen: kokoroOnto(['brian', 'eric', 'david', 'andy', 'luca'], ['emily', 'ava', 'luna', 'abby', 'annie', 'beth']),
 };
-const NARRATOR = { eleven: 'george', kokoro: 'bm_george', minimax: 'English_expressive_narrator', heygen: 'meredith', gemini: 'Charon', local: 'zira' };
-const OTHER = { eleven: 'chris', kokoro: 'am_adam', minimax: 'English_magnetic_voiced_man', heygen: 'lucian', gemini: 'Puck', local: 'david' };
+const NARRATOR = { eleven: 'george', kokoro: 'bm_george', minimax: 'English_expressive_narrator', heygen: 'meredith', gemini: 'Charon', local: 'zira',
+  mai: 'ethan', fish: '0327fdb5da9e4fd782899a8058c8ae2b', qwen: 'brian' }; // mai, fish, qwen: until the bake-off (#96)
+const OTHER = { eleven: 'chris', kokoro: 'am_adam', minimax: 'English_magnetic_voiced_man', heygen: 'lucian', gemini: 'Puck', local: 'david',
+  mai: 'jasper', fish: '802e3bc2b27e49c2995d23ef70e6ac89', qwen: 'eric' }; // until the bake-off (#96)
 // words per second per CLIP (each line trimmed of silence), used until a voice has 30 s measured in cache/voice/rates.json.
 // Kokoro from past reels; eleven-v4 george measured 3.11 on 3 tagged lines (2026-11-19). cutroom's 2.2-2.4 for ElevenLabs are whole takes WITH pauses,
 // so they would make a per-line reel about 30% short; MiniMax is unmeasured here.
-const RATE = { kokoro: { bm_george: 2.05, bf_emma: 2.8, '*': 2.7 }, eleven: { george: 3.1, '*': 2.9 }, minimax: { '*': 2.8 }, heygen: { '*': 3.1 }, gemini: { '*': 2.9 }, local: { '*': 3.1 } };
+const RATE = { kokoro: { bm_george: 2.05, bf_emma: 2.8, '*': 2.7 }, eleven: { george: 3.1, '*': 2.9 }, minimax: { '*': 2.8 }, heygen: { '*': 3.1 }, gemini: { '*': 2.9 }, local: { '*': 3.1 },
+  mai: { '*': 2.9 }, fish: { '*': 2.9 }, qwen: { '*': 2.9 } }; // mai, fish, qwen: a guess until the bake-off (#96) measures them
 
 export const voiceModel = key => VOICE_MODELS[key] || (() => { throw new Error(`unknown --voice-model "${key}": use ${Object.keys(VOICE_MODELS).join(', ')}`); })();
 export function normVoice(modelKey, v, narrator) {
@@ -161,7 +203,7 @@ export async function speak(key, modelKey, text, voice, tone) {
     return { buf: Buffer.from(await res.arrayBuffer()), usd: input.length * m.usdPerChar, input };
   }
   if (m.family === 'local') return { buf: await sapi(text, voice), usd: 0, input };
-  const body = { model: m.id, input, voice, response_format: m.format || 'mp3', ...(m.provider ? { provider: m.provider } : {}) };
+  const body = { model: m.id, input, voice: m.apiVoice ? m.apiVoice(voice) : voice, response_format: m.format || 'mp3', ...(m.provider ? { provider: m.provider } : {}) };
   const res = await fetch('https://openrouter.ai/api/v1/audio/speech', {
     method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(120000),
   });
@@ -169,7 +211,8 @@ export async function speak(key, modelKey, text, voice, tone) {
   // raw PCM answers (HeyGen: "audio/pcm;rate=44100;channels=1") get a WAV header, so ffmpeg decodes the cached clip like any other
   const ct = res.headers.get('content-type') || '', raw = Buffer.from(await res.arrayBuffer());
   const pcm = /audio\/(l16|pcm)/i.test(ct), rate = +(ct.match(/rate=(\d+)/) || [])[1] || 24000, ch = +(ct.match(/channels=(\d+)/) || [])[1] || 1;
-  return { buf: pcm ? pcmToWav(raw, rate, ch) : raw, usd: input.length * m.usdPerChar, input };
+  // headers: what OpenRouter answered with (the bake-off looks for a cost in them)
+  return { buf: pcm ? pcmToWav(raw, rate, ch) : raw, usd: input.length * m.usdPerChar, input, headers: Object.fromEntries(res.headers) };
 }
 // Windows PowerShell's System.Speech; the line goes in as base64, so nothing in it is read as a command
 const SAPI = { zira: ['Microsoft Zira Desktop', 'medium'], david: ['Microsoft David Desktop', 'medium'], david_deep: ['Microsoft David Desktop', 'x-low'], zira_bright: ['Microsoft Zira Desktop', 'x-high'],
@@ -308,10 +351,11 @@ export async function downloadTrack(t) {
 export const creditLine = t => `"${t.title}" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0, https://creativecommons.org/licenses/by/4.0/`;
 
 // ---------------- music: Lyria 3 (OpenRouter) ----------------
-export async function lyria(key, out, secs, mood) {
-  const model = secs <= 30 ? 'google/lyria-3-clip-preview' : 'google/lyria-3-pro-preview';
+// CUTROOM_OPENROUTER_URL replaces https://openrouter.ai/api/v1 for tests only (a fake server); never set it in a real run.
+export async function lyria(key, out, secs, mood, reelSecs = secs) {
+  const model = reelSecs <= 30 ? 'google/lyria-3-clip-preview' : 'google/lyria-3-pro-preview';
   const prompt = `Instrumental only, no vocals, no singing, no spoken words. About ${Math.round(secs)} seconds long. ${mood} Clean ending on a held chord (no fade-out needed). Leave room in the mid frequencies for a narrator's voice.`;
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+  const res = await fetch((process.env.CUTROOM_OPENROUTER_URL || 'https://openrouter.ai/api/v1') + '/chat/completions', {
     method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(600000),
     body: JSON.stringify({ model, modalities: ['text', 'audio'], audio: { format: 'mp3' }, stream: true, messages: [{ role: 'user', content: prompt }] }),
   });
@@ -329,8 +373,37 @@ export async function lyria(key, out, secs, mood) {
     }
   }
   if (!chunks.length) throw new Error('Lyria returned no audio');
-  fs.writeFileSync(out, Buffer.from(chunks.join(''), 'base64'));
+  fs.writeFileSync(out + '.part', Buffer.from(chunks.join(''), 'base64')); fs.renameSync(out + '.part', out);
   return { file: out, model, usd: usd || (model.includes('clip') ? 0.04 : 0.08), prompt };
+}
+
+// ---------------- music library: every Lyria track, kept (never in Git) ----------------
+// $CUTROOM_VAR/music-library/<sha256>.mp3 plus one line per track in index.jsonl. Another process may append at the same time,
+// so a line is one appendFileSync and a track file is written under .part and renamed.
+const libDir = () => path.join(VAR, 'music-library');
+export function saveLyriaTrack({ file, model, prompt, spec, length_s, job }) {
+  const buf = fs.readFileSync(file), sha256 = crypto.createHash('sha256').update(buf).digest('hex'), dir = libDir(), name = sha256 + '.mp3';
+  fs.mkdirSync(dir, { recursive: true });
+  if (!fs.existsSync(path.join(dir, name))) { const part = path.join(dir, `${name}.${process.pid}.part`); fs.writeFileSync(part, buf); fs.renameSync(part, path.join(dir, name)); }
+  const row = { sha256, file: name, model, prompt, mood: spec.feels, bpm: spec.bpm[1] < 1e9 ? spec.bpm : null, length_s, created: new Date().toISOString(), job };
+  fs.appendFileSync(path.join(dir, 'index.jsonl'), JSON.stringify(row) + '\n');
+  return row;
+}
+// saved Lyria tracks that share a feel with the reel, whose bpm band overlaps the asked one (a track saved without a band fits any), and that are long enough
+export function findSavedLyria(spec, minLen, skipSha, n = 3) {
+  const f = path.join(libDir(), 'index.jsonl');
+  if (!fs.existsSync(f)) return [];
+  const want = new Set(spec.feels.map(x => x.toLowerCase())), seen = new Set(), rows = [];
+  for (const line of fs.readFileSync(f, 'utf8').split('\n').reverse()) { // newest first
+    let r; try { r = JSON.parse(line); } catch { continue; }
+    if (!r || !r.sha256 || seen.has(r.sha256) || r.sha256 === skipSha) continue;
+    seen.add(r.sha256);
+    const file = path.join(libDir(), String(r.file));
+    if (!fs.existsSync(file) || !(r.length_s >= minLen) || !(r.mood || []).some(m => want.has(String(m).toLowerCase()))) continue;
+    if (Array.isArray(r.bpm) && (r.bpm[1] < spec.bpm[0] || r.bpm[0] > spec.bpm[1])) continue;
+    rows.push({ title: `Lyria 3 (${r.model}), saved ${String(r.created).slice(0, 10)}`, model: r.model, sha256: r.sha256, file, length_s: r.length_s });
+  }
+  return rows.slice(0, n);
 }
 
 // ---------------- fit the track to the reel (cutroom music_fit.py) ----------------
@@ -369,8 +442,9 @@ export async function fitTrack(file, dur, payoff) {
   return best;
 }
 
-// choose the bed: library candidates fitted 3 at a time, then Lyria, then the synth. The choice is kept in <work>/music.json,
-// so a resumed run or a director round reuses the same track (refitted to the new length).
+// choose the bed: Lyria 3 first (every track saved to the music library), then the saved Lyria tracks and the CC BY library (fitted 3 at a time),
+// then the synth. The choice is kept in <work>/music.json, so a resumed run or a director round reuses the same track (refitted to the new length).
+// source: 'library' = that whole chain; 'lyria' = Lyria only, then the synth; 'synth' = the synth.
 export async function pickMusic({ key, plan, dur, payoff, workDir, source = 'library' }) {
   const spec = musicSpec(plan.music), saved = path.join(workDir, 'music.json');
   const synth = () => {
@@ -384,27 +458,34 @@ export async function pickMusic({ key, plan, dur, payoff, workDir, source = 'lib
     const fit = await fitTrack(prev.file, dur, payoff);
     return { ...prev, fit, usd: 0 };
   }
-  const tried = []; let usd = 0;
-  if (source === 'library') {
+  const tried = []; let usd = 0, fresh = null;
+  if (key) { // cutroom source 2: say the energy at second 1 explicitly ("soft intro" prompts gave a 16.5 s quiet intro)
+    try {
+      const mood = `${spec.feels.join(', ')} instrumental bed${spec.bpm[1] < 1e9 ? `, ${spec.bpm[0]}-${spec.bpm[1]} BPM` : ''}. Energetic from the very first second, no slow or quiet intro; builds steadily to its peak at about ${Math.round(payoff)} seconds.`;
+      const g = await lyria(key, path.join(workDir, 'music_lyria.mp3'), dur + 10, mood, dur); usd += g.usd;
+      let fit = null; try { fit = await fitTrack(g.file, dur, payoff); } catch (e) { log(`music: Lyria track could not be fitted (${e.message.slice(0, 60)})`); }
+      try { fresh = saveLyriaTrack({ file: g.file, model: g.model, prompt: g.prompt, spec, length_s: fit ? fit.track_s : null, job: path.basename(path.dirname(workDir)) + '/' + path.basename(workDir) }); }
+      catch (e) { log(`music: Lyria track not saved to the library (${e.message.slice(0, 80)})`); }
+      if (fit) tried.push({ source: 'lyria', title: `Lyria 3 (${g.model})`, model: g.model, file: g.file, credit: null, prompt: g.prompt, fit });
+    } catch (e) { log(`music: Lyria failed (${e.message.slice(0, 80)})`); }
+  }
+  if (!tried.some(t => t.fit.pass) && source === 'library') {
     let cands = [];
-    try { cands = await findMusic(spec, dur + 5, 9); } catch (e) { log(`music: library search failed (${e.message.slice(0, 80)})`); }
+    try { cands = findSavedLyria(spec, dur, fresh?.sha256); } catch (e) { log(`music: music library search failed (${e.message.slice(0, 80)})`); }
+    cands = cands.map(t => ({ ...t, saved: true }));
+    try { cands.push(...await findMusic(spec, dur + 5, 9)); } catch (e) { log(`music: library search failed (${e.message.slice(0, 80)})`); }
     if (!cands.length) log(`music: no library track for feel "${spec.feels.join(' ')}" bpm ${spec.bpm.join('-')} at least ${Math.ceil(dur + 5)} s`);
     for (let i = 0; i < cands.length && !tried.some(t => t.fit.pass); i += 3) {
       const batch = await Promise.all(cands.slice(i, i + 3).map(async t => {
-        try { const file = await downloadTrack(t); return { source: 'library', ...t, file, credit: creditLine(t), fit: await fitTrack(file, dur, payoff) }; }
-        catch (e) { log(`music: ${t.title} skipped (${e.message.slice(0, 60)})`); return null; }
+        try {
+          if (t.saved) return { source: 'lyria', reused: true, ...t, credit: null, fit: await fitTrack(t.file, dur, payoff) };
+          const file = await downloadTrack(t); return { source: 'library', ...t, file, credit: creditLine(t), fit: await fitTrack(file, dur, payoff) };
+        } catch (e) { log(`music: ${t.title} skipped (${e.message.slice(0, 60)})`); return null; }
       }));
       tried.push(...batch.filter(Boolean));
     }
   }
-  if (!tried.some(t => t.fit.pass) && key) { // cutroom source 2: say the energy at second 1 explicitly ("soft intro" prompts gave a 16.5 s quiet intro)
-    try {
-      const mood = `${spec.feels.join(', ')} instrumental bed${spec.bpm[1] < 1e9 ? `, ${spec.bpm[0]}-${spec.bpm[1]} BPM` : ''}. Energetic from the very first second, no slow or quiet intro; builds steadily to its peak at about ${Math.round(payoff)} seconds.`;
-      const g = await lyria(key, path.join(workDir, 'music_lyria.mp3'), dur + 10, mood); usd += g.usd;
-      tried.push({ source: 'lyria', title: `Lyria 3 (${g.model})`, file: g.file, credit: null, prompt: g.prompt, fit: await fitTrack(g.file, dur, payoff) });
-    } catch (e) { log(`music: Lyria failed (${e.message.slice(0, 80)})`); }
-  }
-  if (!tried.length) { log('music: no track available; using the procedural synth'); return synth(); }
+  if (!tried.length) { log('music: no track available; using the procedural synth'); return { ...synth(), usd }; } // usd: a paid Lyria track that could not be fitted is still charged
   tried.sort((a, b) => (b.fit.pass - a.fit.pass) || (b.fit.score - a.fit.score));
   for (const t of tried) log(`music candidate: ${t.title} from ${t.fit.start}s rise ${t.fit.rise_db} dB, peak ${t.fit.peak_gap_s}s from payoff, quiet ${t.fit.quiet_s}s, covers ${t.fit.covers} -> ${t.fit.pass ? 'PASS' : 'fail'}`);
   const pick = { ...tried[0], usd, candidates: tried.map(t => ({ title: t.title, ...t.fit, file: undefined })) };

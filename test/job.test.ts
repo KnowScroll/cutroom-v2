@@ -1135,6 +1135,17 @@ await test('a refused first voice falls back to the second', async () => {
   assert.match(await readFile(path.join(dir, 'report.md'), 'utf8'), /heygen -> minimax/);
 });
 
+await test('a model that vanished (HTTP 404, a free tier that ended) is skipped and the next voice runs', async () => {
+  const { run } = await job([intake, review(true)], {
+    FAKE_ENGINE_REFUSE: 'heygen',
+    FAKE_ENGINE_REFUSE_STATUS: '404',
+  });
+  assert.equal(run.status, 'done');
+  assert.match(run.cuts[0]?.voice_model ?? '', /^minimax /);
+  assert.equal(run.voice_switches.length, 1);
+  assert.match(run.voice_switches[0]?.reason ?? '', /HTTP 404/);
+});
+
 await test('every voice refused fails the job and lists each refusal', async () => {
   const { run } = await job([intake], { FAKE_ENGINE_REFUSE: 'heygen,minimax' });
   assert.equal(run.status, 'failed');

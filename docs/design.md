@@ -36,6 +36,8 @@ Motto: **Lightweight. Fast. Simple.**
 | D25 | (2026-12-10, owner): API for KnowScroll: request id, lookup, result contract. `POST /reels` takes an optional `request_id` (a repeat returns the first job), `GET /reels/by-request/<request_id>` finds a job, `GET /reels/:id/result` returns the publish-ready result `cutroom-v2.reel-result.v1` (`docs/contract.md`). Additions only; the job flow and the old routes are unchanged. 2026-12-10 (#94): `POST /reels` also takes `facts`, `research` and `max_seconds` (§6.2, §6.3). |
 | D24 | (2026-11-27, user): reel-quality repairs are made in cutroom-v2: engine code, prompts, stage, templates and harness. fastreel is frozen as a read-only baseline. An engine change needs run evidence of the failure in its issue, keeps the §4.1 contract and checkpoints, and is verified by a test, a re-render or a real run. Amends D1, D9, §2 Out, §3 and §4.2. |
 
+2026-12-10 (user, #95): music order changes to Lyria 3 first, every Lyria track saved to a music library, then the library, then the synth (§6.7). It replaces the old line "music needs no change".
+
 ## 2. Scope
 
 In: request in, reel out. Intake, one engine, measured gates, an M3 review, up to 3 fix rounds, best cut, report, run record. CLI and HTTP service. Template working copies with sync and patching. A Linux run verified in WSL Ubuntu.
@@ -183,7 +185,7 @@ Every engine voice goes through OpenRouter (`/audio/speech`), except ElevenLabs,
 - A blocking `voice_pitch` FAIL: the next fix round also switches to the next model not yet tried (the voice cannot be fixed by notes).
 - No model left: the job fails with every refusal listed. Never a silent default.
 - The model of every cut, and every switch and why, go into events and run.json.
-- Music needs no change: the engine already falls back from the library to Lyria (OpenRouter) to its procedural synth.
+- Music (changed 2026-12-10, §1): Lyria 3 first (OpenRouter; the clip model for a reel of 30 s or less, the pro model above), every Lyria track saved in `$CUTROOM_VAR/music-library/` (`<sha256>.mp3` and one `index.jsonl` line); when Lyria fails or its track does not fit, the saved Lyria tracks and the CC BY library are searched; then the procedural synth. `--music-source library` is that whole chain, `lyria` is Lyria then the synth, `synth` is the synth. `CUTROOM_OPENROUTER_URL` replaces the OpenRouter base URL for tests only.
 
 ## 7. Run record
 
