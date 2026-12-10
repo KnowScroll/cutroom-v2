@@ -29,7 +29,7 @@ export function subjectErrors(p, brief, { d3 = false, supplied = null } = {}) {
   const names = namesIn(requestOf(brief)), things = ws.filter(w => names.some(n => near(w, n))), main = things.length ? things : ws;
   const facts = Array.isArray(supplied) && supplied.length ? supplied.map(f => f?.text).join('\n') : '';
   const notInBrief = unsaid(main, `${requestOf(brief)}\n${facts}`);
-  if (notInBrief.length) E.push(`the subject "${name}" is not the brief's subject: the brief ${facts ? 'and the supplied facts never say' : 'never says'} ${notInBrief.map(w => `"${w}"`).join(', ')}. Name ${THING}, in the brief's own words`);
+  if (notInBrief.length) E.push(`the subject "${name}" is not the brief's subject: the brief ${facts ? 'and the supplied facts never say' : 'never says'} ${notInBrief.map(w => `"${w}"`).join(', ')}. Name ${THING}, in ${facts ? 'the words of the brief or the supplied facts' : "the brief's own words"}`);
   const a = assets.find(x => x?.id === sub.asset);
   if (!a) return [...E, `"subject" "asset" "${sub.asset}" is not one of the assets (${ids.join(', ')}): name the asset that draws the subject`];
   // what the asset says it is: its id, description, params and states, and the cast ids it shows

@@ -352,6 +352,10 @@ await test('a subject named only in the supplied facts passes when they are supp
     other.some((e) => /the brief and the supplied facts never say "hertzsprung"/.test(e)),
     other.join(' | '),
   );
+  assert.ok(
+    other.some((e) => /in the words of the brief or the supplied facts$/.test(e)),
+    other.join(' | '),
+  );
   // the hero must still name the subject's words
   const stand = subjectErrors(
     plan({ name: 'Hertzsprung–Russell diagram', asset: 'sun' }, SUN, HR_CHART),
