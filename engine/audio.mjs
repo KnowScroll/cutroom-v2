@@ -113,12 +113,24 @@ const FROM_KOKORO = {
   local: { bm_george: 'david', bm_fable: 'david_deep', bm_daniel: 'david', bm_lewis: 'david_deep', am_puck: 'david', am_adam: 'david', am_echo: 'david_deep', am_eric: 'david',
     am_fenrir: 'david_deep', am_liam: 'david', am_michael: 'david', am_onyx: 'david_deep', af_heart: 'zira', af_bella: 'zira_bright', af_nicole: 'zira', af_sarah: 'zira',
     af_sky: 'zira_bright', bf_emma: 'zira', bf_isabella: 'zira_bright' },
-  // mai, fish and qwen: the order of each family's list above; to be revised from the bake-off (#96)
+  // mai, fish and qwen: the Kokoro ids in turn onto the family's voices, in the order of its list above (the bake-off ids that templates name are
+  // put on measured voices just below)
   mai: kokoroOnto(['ethan', 'jasper', 'grant'], ['olivia', 'iris', 'harper']),
   fish: kokoroOnto(['0327fdb5da9e4fd782899a8058c8ae2b', '536d3a5e000945adb7038665781a4aca', '802e3bc2b27e49c2995d23ef70e6ac89', '69cea74eb8bb4a9c9403cdc795010229', 'bf322df2096a46f18c579d0baa36f41d', '5e79e8f5d2b345f98baa8c83c947532d'],
     ['933563129e564b19a115bedd57b7406a', '14a35dc1f1024e61a69cab445c0a8f7d', 'd3e59f3ac7f54c6b92fd2a206c774c4a', 'b347db033a6549378b48d00acb0d06cd']),
   qwen: kokoroOnto(['brian', 'eric', 'david', 'andy', 'luca'], ['emily', 'ava', 'luna', 'abby', 'annie', 'beth']),
 };
+// The Kokoro ids the templates name most (narrators bm_george, am_onyx, am_echo, am_michael; women af_sky, bf_emma) go onto voices the bake-off measured
+// (#96, 2026-12-10, run 2), best pitch spread first, cycling when a family has fewer than four; other ids keep the map above, so a cast of more
+// speakers still finds same-sex voices. A man who passed 4 st comes first. No woman passed on eleven, gemini, qwen or mai's olivia (3.75; iris 4.81 passed):
+// the women are the best measured, which is still under the gate. Where an id's voice had no run-2 measure, heygen's gareth (4.1 st, QC3) stays for am_onyx/am_michael.
+const PRIORITY_MEN = ['bm_george', 'am_onyx', 'am_echo', 'am_michael'], PRIORITY_WOMEN = ['af_sky', 'bf_emma'];
+const measuredFirst = (map, men, women) => ({ ...map, ...Object.fromEntries([...PRIORITY_MEN.map((k, i) => [k, men[i % men.length]]), ...PRIORITY_WOMEN.map((k, i) => [k, women[i % women.length]])]) });
+FROM_KOKORO.eleven = measuredFirst(FROM_KOKORO.eleven, ['chris', 'george'], ['matilda', 'jessica']);
+FROM_KOKORO.gemini = measuredFirst(FROM_KOKORO.gemini, ['Puck', 'Charon'], ['Kore', 'Aoede']);
+FROM_KOKORO.mai = measuredFirst(FROM_KOKORO.mai, ['jasper', 'ethan'], ['iris', 'olivia']);
+FROM_KOKORO.qwen = measuredFirst(FROM_KOKORO.qwen, ['brian', 'eric'], ['emily', 'ava']);
+FROM_KOKORO.heygen = { ...FROM_KOKORO.heygen, am_echo: 'weston', bf_emma: 'sabrina' };
 // the voice bake-off (#96, 2026-12-10, run 2): a model's narrator is its voice with the widest pitch spread, the second voice the next that passes 4 st
 // (the opposite sex where one does). eleven chris 6.19 / george 5.63, gemini Puck 4.71 / Charon 4.58, mai jasper 4.83 / iris 4.81, heygen lucian 4.79 / meredith 4.67,
 // qwen brian 4.96 / eric 4.78. kokoro, minimax and local are not from the bake-off. fish (drama-3, s3-pro:free) failed it, one voice each over 4 st: not used.

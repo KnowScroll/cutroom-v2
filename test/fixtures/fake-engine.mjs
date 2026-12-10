@@ -29,7 +29,7 @@ const flag = (name) => {
 };
 const out = path.resolve(flag('--out'));
 const cut = Number(flag('--cut') ?? 1);
-const voice = flag('--voice-model') ?? 'eleven-v4';
+const voice = flag('--voice-model') ?? 'gemini-tts';
 const seconds = Number(flag('--seconds') ?? 45);
 const brief = fs.readFileSync(flag('--brief-file'), 'utf8').trim();
 const notesFile = flag('--apply-notes');
