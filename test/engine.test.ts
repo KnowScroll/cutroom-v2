@@ -142,8 +142,8 @@ await test('failing-shot lines are parsed', async () => {
   assert.equal(r.rejections.length, 3);
 });
 
-await test('a voice refusal is returned without a rerun (429 too)', async () => {
-  for (const status of ['402', '429']) {
+await test('a voice refusal is returned without a rerun (429 and 404 too)', async () => {
+  for (const status of ['402', '404', '429']) {
     const s = await setup({ FAKE_ENGINE_REFUSE: 'heygen', FAKE_ENGINE_REFUSE_STATUS: status });
     const r = await runCut(s.opts);
     if (r.kind !== 'voice_refused') throw new Error('expected a voice refusal');

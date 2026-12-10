@@ -28,14 +28,26 @@ export const VOICE_MODELS = {
   heygen: { id: 'heygen/heygen-voice-1-turbo:free', family: 'heygen', usdPerChar: 0, format: 'pcm' },
   'heygen-paid': { id: 'heygen/heygen-voice-1-turbo', family: 'heygen', usdPerChar: 0.000004, format: 'pcm' },
   // Gemini 3.8 Flash TTS through OpenRouter (text-to-speech rank 1 on its benchmark): needs OpenRouter credits; cost per char estimated from
-  // its audio-token price ($9 per million, about 25 tokens a second of speech). Not measured yet.
-  'gemini-tts': { id: 'google/gemini-3.8-flash-tts', family: 'gemini', usdPerChar: 0.000016 },
+  // its audio-token price ($9 per million, about 25 tokens a second of speech). Not measured yet. OpenRouter's speech listing
+  // (GET /api/v1/audio/speech/models/google/gemini-3.8-flash-tts, 2026-12-10) says it answers pcm or wav only, not mp3: 'wav' is self-describing.
+  'gemini-tts': { id: 'google/gemini-3.8-flash-tts', family: 'gemini', usdPerChar: 0.000016, format: 'wav' },
+  // The #96 bake-off candidates. Ids, voice lists and formats come from OpenRouter's public listing (GET /api/v1/models?output_modalities=speech and
+  // GET /api/v1/audio/speech/models/<id>, 2026-12-10); not one of them is measured yet (studio/tools/voice_bakeoff.mjs measures them).
+  // MAI-Voice-2.1 (Microsoft, via Azure): mp3 or pcm. $22 per million characters.
+  mai: { id: 'microsoft/mai-voice-2.1', family: 'mai', usdPerChar: 0.000022, apiVoice: v => `en-US-${v[0].toUpperCase()}${v.slice(1)}:MAI-Voice-2.1` },
+  // Fish Audio Drama 3: mp3 or pcm; a [direction] in square brackets before a line sets the delivery. $10 per million UTF-8 bytes (about a char).
+  'fish-drama': { id: 'fish-audio/drama-3', family: 'fish', usdPerChar: 0.00001 },
+  // Qwen-Audio-3.1-TTS Flash (Alibaba): mp3 or pcm. OpenRouter lists $0.23 per million input and $1.87 per million output (audio) tokens and says
+  // nothing about the unit; 0.0000021 is the upper bound of one input and one audio token per character. Cost unconfirmed until a run reports it.
+  'qwen-tts': { id: 'qwen/qwen-audio-3.1-tts-flash', family: 'qwen', usdPerChar: 0.0000021, apiVoice: v => `${v[0].toUpperCase()}${v.slice(1)}_v3.1` },
+  // Fish Audio S3 Pro, free tier: OpenRouter lists it (price 0) but its speech discovery endpoint answers 404 for it, so the first call may be refused.
+  'fish-s3-free': { id: 'fish-audio/s3-pro:free', family: 'fish', usdPerChar: 0 },
   // Windows' built-in speech (System.Speech, offline, free): a stand-in so QC can run when no voice model answers (#85: heygen free
   // at its daily limit, no OpenRouter credit). David at rate 0 spoke 39 words in 12.6 s (3.1 words/s, 2026-11-28); SSML pitch x-low
   // and x-high move his median pitch from 98 to 87 and 110 Hz (about 2 semitones), so two voices make six. Windows only.
   local: { id: 'windows-sapi', family: 'local', usdPerChar: 0 },
 };
-const VOICES = {
+export const VOICES = {
   eleven: { george: 'warm British narrator', brian: 'deep American narrator', chris: 'casual American storyteller', daniel: 'authoritative British newsreader',
     callum: 'husky, intense man', charlie: 'casual Australian man', roger: 'laid-back, confident American man', eric: 'smooth American man',
     liam: 'young, energetic American man', will: 'friendly young American man', bill: 'old, wise American man', harry: 'fierce, anxious young man',
@@ -61,7 +73,27 @@ const VOICES = {
     Sadaltager: 'knowledgeable', Sulafat: 'warm' },
   local: { zira: 'American woman', david: 'American man', david_deep: 'deeper American man', zira_bright: 'brighter American woman',
     david_bright: 'higher American man', zira_deep: 'lower American woman' },
+  // MAI-Voice-2.1's US English voices: the list is OpenRouter's (supported_voices of microsoft/mai-voice-2.1, 2026-12-10), which names the voices
+  // "en-US-<Name>:MAI-Voice-2.1" (apiVoice adds that). Microsoft does not say who is a man or a woman: the sex here is guessed from the first name.
+  mai: { ethan: 'man (sex guessed from the name)', jasper: 'man (guessed)', grant: 'man (guessed)', olivia: 'woman (guessed)', iris: 'woman (guessed)',
+    harper: 'voice, sex unconfirmed', sage: 'voice, sex unconfirmed' },
+  // Fish Audio takes any voice id from its public library (reference_id) and OpenRouter lists none. These came from Fish's public listing
+  // (GET https://api.fish.audio/model?language=en, 2026-12-10): title and tags are Fish's own; they are community voices, so one can vanish.
+  fish: { '0327fdb5da9e4fd782899a8058c8ae2b': 'Narrator, young man, calm, documentary', '536d3a5e000945adb7038665781a4aca': 'Ethan, man, educational narration',
+    '802e3bc2b27e49c2995d23ef70e6ac89': 'Energetic Male, young man', '69cea74eb8bb4a9c9403cdc795010229': 'narrator, man, warm, professional',
+    bf322df2096a46f18c579d0baa36f41d: 'Adrian, man, deep, slow', '5e79e8f5d2b345f98baa8c83c947532d': 'Paddington, British narrator, deep, warm',
+    '933563129e564b19a115bedd57b7406a': 'Sarah, young woman, soft, narration', '14a35dc1f1024e61a69cab445c0a8f7d': 'British woman narrator, expressive, energetic',
+    d3e59f3ac7f54c6b92fd2a206c774c4a: 'narrator, woman, warm, professional', b347db033a6549378b48d00acb0d06cd: 'Selene, woman, soft, calm narration' },
+  // Qwen-Audio-3.1-TTS Flash's English-named voices (supported_voices of qwen/qwen-audio-3.1-tts-flash, 2026-12-10; the full list has 153, mostly
+  // Chinese and dialect voices); the API id is "<Name>_v3.1" (apiVoice adds that). Sex guessed from the first name.
+  qwen: { brian: 'man (sex guessed from the name)', eric: 'man (guessed)', david: 'man (guessed)', andy: 'man (guessed)', luca: 'man (guessed)',
+    emily: 'woman (guessed)', ava: 'woman (guessed)', luna: 'woman (guessed)', abby: 'woman (guessed)', annie: 'woman (guessed)', beth: 'woman (guessed)',
+    betty: 'woman (guessed)', cally: 'woman (guessed)', cindy: 'woman (guessed)', donna: 'woman (guessed)' },
 };
+const KOKORO_MEN = ['bm_george', 'bm_fable', 'bm_daniel', 'bm_lewis', 'am_puck', 'am_adam', 'am_echo', 'am_eric', 'am_fenrir', 'am_liam', 'am_michael', 'am_onyx'];
+const KOKORO_WOMEN = ['af_heart', 'af_bella', 'af_nicole', 'af_sarah', 'af_sky', 'bf_emma', 'bf_isabella'];
+// the Kokoro ids in turn onto a list of men's voices and a list of women's (castVoices makes each speaker's voice distinct afterwards)
+const kokoroOnto = (men, women) => Object.fromEntries([...KOKORO_MEN.map((k, i) => [k, men[i % men.length]]), ...KOKORO_WOMEN.map((k, i) => [k, women[i % women.length]])]);
 // templates and old checkpoints name Kokoro voices: each maps to a distinct voice of the same kind in the other families
 const FROM_KOKORO = {
   eleven: { bm_george: 'george', bm_daniel: 'daniel', bm_fable: 'callum', bm_lewis: 'charlie', am_puck: 'will', am_adam: 'adam', am_echo: 'chris', am_eric: 'eric',
@@ -81,13 +113,21 @@ const FROM_KOKORO = {
   local: { bm_george: 'david', bm_fable: 'david_deep', bm_daniel: 'david', bm_lewis: 'david_deep', am_puck: 'david', am_adam: 'david', am_echo: 'david_deep', am_eric: 'david',
     am_fenrir: 'david_deep', am_liam: 'david', am_michael: 'david', am_onyx: 'david_deep', af_heart: 'zira', af_bella: 'zira_bright', af_nicole: 'zira', af_sarah: 'zira',
     af_sky: 'zira_bright', bf_emma: 'zira', bf_isabella: 'zira_bright' },
+  // mai, fish and qwen: the order of each family's list above; to be revised from the bake-off (#96)
+  mai: kokoroOnto(['ethan', 'jasper', 'grant'], ['olivia', 'iris', 'harper']),
+  fish: kokoroOnto(['0327fdb5da9e4fd782899a8058c8ae2b', '536d3a5e000945adb7038665781a4aca', '802e3bc2b27e49c2995d23ef70e6ac89', '69cea74eb8bb4a9c9403cdc795010229', 'bf322df2096a46f18c579d0baa36f41d', '5e79e8f5d2b345f98baa8c83c947532d'],
+    ['933563129e564b19a115bedd57b7406a', '14a35dc1f1024e61a69cab445c0a8f7d', 'd3e59f3ac7f54c6b92fd2a206c774c4a', 'b347db033a6549378b48d00acb0d06cd']),
+  qwen: kokoroOnto(['brian', 'eric', 'david', 'andy', 'luca'], ['emily', 'ava', 'luna', 'abby', 'annie', 'beth']),
 };
-const NARRATOR = { eleven: 'george', kokoro: 'bm_george', minimax: 'English_expressive_narrator', heygen: 'meredith', gemini: 'Charon', local: 'zira' };
-const OTHER = { eleven: 'chris', kokoro: 'am_adam', minimax: 'English_magnetic_voiced_man', heygen: 'lucian', gemini: 'Puck', local: 'david' };
+const NARRATOR = { eleven: 'george', kokoro: 'bm_george', minimax: 'English_expressive_narrator', heygen: 'meredith', gemini: 'Charon', local: 'zira',
+  mai: 'ethan', fish: '0327fdb5da9e4fd782899a8058c8ae2b', qwen: 'brian' }; // mai, fish, qwen: until the bake-off (#96)
+const OTHER = { eleven: 'chris', kokoro: 'am_adam', minimax: 'English_magnetic_voiced_man', heygen: 'lucian', gemini: 'Puck', local: 'david',
+  mai: 'jasper', fish: '802e3bc2b27e49c2995d23ef70e6ac89', qwen: 'eric' }; // until the bake-off (#96)
 // words per second per CLIP (each line trimmed of silence), used until a voice has 30 s measured in cache/voice/rates.json.
 // Kokoro from past reels; eleven-v4 george measured 3.11 on 3 tagged lines (2026-11-19). cutroom's 2.2-2.4 for ElevenLabs are whole takes WITH pauses,
 // so they would make a per-line reel about 30% short; MiniMax is unmeasured here.
-const RATE = { kokoro: { bm_george: 2.05, bf_emma: 2.8, '*': 2.7 }, eleven: { george: 3.1, '*': 2.9 }, minimax: { '*': 2.8 }, heygen: { '*': 3.1 }, gemini: { '*': 2.9 }, local: { '*': 3.1 } };
+const RATE = { kokoro: { bm_george: 2.05, bf_emma: 2.8, '*': 2.7 }, eleven: { george: 3.1, '*': 2.9 }, minimax: { '*': 2.8 }, heygen: { '*': 3.1 }, gemini: { '*': 2.9 }, local: { '*': 3.1 },
+  mai: { '*': 2.9 }, fish: { '*': 2.9 }, qwen: { '*': 2.9 } }; // mai, fish, qwen: a guess until the bake-off (#96) measures them
 
 export const voiceModel = key => VOICE_MODELS[key] || (() => { throw new Error(`unknown --voice-model "${key}": use ${Object.keys(VOICE_MODELS).join(', ')}`); })();
 export function normVoice(modelKey, v, narrator) {
@@ -161,7 +201,7 @@ export async function speak(key, modelKey, text, voice, tone) {
     return { buf: Buffer.from(await res.arrayBuffer()), usd: input.length * m.usdPerChar, input };
   }
   if (m.family === 'local') return { buf: await sapi(text, voice), usd: 0, input };
-  const body = { model: m.id, input, voice, response_format: m.format || 'mp3', ...(m.provider ? { provider: m.provider } : {}) };
+  const body = { model: m.id, input, voice: m.apiVoice ? m.apiVoice(voice) : voice, response_format: m.format || 'mp3', ...(m.provider ? { provider: m.provider } : {}) };
   const res = await fetch('https://openrouter.ai/api/v1/audio/speech', {
     method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(120000),
   });
@@ -169,7 +209,8 @@ export async function speak(key, modelKey, text, voice, tone) {
   // raw PCM answers (HeyGen: "audio/pcm;rate=44100;channels=1") get a WAV header, so ffmpeg decodes the cached clip like any other
   const ct = res.headers.get('content-type') || '', raw = Buffer.from(await res.arrayBuffer());
   const pcm = /audio\/(l16|pcm)/i.test(ct), rate = +(ct.match(/rate=(\d+)/) || [])[1] || 24000, ch = +(ct.match(/channels=(\d+)/) || [])[1] || 1;
-  return { buf: pcm ? pcmToWav(raw, rate, ch) : raw, usd: input.length * m.usdPerChar, input };
+  // headers: what OpenRouter answered with (the bake-off looks for a cost in them)
+  return { buf: pcm ? pcmToWav(raw, rate, ch) : raw, usd: input.length * m.usdPerChar, input, headers: Object.fromEntries(res.headers) };
 }
 // Windows PowerShell's System.Speech; the line goes in as base64, so nothing in it is read as a command
 const SAPI = { zira: ['Microsoft Zira Desktop', 'medium'], david: ['Microsoft David Desktop', 'medium'], david_deep: ['Microsoft David Desktop', 'x-low'], zira_bright: ['Microsoft Zira Desktop', 'x-high'],
