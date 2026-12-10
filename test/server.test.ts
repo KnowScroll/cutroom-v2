@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { rmSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -438,5 +438,31 @@ await test('result: shots of plan.json and timeline.json that differ in number a
     const res = await get(base, `/reels/${id}/result`);
     assert.equal(res.status, 500);
     assert.deepEqual(await res.json(), { error: 'internal error' });
+  });
+});
+
+await test('request_id: a job whose index entry is missing or torn is still found, not made twice', async () => {
+  await withService([intake, review], async (base, varDir) => {
+    const body = { request: 'how big is the Sun', request_id: 'lost-index' };
+    const { id } = (await (await postReel(base, body)).json()) as { id: string }; // our own JSON
+    const index = path.join(varDir, 'requests');
+    for (const damage of ['missing', 'torn']) {
+      for (const f of await readdir(index)) await rm(path.join(index, f));
+      if (damage === 'torn')
+        await writeFile(
+          path.join(index, `${createHash('sha256').update('lost-index').digest('hex')}.json`),
+          '{"req',
+        );
+      const found = await get(base, '/reels/by-request/lost-index');
+      assert.equal(found.status, 200);
+      assert.equal(((await found.json()) as { id: string }).id, id);
+      for (const f of await readdir(index)) await rm(path.join(index, f));
+      const again = await postReel(base, body);
+      assert.equal(again.status, 200);
+      assert.deepEqual(await again.json(), { id, existing: true });
+      assert.equal((await postReel(base, { ...body, request: 'other' })).status, 409);
+    }
+    const names = (await readdir(path.join(varDir, 'runs'))).filter((n) => n !== 'index.jsonl');
+    assert.deepEqual(names, [id]);
   });
 });

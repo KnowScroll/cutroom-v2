@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { runJob, type JobOptions } from './job.ts';
-import { pidAlive } from './proc.ts';
+import { pidAlive, renameRetry } from './proc.ts';
 import { createJob, readJob, setJobStatus, type Job, type JobRequest } from './record.ts';
 
 // design §8, D18: jobs are folders in <var>/runs; one worker takes the oldest `queued` one, one at a time.
@@ -28,22 +28,38 @@ const RequestFile = z.object({ request_id: z.string(), body_sha: z.string(), job
 const requestFile = (varDir: string, requestId: string): string =>
   path.join(varDir, 'requests', `${sha256(requestId)}.json`);
 
-/** The job a request id was made for, or undefined. */
+async function writeIndex(varDir: string, entry: z.infer<typeof RequestFile>): Promise<void> {
+  const file = requestFile(varDir, entry.request_id);
+  const tmp = `${file}.${randomUUID()}.tmp`;
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(tmp, JSON.stringify(entry));
+  await renameRetry(tmp, file);
+}
+
+/**
+ * The job a request id was made for, or undefined. job.json is the truth (it is written first); the index file is a
+ * shortcut. A missing or unreadable index entry is rebuilt from the job that carries the id.
+ */
 export async function jobIdForRequest(
   varDir: string,
   requestId: string,
 ): Promise<string | undefined> {
   try {
-    return RequestFile.parse(JSON.parse(await readFile(requestFile(varDir, requestId), 'utf8')))
-      .job_id;
-  } catch (e) {
-    if (e instanceof Error && 'code' in e && e.code === 'ENOENT') return undefined;
-    throw e;
+    const entry = RequestFile.parse(
+      JSON.parse(await readFile(requestFile(varDir, requestId), 'utf8')),
+    );
+    if (entry.request_id === requestId) return entry.job_id;
+  } catch {
+    // no entry, or a torn one: look at the jobs
   }
+  const job = (await listJobs(varDir)).find((j) => j.request_id === requestId);
+  if (job === undefined || job.body_sha === null) return undefined;
+  await writeIndex(varDir, { request_id: requestId, body_sha: job.body_sha, job_id: job.id });
+  return job.id;
 }
 
-// One service process owns a var folder (design �8), so check-then-create runs one at a time here; the `wx` create
-// of the request file is the second guard, and it is what survives a restart.
+// One service process owns a var folder (design section 8), so check-then-create runs one at a time here. The job's
+// own job.json is written first and is the truth; the request file is rebuilt from it when missing.
 let requestLock: Promise<unknown> = Promise.resolve();
 
 export type EnqueueOnce = { id: string; existing: boolean } | { conflict: true };
@@ -65,9 +81,7 @@ export function enqueueOnce(
       return job.body_sha === body_sha ? { id: known, existing: true } : { conflict: true };
     }
     const job = await createJob(varDir, request, new Date(), { request_id: requestId, body_sha });
-    await mkdir(path.join(varDir, 'requests'), { recursive: true });
-    const entry: z.infer<typeof RequestFile> = { request_id: requestId, body_sha, job_id: job.id };
-    await writeFile(requestFile(varDir, requestId), JSON.stringify(entry), { flag: 'wx' });
+    await writeIndex(varDir, { request_id: requestId, body_sha, job_id: job.id });
     return { id: job.id, existing: false };
   };
   const result = requestLock.then(run);

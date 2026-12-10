@@ -22,7 +22,7 @@ Answers:
 - 409 `{"error": "request_id reused with a different body"}`.
 - 400 for a bad body (also a bad `request_id`).
 
-The id is stored in `job.json` and in `var/requests/<sha256(request_id)>.json`, so the lookup holds across restarts. Two quick POSTs with one id make one job.
+The id is stored in `job.json` and in `var/requests/<sha256(request_id)>.json`, so the lookup holds across restarts; `job.json` is the truth and the index file is rebuilt from it when missing. Two quick POSTs with one id make one job.
 
 ## GET /reels/by-request/<request_id>
 
