@@ -22,7 +22,7 @@ export const SuppliedFacts = z.array(SuppliedFact).min(1).max(60);
 /** The sheet needs at least this many facts (engine/writer.mjs factErrors), so research off cannot start with fewer. */
 export const MIN_SUPPLIED_FOR_NO_RESEARCH = 3;
 
-export const MaxSeconds = z.number().min(30).max(90);
+export const MaxSeconds = z.number().min(30).max(120);
 
 export interface OrderFields {
   seconds?: number | undefined;

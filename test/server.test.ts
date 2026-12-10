@@ -493,7 +493,7 @@ await test('facts, research and max_seconds: defaults and 400s, nothing queued o
       ['a text of 601 characters', { request: 'ok', facts: [{ id: 'a', text: 'x'.repeat(601) }] }],
       ['an extra key in a fact', { request: 'ok', facts: [{ id: 'a', text: 't', source: 'x' }] }],
       ['max_seconds 29', { request: 'ok', max_seconds: 29 }],
-      ['max_seconds 91', { request: 'ok', max_seconds: 91 }],
+      ['max_seconds 121', { request: 'ok', max_seconds: 121 }],
       ['max_seconds under seconds', { request: 'ok', seconds: 60, max_seconds: 59 }],
       ['research not a boolean', { request: 'ok', facts: FACTS, research: 'no' }],
     ];
@@ -530,6 +530,9 @@ await test('facts, research and max_seconds: defaults and 400s, nothing queued o
     });
     assert.equal(ks['max_seconds'], 59);
     assert.equal(ks['seconds'], 45);
+    // 91 was over the old cap; 120 is the top of the range (D-477)
+    assert.equal((await jobOf({ request: 'cap91', max_seconds: 91 }))['max_seconds'], 91);
+    assert.equal((await jobOf({ request: 'cap', max_seconds: 120 }))['max_seconds'], 120);
     // 60 facts of 600 non-ASCII characters, escaped, fit the body limit
     const many = Array.from({ length: 60 }, (_, i) => ({
       id: `f${String(i)}`,

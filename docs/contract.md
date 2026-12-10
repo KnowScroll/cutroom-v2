@@ -14,7 +14,7 @@ JSON body, at most 512 KB, no other fields.
 | `template`   | no       | a template name; unknown is 400                                |
 | `seconds`    | no       | 30-90                                                          |
 | `request_id` | no       | 1-128 characters of `A-Za-z0-9._:-`; the caller's key for the order |
-| `max_seconds` | no      | 30-90 and at least `seconds`; the cut's longest accepted length (the `length` gate: the larger of the mp4's duration and `film_s` must be at most this) |
+| `max_seconds` | no      | 30-120 and at least `seconds`; the cut's longest accepted length (the `length` gate: the larger of the mp4's duration and `film_s` must be at most this) |
 | `facts`      | no       | 1-60 of `{id, text}`; id 1-80 characters of `A-Za-z0-9._:-`, unique; text 1-600 characters |
 | `research`   | no       | boolean; default `false` with `facts`, `true` without; `false` needs at least 3 facts and makes the engine fetch nothing |
 
