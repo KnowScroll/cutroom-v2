@@ -444,7 +444,7 @@ export async function pickMusic({ key, plan, dur, payoff, workDir, source = 'lib
       tried.push(...batch.filter(Boolean));
     }
   }
-  if (!tried.length) { log('music: no track available; using the procedural synth'); return synth(); }
+  if (!tried.length) { log('music: no track available; using the procedural synth'); return { ...synth(), usd }; } // usd: a paid Lyria track that could not be fitted is still charged
   tried.sort((a, b) => (b.fit.pass - a.fit.pass) || (b.fit.score - a.fit.score));
   for (const t of tried) log(`music candidate: ${t.title} from ${t.fit.start}s rise ${t.fit.rise_db} dB, peak ${t.fit.peak_gap_s}s from payoff, quiet ${t.fit.quiet_s}s, covers ${t.fit.covers} -> ${t.fit.pass ? 'PASS' : 'fail'}`);
   const pick = { ...tried[0], usd, candidates: tried.map(t => ({ title: t.title, ...t.fit, file: undefined })) };

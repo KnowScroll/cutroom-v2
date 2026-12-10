@@ -60,6 +60,7 @@ const rows = (): z.infer<typeof Row>[] =>
     .map((l) => Row.parse(JSON.parse(l)));
 
 let status = 200;
+let junk = false;
 let models: string[] = [];
 const plan = { music: { feel: 'Driving Bright', bpm: '90-115' } };
 
@@ -73,11 +74,12 @@ const server: Server = createServer((req, res) => {
       return;
     }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const half = Math.floor(toneBytes.length / 2);
-    for (const part of [toneBytes.subarray(0, half), toneBytes.subarray(half)])
-      res.write(
-        `data: ${JSON.stringify({ choices: [{ delta: { audio: { data: part.toString('base64') } } }] })}\n\n`,
-      );
+    const b64 = junk
+      ? Buffer.from('not audio at all').toString('base64')
+      : toneBytes.toString('base64');
+    const half = Math.floor(b64.length / 8) * 4; // split on a base64 quad so each chunk decodes alone
+    for (const part of [b64.slice(0, half), b64.slice(half)])
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { audio: { data: part } } }] })}\n\n`);
     res.end(`data: ${JSON.stringify({ choices: [], usage: { cost: 0.04 } })}\n\ndata: [DONE]\n\n`);
   });
 });
@@ -93,6 +95,7 @@ process.on('exit', () => {
 
 function fresh(): string {
   status = 200;
+  junk = false;
   models = [];
   rmSync(lib, { recursive: true, force: true });
   return mkdtempSync(path.join(root, 'work-'));
@@ -211,5 +214,14 @@ await test('without a key Lyria is not called; --music-source synth and lyria ar
 function fresh2(sibling: string): string {
   return mkdtempSync(path.join(path.dirname(sibling), 'work-'));
 }
+
+await test('a paid Lyria track that cannot be fitted falls to the synth and its cost still counts', async () => {
+  const work = fresh();
+  junk = true;
+  const bed = await pickMusic({ key: 'k', plan, dur: 12, payoff: 9, workDir: work });
+  assert.equal(models.length, 1);
+  assert.equal(bed.source, 'synth');
+  assert.equal(bed.usd, 0.04);
+});
 
 server.close();
