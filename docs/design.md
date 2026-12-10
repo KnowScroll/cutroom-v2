@@ -169,6 +169,7 @@ One M3 vision call per cut, separate from every maker call (it sees only the pac
 
 Order: fewest blocking FAILs, then highest score sum, then the later cut. Approved with no blocking FAIL ends the job early with that cut.
 2026-11-27 (#54): a fact error blocks: approved means no blocking FAIL and no `fact_errors`, and the order is approved, then no fact error, then fewest blocking FAILs, then highest score sum, then the later cut (a factually wrong cut never beats a correct one).
+2026-12-10 (#94): a cut that fails the `length` gate ranks after every cut that does not, ahead of the blocking-FAIL count, so a cut within the cap is always chosen over one over it.
 
 ### 6.6 MiniMax client
 

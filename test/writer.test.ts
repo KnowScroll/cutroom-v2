@@ -2021,3 +2021,142 @@ await test('research off: a sheet left without the payoff fact or without 3 fact
     /no usable fact sheet|do not make a usable fact sheet/,
   );
 });
+
+// ---------- review fixes: nothing derived from unsupplied facts, supplied ids stay with their claim ----------
+const HAIR: Fact = { id: 'g1', text: 'A human hair is about 0.1 mm wide', source: 'general' };
+const OFF_HAIR = derived('d9', 'A grain of sand is 10 times wider than a hair', '1 mm / 0.1 mm');
+
+await test('research off: a derived fact built on an unsupplied fact is dropped with it', async () => {
+  const { story, logs } = await runWriter(
+    { ...reviewed({ shots: [] }), facts: { ...SHEET, facts: [...SHEET.facts, HAIR, OFF_HAIR] } },
+    BRIEF,
+    {},
+    { supplied: SUPPLIED },
+  );
+  const ids = story.facts.map((x) => x.id);
+  assert.ok(!ids.includes('g1') && !ids.includes('d9'), ids.join());
+  assert.ok(logs.includes('facts: dropped d9 (failed their check)'), logs.join('\n'));
+  assert.ok(!JSON.stringify(story).includes('0.1 mm'));
+});
+
+await test('research off: a derived payoff resting on an unsupplied fact fails the step', async () => {
+  await assert.rejects(
+    runWriter(
+      {
+        ...reviewed({ shots: [] }),
+        facts: {
+          ...SHEET,
+          payoff: 'd9',
+          answer: 'A grain of sand is 10 times wider than a hair.',
+          facts: [...SHEET.facts, HAIR, OFF_HAIR],
+        },
+      },
+      BRIEF,
+      {},
+      { supplied: SUPPLIED },
+    ),
+    /do not make a usable fact sheet/,
+  );
+});
+
+await test('research off: a derived fact may not take a supplied id', () => {
+  const k7 = { id: 'k7', text: 'A human hair is about 0.1 mm wide' };
+  const clash = {
+    ...derived('k7', 'A grain of sand is 10 times wider than a hair', '1 mm / 0.1 mm'),
+  };
+  const f = { ...sheet([]), facts: [...pinnedBase(), clash, { ...HAIR, id: 'k8' }] };
+  const errs = factErrors(f, { ...env, supplied: [...SUPPLIED, k7] }).map((e) => e.toString());
+  assert.ok(
+    errs.some((e) => /derived fact k7 uses the id of a supplied fact/.test(e)),
+    errs.join('\n'),
+  );
+});
+function pinnedBase(): Fact[] {
+  return SUPPLIED.map((x) => ({ ...x, source: 'supplied' as const }));
+}
+
+await test('research off: facts-answer keeps a supplied fact under its id and never gives a derived fact a supplied id', async () => {
+  const supplied = [
+    ...SUPPLIED,
+    { id: 'k7', text: 'A human hair is about 0.1 mm wide' },
+    { id: 'f7', text: 'Sand is mostly quartz' },
+  ];
+  const noAnswer = {
+    ...VIEWER,
+    answers_request: 'no: it never says how wide a hair is',
+    want: 'hair',
+  };
+  const k7 = { id: 'k7', text: 'A human hair is about 0.1 mm wide', source: 'supplied' };
+  // the real k7 arrives, and a derived fact clashes with the sheet's f3 (renamed, not to the supplied f7)
+  const again = derived('f3', 'A millimetre is 1,000,000,000 pm', '1 mm / 1 pm');
+  const { story } = await runWriter(
+    {
+      ...passed(),
+      viewer: noAnswer,
+      'facts-answer': {
+        ...SHEET,
+        facts: [...SHEET.facts.filter((x) => x.id !== 'f3'), k7, again],
+      },
+      'spine-revise': SPINE,
+      'factcheck-2-again': PROBLEMS,
+    },
+    BRIEF,
+    {},
+    { supplied },
+  );
+  const by = story.facts.filter((x) => x.id === 'k7');
+  assert.equal(by.length, 1);
+  assert.equal(by[0]?.source, 'supplied');
+  assert.equal(by[0].text, 'A human hair is about 0.1 mm wide');
+  const renamed = story.facts.find((x) => x.text === 'A millimetre is 1,000,000,000 pm');
+  assert.ok(renamed && renamed.id !== 'f3' && renamed.id !== 'f7', JSON.stringify(renamed));
+  assert.ok(story.facts.filter((x) => x.source === 'derived').every((x) => x.id !== 'k7'));
+});
+
+await test('research off: a facts-answer sheet that is not usable once unsupplied facts are dropped is not taken', async () => {
+  const noAnswer = {
+    ...VIEWER,
+    answers_request: 'no: it never says how wide a hair is',
+    want: 'hair',
+  };
+  const { story, logs } = await runWriter(
+    {
+      ...passed(),
+      viewer: noAnswer,
+      'facts-answer': { ...SHEET, payoff: 'd9', facts: [...SHEET.facts, HAIR, OFF_HAIR] },
+      'spine-revise': SPINE,
+      'factcheck-2-again': PROBLEMS,
+    },
+    BRIEF,
+    {},
+    { supplied: SUPPLIED },
+  );
+  assert.ok(
+    logs.some((l) => l.startsWith('facts-answer: the new sheet is not usable')),
+    logs.join('\n'),
+  );
+  assert.ok(!story.facts.some((x) => x.id === 'd9' || x.id === 'g1'));
+});
+
+await test('research off: facts-answer never takes a derived fact on a supplied id', async () => {
+  const noAnswer = {
+    ...VIEWER,
+    answers_request: 'no: it never says how wide a hair is',
+    want: 'hair',
+  };
+  const clash = derived('k7', 'A grain of sand is 10 times wider than a hair', '1 mm / 0.1 mm');
+  const { story, logs } = await runWriter(
+    {
+      ...passed(),
+      viewer: noAnswer,
+      'facts-answer': { ...SHEET, facts: [...SHEET.facts, clash] },
+      'spine-revise': SPINE,
+      'factcheck-2-again': PROBLEMS,
+    },
+    BRIEF,
+    {},
+    { supplied: [...SUPPLIED, { id: 'k7', text: 'A human hair is about 0.1 mm wide' }] },
+  );
+  assert.ok(logs.includes('facts-answer: no fact added'), logs.join('\n'));
+  assert.ok(!story.facts.some((x) => x.id === 'k7'));
+});

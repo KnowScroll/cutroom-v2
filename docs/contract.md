@@ -42,7 +42,7 @@ Answers what `GET /reels/<id>` answers for the job made for that `request_id`; 4
 | `request_id`     | string or null   | the POST's `request_id`                                                                                |
 | `status`         | `done`, `failed` | the job's status                                                                                       |
 | `approved`       | boolean          | the job's own verdict for the selected cut (design 6.5): review approved, no blocking gate FAIL, no fact error |
-| `selected_cut`   | integer          | the cut `reel.mp4` serves                                                                              |
+| `selected_cut`   | integer          | the cut `reel.mp4` serves; a cut over `max_seconds` is never chosen over one within it                 |
 | `template`       | string           | the cut's template                                                                                     |
 | `voice_model`    | string           | the voice model the cut was made with                                                                  |
 | `cost_usd`       | number           | the whole job: every cut plus the harness's model calls (`run.json` totals)                            |

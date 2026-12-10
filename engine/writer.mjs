@@ -418,6 +418,7 @@ export function factErrors(f, E) {
   });
   // a problem with one fact: dropped from the sheet after the last try, unless it is the payoff fact (then the sheet is retried)
   const bad = (x, msg) => Er.push(x.id === f.payoff ? msg : Object.assign(soft(msg), { drop: x.id }));
+  if (E.supplied) for (const x of f.facts.filter(x => x.source === 'derived' && E.supplied.some(y => y.id === x.id))) Er.push(`derived fact ${x.id} uses the id of a supplied fact: give it another id (a supplied id means that supplied fact only)`);
   if (E.supplied) for (const x of f.facts.filter(x => x.source !== 'derived' && !E.supplied.some(y => y.id === x.id && y.text === x.text && x.source === 'supplied'))) bad(x, `fact ${x.id} is not one of the supplied facts: the sheet holds only the supplied facts (their ids and text exactly, source "supplied") and derived facts computed from them`);
   // derived facts: the engine does the arithmetic, with units (M3 once said $41 for 10,000 coins was "about twenty cents each")
   const sheetFor = sheetsFor(f.facts);
@@ -506,12 +507,17 @@ export function createWriter(E) {
   const checkSheet = x => factErrors(E.supplied ? pinSupplied(x, E.supplied) : x, E);
   const suppliedNote = () => (E.supplied ? '\nThe REFERENCE is the caller\'s own list of facts, one "id: text" per line, and it is all there is: every fact on your sheet that is not derived is one of its lines, with that id and that text copied exactly and source "supplied" (no quote). Choose the ones the story needs (3 are enough when few are supplied, though the sheet may hold up to 20) and add derived facts computed from them. No "general", "brief" or "reference" facts, and "need" stays empty.' : '');
   const cleanSheet = x => { if (!x) return x; const drop = new Set(checkSheet(x).map(e => e.drop).filter(Boolean)); if (drop.has('yardstick')) { log(`facts: dropped the yardstick "${x.yardstick}" (a number not on the sheet)`); x.yardstick = ''; drop.delete('yardstick'); } if (drop.size) { log(`facts: dropped ${[...drop].join(', ')} (failed their check)`); x.facts = x.facts.filter(y => !drop.has(y.id)); } return x; };
-  // the last word on a sheet of supplied facts, after a kept-with-soft-problems answer too: anything not supplied goes, and so
-  // does a derived fact whose calc then fails; a sheet left without its payoff or with under 3 facts fails the step
-  const onlySupplied = f => {
+  // the last word on a sheet of supplied facts, after a kept-with-soft-problems answer too: anything not supplied goes, then every
+  // derived fact whose calc no longer holds (one built on a dropped fact; repeated, since a derived fact can rest on another); what
+  // is still wrong then (a lost payoff, an answer or yardstick number only a dropped fact stated, under 3 facts) is returned
+  const settleSupplied = f => {
     const { gone } = keepSupplied(f, E.supplied); if (gone.length) log(`facts: dropped ${gone.join(', ')} (not supplied)`);
-    cleanSheet(f);
-    if (!f.facts.some(x => x.id === f.payoff) || f.facts.length < 3) throw new Error('the supplied facts do not make a usable fact sheet');
+    for (let n = -1; n !== f.facts.length;) { n = f.facts.length; cleanSheet(f); }
+    return checkSheet(f).filter(e => !e.soft);
+  };
+  const onlySupplied = f => {
+    const hard = settleSupplied(f);
+    if (hard.length) throw new Error(`the supplied facts do not make a usable fact sheet: ${hard.slice(0, 3).join('; ')}`);
     return f;
   };
   async function writeFacts() {
@@ -880,11 +886,15 @@ export function createWriter(E) {
     const system = `${E.prompt('facts')}\n\n${E.guide('about', 'story')}${E.refBlock()}`, had = new Set(f.facts.map(x => x.text));
     const f2 = await ask('facts-answer', system, [{ role: 'user', content: `Brief: ${briefFor(brief)}${suppliedNote()}\nReturn only the JSON object.` }, { role: 'assistant', content: JSON.stringify(f) },
       { role: 'user', content: `A test viewer who made this request watched a reel made from your sheet. It does not answer the request: ${v.answers_request}${v.want ? `. They still want: ${v.want}` : ''}. Add the facts that answer needs: from the REFERENCE with its quote, or "general" for a well-known standard value (a height, a size or a distance every textbook gives), and derived ones from those; keep every fact you have. When neither can give it, say so in "missing". Return the complete JSON object, with "need" empty.` }], checkSheet);
-    const added = ((E.supplied && f2 ? keepSupplied(cleanSheet(f2), E.supplied).f : cleanSheet(f2))?.facts || []).filter(x => !had.has(x.text)); // a new fact that fails its check is dropped, as on the first sheet
+    if (E.supplied && f2) { // the new sheet is settled like the first (a derived fact built on an unsupplied one goes with it); an unusable one is not taken
+      const hard = settleSupplied(f2); if (hard.length) { log(`facts-answer: the new sheet is not usable (${hard[0]}); keeping the sheet`); return f; }
+    }
+    const added = (cleanSheet(f2)?.facts || []).filter(x => !had.has(x.text)); // a new fact that fails its check is dropped, as on the first sheet
     log(`facts-answer: ${added.length ? `added ${added.map(x => `"${x.text}"`).join(', ')}` : 'no fact added'}`);
     if (!added.length) return f;
     const ids = new Set(f.facts.map(x => x.id)); let n = f.facts.length;
-    for (const x of added) if (ids.has(x.id)) { while (ids.has(`f${++n}`)); x.id = `f${n}`; ids.add(x.id); }
+    const taken = id => ids.has(id) || !!E.supplied?.some(y => y.id === id);
+    for (const x of added) if (ids.has(x.id) && !(E.supplied && x.source === 'supplied')) { while (taken(`f${++n}`)); x.id = `f${n}`; ids.add(x.id); }
     if (E.hasRef()) for (const x of added.filter(x => x.source === 'reference')) { const q = quoteErrors(x, E.refBlock()); if (q.length) x.quote_check = q.join('; '); }
     const g = { ...f, facts: [...f.facts, ...added] }; E.ckSave('facts.json', g); return g;
   }

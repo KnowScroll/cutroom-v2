@@ -10,9 +10,10 @@ import { z } from 'zod';
 import { parseConfig } from '../src/config.ts';
 import { runCut } from '../src/engine.ts';
 import { basicGates } from '../src/gates/basic.ts';
-import { MAX_FIX_ROUNDS, runJob } from '../src/job.ts';
+import { MAX_FIX_ROUNDS, bestCut, runJob } from '../src/job.ts';
 import { createM3 } from '../src/minimax.ts';
 import {
+  CutRecord,
   IndexLine,
   gateValue,
   readEvents,
@@ -1325,4 +1326,41 @@ await test('the length gate compares the larger of the mp4 duration and film_s w
   const unreadable = await lengthOf(r, 60);
   assert.equal(unreadable?.pass, false);
   assert.match(gateValue(unreadable.value), /^unreadable: /);
+});
+
+await test('a cut over max_seconds never ranks before one within it, whatever its other gates and scores', () => {
+  const gate = (name: string, pass: boolean) => ({
+    name,
+    value: 0,
+    threshold: 0,
+    pass,
+    mode: 'block' as const,
+  });
+  const cut = (n: number, gates: ReturnType<typeof gate>[]) =>
+    CutRecord.parse({
+      n,
+      dir: `reel-v${String(n)}`,
+      template: 'alpha',
+      template_sha: 'x',
+      voice_model: 'heygen',
+      film_s: 50,
+      wall_s: 1,
+      engine_cost: {},
+      gates,
+      review: null,
+      notes_applied: null,
+      patch_applied: null,
+      engine_rejections: [],
+      credits: '',
+    });
+  const within = cut(1, [
+    gate('length', true),
+    gate('voice_pitch', false),
+    gate('music_fit', false),
+  ]);
+  const over = cut(2, [gate('length', false)]);
+  assert.equal(bestCut([within, over])?.n, 1, 'two other FAILs still beat the length FAIL');
+  assert.equal(bestCut([over, within])?.n, 1);
+  const none = cut(3, [gate('voice_pitch', false), gate('music_fit', false)]);
+  assert.equal(bestCut([none, over])?.n, 3, 'no length gate counts as within');
 });

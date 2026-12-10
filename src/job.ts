@@ -112,13 +112,15 @@ function sha256(data: string | Buffer): string {
 
 /**
  * Design §6.5, below 0 when `a` ranks before `b`: approved first, then no fact error (a factual error blocks like a
- * gate, and a wrong cut never beats a correct one), then fewest blocking FAILs, then the highest score sum (an
+ * gate, and a wrong cut never beats a correct one), then within the length cap (a cut over it never beats one within it),
+ * then fewest blocking FAILs, then the highest score sum (an
  * unreviewed cut has none).
  */
 function compareCuts(a: CutRecord, b: CutRecord): number {
   const keys = (c: CutRecord): number[] => [
     isApproved(c) ? 0 : 1,
     factErrors(c).length > 0 ? 1 : 0,
+    c.gates.some((g) => g.name === 'length' && !g.pass) ? 1 : 0,
     blockingFails(c),
     -(scoreSum(c) ?? 0),
   ];
