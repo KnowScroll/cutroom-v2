@@ -1,0 +1,62 @@
+[
+  {
+    "id": "claim-376f3c257df8aa7a0c83c5e8ef24e1853c011b7f",
+    "text": "A Hertzsprung–Russell diagram (abbreviated as H–R diagram , HR diagram or HRD ) is a scatter plot of stars showing the relationship between the stars' absolute magnitudes or luminosities and their stellar classifications or effective temperatures . It is also sometimes called a color magnitude diagram . The diagram was created independently in 1911 by Ejnar Hertzsprung and by Henry Norris Russell in 1913, and represented a major step towards an understanding of stellar evolution ."
+  },
+  {
+    "id": "claim-7a65da93d53529255c619200f22c86e0e9f57b18",
+    "text": "There are several forms of the Hertzsprung–Russell diagram, and the nomenclature is not very well defined. All forms share the same general layout: stars of greater luminosity are toward the top of the diagram, and stars with higher surface temperature are toward the left side of the diagram."
+  },
+  {
+    "id": "claim-59ca039158d5c6ea7b1d7e3f45e04debcc92abe7",
+    "text": "The original diagram displayed the spectral type of stars on the horizontal axis and the absolute visual magnitude on the vertical axis. The spectral type is not a numerical quantity, but the sequence of spectral types is a monotonic series that reflects the stellar surface temperature. Modern observational versions of the chart replace spectral type by a color index (in diagrams made in the middle of the 20th Century, most often the B-V color ) of the stars."
+  },
+  {
+    "id": "claim-cf3f481a00805bf87b1dce1afe6ef941808b961c",
+    "text": "Another form of the diagram plots the effective surface temperature of the star on one axis and the luminosity of the star on the other, almost invariably in a log-log plot . Theoretical calculations of stellar structure and the evolution of stars produce plots that match those from observations. This type of diagram could be called temperature-luminosity diagram , but this term is hardly ever used; when the distinction is made, this form is called the theoretical Hertzsprung–Russell diagram instead."
+  },
+  {
+    "id": "claim-dc9984a7bc57605097ef2a99a7b1fee9e178d41e",
+    "text": "A peculiar characteristic of this form of the H–R diagram is that the temperatures are plotted from high temperature to low temperature, which aids in comparing this form of the H–R diagram with the observational form."
+  },
+  {
+    "id": "claim-ede78bedd4aa231746bdea70c81559ec4b2f89e8",
+    "text": "Although the two types of diagrams are similar, astronomers make a sharp distinction between the two. The reason for this distinction is that the exact transformation from one to the other is not trivial. To go between effective temperature and color requires a color–temperature relation , and constructing that is difficult; it is known to be a function of stellar composition and can be affected by other factors like stellar rotation ."
+  },
+  {
+    "id": "claim-9bfb38020ce15a96fd9c1876dbddede0a37e1d7f",
+    "text": "When converting luminosity or absolute bolometric magnitude to apparent or absolute visual magnitude, one requires a bolometric correction , which may or may not come from the same source as the color–temperature relation. One also needs to know the distance to the observed objects ( i.e. , the distance modulus) and the effects of interstellar obscuration , both in the color (reddening) and in the apparent magnitude (where the effect is called \"extinction\"). Color distortion (including reddening) and extinction (obscuration) are also apparent in stars having significant circumstellar dust ."
+  },
+  {
+    "id": "claim-21045b88355d090c7a592672abe451ee9d66f563",
+    "text": "The ideal of direct comparison of theoretical predictions of stellar evolution to observations thus has additional uncertainties incurred in the conversions between theoretical quantities and observations."
+  },
+  {
+    "id": "claim-1de1025ac3e9af199dba14c5aef13cc40e933388",
+    "text": "In astronomy , the main sequence is a classification of stars which appear on plots of stellar color versus brightness as a continuous and distinctive band. Stars spend the majority of their lives on the main sequence, during which core hydrogen burning is dominant. These main-sequence stars , or sometimes interchangeably dwarf stars , are the most numerous true stars in the universe and include the Sun . Color-magnitude plots are known as Hertzsprung–Russell diagrams after Ejnar Hertzsprung and Henry Norris Russell ."
+  },
+  {
+    "id": "claim-3c0e487d1e30a5c6df491a164b83498ef38a9b02",
+    "text": "When a gaseous nebula undergoes sufficient gravitational collapse , the high pressure and temperature concentrated at the core will trigger the nuclear fusion of hydrogen into helium (see stars ). The thermal energy from this process radiates out from the hot, dense core, generating a strong pressure gradient . It is this pressure gradient that counters the star's collapse under gravity, maintaining the star in a state of hydrostatic equilibrium . The star's position on the main sequence is determined primarily by the mass, but also by age and chemical composition."
+  },
+  {
+    "id": "claim-9e4ea650a40b88c28999724103fdf71eb385c2af",
+    "text": "When discussing chemical composition, astronomers generally refer to the metallicity of the star. This is the abundance of heavier-than-helium elements present in the star. For example, the fraction of the Sun by mass currently composed of hydrogen (denoted X) is 74.9%. For helium (denoted Y) it is 23.8%, meaning the star's metallicity, or mass fraction of all other elements, is 1.3% (denoted Z). This is a typical range for similar-mass main sequence stars."
+  },
+  {
+    "id": "claim-13f28eb869e0bb15a47dc4efe7f2dfc4dbbb8ec9",
+    "text": "In fact, a higher metallicity leads to a higher opacity whereby the energy production can remain concentrated in the core without being radiated or transferred away to the star's outer layers. This hotter environment speeds up nuclear fusion and decreases the amount of time the star will spend on the main sequence."
+  },
+  {
+    "id": "claim-df9e4b4ca5e44b0b967e6559a30399a3a944d686",
+    "text": "The more massive a star is, the shorter its lifespan on the main sequence. After the hydrogen fuel at the core has been consumed, the star evolves away from the main sequence on the HR diagram, into a supergiant , red giant , or directly to a white dwarf ."
+  },
+  {
+    "id": "claim-a8a810aa2be0579e38b0cac35a5001e844227262",
+    "text": "In Potsdam in 1906, the Danish astronomer Ejnar Hertzsprung noticed that the reddest stars—classified as K and M in the Harvard scheme—could be divided into two distinct groups. These stars are either much brighter than the Sun or much fainter. To distinguish these groups, he called them \"giant\" and \"dwarf\" stars. The following year he began studying star clusters ; large groupings of stars that are co-located at approximately the same distance. For these stars, he published the first plots of color versus luminosity ."
+  },
+  {
+    "id": "claim-87611cc7c5fe0de4c2db2215012ae9f8ab170988",
+    "text": "Of the red stars observed by Hertzsprung, the dwarf stars also followed the spectra-luminosity relationship discovered by Russell. However, giant stars are much brighter than dwarfs and so do not follow the same relationship. Russell proposed that \"giant stars must have low density or great surface brightness, and the reverse is true of dwarf stars\". The same curve also showed that there were very few faint white stars."
+  }
+]
