@@ -316,3 +316,56 @@ await test('places on another body are not Earth places, and a line on it is mea
     );
   }
 });
+
+// #103 (KnowScroll's second real job): the facts the caller supplied name the Hertzsprung–Russell diagram, the brief says "the
+// chart's bands"; the subject check rejected all four plans for words the brief never says
+const HR_BRIEF = `Reading a star by colour and brightness. What the chart’s bands say about a star’s kind, stage, and place in stellar life.
+
+Audience: Curious learners with basic astronomy knowledge who want to interpret the physical clues on a stellar classification chart.
+Goal: The viewer should understand what a star’s colour and brightness reveal about its kind, evolutionary stage, and place in stellar life.
+Tone: calm, clear, quietly wonder-filled`;
+const HR_FACTS = [
+  {
+    id: 'claim-1',
+    text: 'A Hertzsprung–Russell diagram is a scatter plot of stars showing the relationship between the stars’ absolute magnitudes or luminosities and their effective temperatures.',
+  },
+];
+const HR_CHART = {
+  id: 'hertzsprung_russell_diagram',
+  kind: 'scenery',
+  description:
+    'The Hertzsprung–Russell diagram: a scatter plot of stars, hot and bright at the top left.',
+};
+const HR_PLAN = plan({ name: 'Hertzsprung–Russell diagram', asset: HR_CHART.id }, HR_CHART, SUN);
+
+await test('a subject named only in the supplied facts passes when they are supplied, and not otherwise', () => {
+  assert.deepEqual(subjectErrors(HR_PLAN, HR_BRIEF, { supplied: HR_FACTS }), []);
+  assert.deepEqual(subjectErrors(HR_PLAN, HR_BRIEF, { supplied: null }).length > 0, true);
+  const without = subjectErrors(HR_PLAN, HR_BRIEF);
+  assert.ok(
+    without.some((e) => /the brief never says "hertzsprung", "russell", "diagram"/.test(e)),
+    without.join(' | '),
+  );
+  // facts that do not name it do not help, and the message says where it looked
+  const other = subjectErrors(HR_PLAN, HR_BRIEF, { supplied: [{ id: 'x', text: 'Stars shine.' }] });
+  assert.ok(
+    other.some((e) => /the brief and the supplied facts never say "hertzsprung"/.test(e)),
+    other.join(' | '),
+  );
+  assert.ok(
+    other.some((e) => /in the words of the brief or the supplied facts$/.test(e)),
+    other.join(' | '),
+  );
+  // the hero must still name the subject's words
+  const stand = subjectErrors(
+    plan({ name: 'Hertzsprung–Russell diagram', asset: 'sun' }, SUN, HR_CHART),
+    HR_BRIEF,
+    {
+      supplied: HR_FACTS,
+    },
+  );
+  assert.ok(
+    stand.some((e) => /asset "sun" that should draw it never names/.test(e)),
+    stand.join(' | '),
+  );
+});
