@@ -1,6 +1,9 @@
 #!/usr/bin/env node
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { z } from 'zod';
+import { MaxSeconds, SuppliedFacts, orderProblems, storedResearch } from './contract.ts';
 import { loadConfig, requireApiToken } from './config.ts';
 import { runJob } from './job.ts';
 import { createM3 } from './minimax.ts';
@@ -9,12 +12,18 @@ import { readJob, runDir } from './record.ts';
 import { createApi } from './server.ts';
 import { syncTemplates } from './templates.ts';
 
+// the order fields beyond the request: --seconds is clamped by the intake, not checked here
+const OrderExtras = z.strictObject({
+  max_seconds: MaxSeconds.optional(),
+  facts: SuppliedFacts.optional(),
+});
+
 const originalsDir = path.resolve(import.meta.dirname, '..', 'templates');
 
 const usage = `cutroom: turn a request into a vertical reel
 
 Usage:
-  cutroom make "<request>" [--template <kind>] [--seconds <n>]
+  cutroom make "<request>" [--template <kind>] [--seconds <n>] [--max-seconds <n>] [--facts <file.json>] [--research true|false]
   cutroom serve
   cutroom status <id>
   cutroom sync
@@ -29,7 +38,13 @@ Commands:
 async function make(args: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args,
-    options: { template: { type: 'string' }, seconds: { type: 'string' } },
+    options: {
+      template: { type: 'string' },
+      seconds: { type: 'string' },
+      'max-seconds': { type: 'string' },
+      facts: { type: 'string' },
+      research: { type: 'string' },
+    },
     allowPositionals: true,
   });
   const request = positionals.join(' ').trim();
@@ -40,6 +55,35 @@ async function make(args: string[]): Promise<number> {
   const seconds = values.seconds === undefined ? undefined : Number(values.seconds);
   if (seconds !== undefined && !(seconds > 0)) {
     process.stderr.write('make: --seconds must be a positive number\n');
+    return 2;
+  }
+  const maxSeconds =
+    values['max-seconds'] === undefined ? undefined : Number(values['max-seconds']);
+  if (values.research !== undefined && !['true', 'false'].includes(values.research)) {
+    process.stderr.write('make: --research must be true or false\n');
+    return 2;
+  }
+  const research = values.research === undefined ? undefined : values.research === 'true';
+  let facts: unknown;
+  if (values.facts !== undefined) {
+    try {
+      facts = JSON.parse(await readFile(values.facts, 'utf8'));
+    } catch (e) {
+      process.stderr.write(
+        `make: --facts ${values.facts}: ${e instanceof Error ? e.message : String(e)}\n`,
+      );
+      return 2;
+    }
+  }
+  const order = OrderExtras.safeParse({
+    ...(maxSeconds === undefined ? {} : { max_seconds: maxSeconds }),
+    ...(facts === undefined ? {} : { facts }),
+  });
+  const problems = order.success
+    ? orderProblems({ ...order.data, seconds, research })
+    : order.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`);
+  if (!order.success || problems.length > 0) {
+    process.stderr.write(`make: ${problems.join('; ')}\n`);
     return 2;
   }
   const config = loadConfig();
@@ -56,6 +100,8 @@ async function make(args: string[]): Promise<number> {
       request,
       ...(values.template === undefined ? {} : { template: values.template }),
       ...(seconds === undefined ? {} : { seconds }),
+      ...order.data,
+      ...storedResearch({ facts: order.data.facts, research }),
     },
     m3,
     log: (line) => process.stdout.write(`${line}\n`),

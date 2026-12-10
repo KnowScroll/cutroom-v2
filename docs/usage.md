@@ -58,13 +58,20 @@ curl -H "$T" -o reel.mp4 http://127.0.0.1:8080/reels/<id>/reel.mp4
 curl http://127.0.0.1:8080/health                              # {"ok":true}, no token
 ```
 
-**`POST /reels` body:** JSON, at most 32 KB, no other fields allowed.
+**`POST /reels` body:** JSON, at most 512 KB, no other fields allowed.
 
 | field      | required | rules                                                                      |
 | ---------- | -------- | -------------------------------------------------------------------------- |
 | `request`  | yes      | 1-4000 characters, passed to the engine word for word                      |
 | `template` | no       | a template name (see [Templates](#templates)); an unknown name returns 400 |
 | `seconds`  | no       | 30-90                                                                      |
+| `max_seconds` | no    | 30-90, at least `seconds`; adds the blocking `length` gate (below)         |
+| `facts`    | no       | 1-60 of `{id, text}`: id 1-80 characters of `A-Za-z0-9._:-`, unique; text 1-600 characters |
+| `research` | no       | boolean; `false` when `facts` is given, `true` when not; `false` needs 3 or more facts |
+
+**Facts from the caller.** With `facts` the reel is written from them and the engine looks nothing up. With `research: false` (the default when facts are given) the engine makes no network call for references: the reference is your facts, the fact sheet holds only those (same id, same text, `source` `supplied`) plus derived facts the engine computes from them (`source` `derived`, which a caller can treat as not its own claims), and the sheet may use as few as 3. A fact that is not supplied never reaches the sheet; the code drops it. With `research: true` and facts, your facts are added to the reference and research runs as usual. From the CLI: `make "..." --facts facts.json [--research true|false]`, where the file is a JSON array of `{id, text}`; `--max-seconds <n>` is the cap.
+
+**Length cap.** With `max_seconds` the intake never picks a longer target, and the `length` gate fails a cut whose mp4 (ffprobe) or `film_s`, whichever is larger, is over it. A cut that fails a blocking gate is never approved and ranks like any other blocking FAIL.
 
 **`GET /reels/<id>`** returns `id`, `status`, `stage`, `created`, `started`, `finished` and `error`.
 - **`cuts`:** one entry per cut made so far, with `n`, `template`, `film_s`, `wall_s`, `usd`, `blocking_fails` and `review {approve, scores}`.

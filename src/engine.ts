@@ -28,6 +28,8 @@ export interface RunCutOptions {
   seconds: number;
   cut: number;
   notesFile?: string;
+  /** <run>/facts.json: the caller's facts and the research flag (--facts-file). */
+  factsFile?: string;
   voiceModel: VoiceModelKey;
   /** What earlier invocations of this cut already spent (a refused voice); folded into the result. */
   earlier?: Spent;
@@ -635,6 +637,7 @@ export async function runCut(opts: RunCutOptions): Promise<CutResult | VoiceRefu
   // Until #9 lands the engine has no --cut / --apply-notes; cut 1 is its default.
   if (cut !== 1) args.push('--cut', String(cut));
   if (opts.notesFile !== undefined) args.push('--apply-notes', opts.notesFile);
+  if (opts.factsFile !== undefined) args.push('--facts-file', opts.factsFile);
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     CUTROOM_VAR: config.varDir,

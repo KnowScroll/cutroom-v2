@@ -3,7 +3,7 @@
 export interface Fact {
   id: string;
   text: string;
-  source: 'reference' | 'brief' | 'general' | 'derived';
+  source: 'reference' | 'brief' | 'general' | 'derived' | 'supplied';
   calc?: string;
   quote?: string;
 }
@@ -28,8 +28,19 @@ export function factErrors(
     hasRef: () => boolean;
     numbersNotIn: (texts: string[]) => string[];
     refBlock?: () => string;
+    supplied?: SuppliedFact[] | null;
   },
 ): Problem[];
+export interface SuppliedFact {
+  id: string;
+  text: string;
+}
+// research off: supplied facts get their exact text and source "supplied"; keepSupplied also drops the other non-derived facts
+export function pinSupplied(f: FactSheet, supplied: SuppliedFact[]): FactSheet;
+export function keepSupplied(
+  f: FactSheet,
+  supplied: SuppliedFact[],
+): { f: FactSheet; gone: string[] };
 export function numbersNotInSource(src: string, texts: string[]): string[];
 // the brief without the intake's Audience / Goal / Tone lines
 export function requestOf(brief: string): string;
@@ -50,6 +61,8 @@ export interface Message {
 }
 export interface WriterEnv {
   brief: string;
+  /** The caller's facts when research is off (the sheet holds only these plus derived facts), else null or absent. */
+  supplied?: SuppliedFact[] | null;
   seconds: number;
   budget: number;
   m3: (
@@ -93,6 +106,7 @@ export interface FactCheckProblem {
   dropped?: boolean;
 }
 export interface Story {
+  facts: Fact[];
   idea?: string;
   takeaway?: string;
   missing?: string;

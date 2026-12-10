@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import { z } from 'zod';
-import { fetchArticles, fetchPassages } from '../engine/reference.mjs';
+import { fetchArticles, fetchPassages, referenceFor, suppliedBlock } from '../engine/reference.mjs';
 import { requestOf } from '../engine/writer.mjs';
 
 // The engine's Wikipedia reference on API responses recorded 2026-11-27 (test/fixtures/wikipedia.json). An unrecorded request
@@ -184,4 +184,47 @@ await test('a refused request is logged with its status and the reference goes o
   const { logs } = wikipedia(t, 429);
   assert.equal(await fetchArticles(['Mars'], { request: 'How long is a day on Mars' }), '');
   assert.ok(logs.some((l) => l.endsWith('reference: "Mars" skipped (HTTP 429)')));
+});
+
+const CALLER = [
+  { id: 'claim-1', text: 'A day on Venus lasts 243 Earth days.' },
+  { id: 'claim.2', text: 'A year on Venus lasts 224.7 Earth days.' },
+  { id: 'a:3', text: 'Venus spins backwards.' },
+];
+
+await test('research off: the reference is the supplied facts and nothing is fetched or asked', async (t) => {
+  const { urls } = wikipedia(t);
+  t.mock.method(globalThis, 'fetch', () => {
+    throw new Error('the network was used with research off');
+  });
+  let found = 0;
+  const ref = await referenceFor({
+    supplied: CALLER,
+    research: false,
+    find: () => {
+      found++;
+      return fetchArticles(['Venus'], { request: requestOf(VENUS_BRIEF) });
+    },
+  });
+  assert.equal(found, 0, 'the research step never ran');
+  assert.equal(urls.length, 0);
+  assert.equal(ref, suppliedBlock(CALLER));
+  assert.match(
+    ref,
+    /^## Facts supplied by the caller\nclaim-1: A day on Venus lasts 243 Earth days\.\nclaim\.2: /,
+  );
+  assert.ok(!ref.includes('###'), 'no article');
+});
+
+await test('research on with facts: the supplied facts come first, then the research; without facts it is as before', async (t) => {
+  wikipedia(t);
+  const ref = await referenceFor({
+    supplied: CALLER,
+    research: true,
+    find: () => fetchArticles(['Day on Venus', 'Venus'], { request: requestOf(VENUS_BRIEF) }),
+  });
+  assert.ok(ref.startsWith(suppliedBlock(CALLER)));
+  assert.ok(ref.includes('### Venus\n'));
+  const plain = await referenceFor({ find: () => Promise.resolve('  ### X\ntext ') });
+  assert.equal(plain, '### X\ntext');
 });

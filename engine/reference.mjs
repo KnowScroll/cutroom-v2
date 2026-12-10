@@ -66,3 +66,13 @@ export async function fetchArticles(titles, { have = '', request = '', firstMax 
 export async function fetchPassages(title, words, { have = '', max = 3000 } = {}) {
   try { const page = await wikiPage(title); return page ? passages(page, words, max, have) : ''; } catch (e) { log(`reference: "${title}" skipped (${e.message.slice(0, 80)})`); return ''; }
 }
+
+// the caller's own facts (--facts-file) as reference lines, `id: text`
+export const suppliedBlock = facts => `## Facts supplied by the caller\n${facts.map(f => `${f.id}: ${f.text}`).join('\n')}`;
+// the run's reference: the caller's facts first, then what `find()` researches. With research off `find` is never called, so
+// nothing is fetched (the model call that names articles, the Wikipedia searches and the page fetches are all inside `find`)
+export async function referenceFor({ supplied = null, research = true, find }) {
+  const own = supplied?.length ? suppliedBlock(supplied) : '';
+  if (supplied && !research) return own;
+  return [own, String(await find()).trim()].filter(Boolean).join('\n\n');
+}
