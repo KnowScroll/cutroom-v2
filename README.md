@@ -32,7 +32,9 @@ curl -H "Authorization: Bearer $CUTROOM_API_TOKEN" -o reel.mp4 http://127.0.0.1:
 curl http://127.0.0.1:8080/health
 ```
 
-Body: `request` 1-4000 characters; `template` (optional, a name in `var/templates`, else 400); `seconds` (optional, 30-90).
+`GET /reels/by-request/<request_id>` finds a job by the optional `request_id` of the POST (a repeat with the same body returns the first job, 200 `existing: true`; another body is 409). `GET /reels/<id>/result` is the publish-ready result, see [docs/contract.md](docs/contract.md).
+
+Body: `request` 1-4000 characters; `request_id` (optional, 1-128 of `A-Za-z0-9._:-`); `template` (optional, a name in `var/templates`, else 400); `seconds` (optional, 30-90).
 
 Templates, voices, job states, the run folder, the report and the gates: [docs/usage.md](docs/usage.md).
 

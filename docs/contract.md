@@ -1,0 +1,55 @@
+# API contract for KnowScroll
+
+Contract version: `cutroom-v2.reel-result.v1`. The schema is `src/contract.ts` (zod); the route checks its own answer against it before sending. A breaking change (a removed or renamed field, a changed meaning or type) needs a new version string; adding an optional request field does not.
+
+Every route needs `Authorization: Bearer $CUTROOM_API_TOKEN`.
+
+## POST /reels
+
+JSON body, at most 32 KB, no other fields.
+
+| field        | required | rules                                                          |
+| ------------ | -------- | -------------------------------------------------------------- |
+| `request`    | yes      | 1-4000 characters                                              |
+| `template`   | no       | a template name; unknown is 400                                |
+| `seconds`    | no       | 30-90                                                          |
+| `request_id` | no       | 1-128 characters of `A-Za-z0-9._:-`; the caller's key for the order |
+
+Answers:
+
+- 202 `{"id"}`: a new job is queued.
+- 200 `{"id", "existing": true}`: this `request_id` is known and the body is the same; nothing is queued. The body is compared by the sha256 of `{request, template, seconds}` (key order and `request_id` do not count).
+- 409 `{"error": "request_id reused with a different body"}`.
+- 400 for a bad body (also a bad `request_id`).
+
+The id is stored in `job.json` and in `var/requests/<sha256(request_id)>.json`, so the lookup holds across restarts; `job.json` is the truth and the index file is rebuilt from it when missing. Two quick POSTs with one id make one job.
+
+## GET /reels/by-request/<request_id>
+
+Answers what `GET /reels/<id>` answers for the job made for that `request_id`; 404 if there is none.
+
+## GET /reels/<id>/result
+
+404 until the job is `done` or `failed` with a selected cut. Then one JSON object. It is derived from the files on disk each time, so it also works for runs made before this route (their `request_id` is `null`). It writes nothing into the run folder. If the selected cut's `plan.json` and `timeline.json` have a different number of shots, the answer is 500 (the cause is on the server's stderr), never a guessed mapping.
+
+| field            | type             | meaning                                                                                                |
+| ---------------- | ---------------- | ------------------------------------------------------------------------------------------------------ |
+| `contract`       | string           | `cutroom-v2.reel-result.v1`                                                                            |
+| `id`             | string           | job id                                                                                                 |
+| `request_id`     | string or null   | the POST's `request_id`                                                                                |
+| `status`         | `done`, `failed` | the job's status                                                                                       |
+| `approved`       | boolean          | the job's own verdict for the selected cut (design 6.5): review approved, no blocking gate FAIL, no fact error |
+| `selected_cut`   | integer          | the cut `reel.mp4` serves                                                                              |
+| `template`       | string           | the cut's template                                                                                     |
+| `voice_model`    | string           | the voice model the cut was made with                                                                  |
+| `cost_usd`       | number           | the whole job: every cut plus the harness's model calls (`run.json` totals)                            |
+| `film_s`         | number           | the cut's film length from `run.json`                                                                  |
+| `mp4`            | object           | of the file `GET /reels/<id>/reel.mp4` serves: `sha256`, `bytes`, `width`, `height`, `fps`, `audio_hz`, `channels`, `duration_s` (ffprobe and a hash of the file) |
+| `title`, `question`, `answer` | string | the cut's story, from `reel-v<n>/plan.json`                                              |
+| `facts`          | array            | `{id, text, source}`: the fact sheet the cut was written from (`plan.json` `story.facts`); `source` is kept as written (`reference`, `general` or `derived`), so a derived fact stays distinguishable           |
+| `shots`          | array            | `{n, start_s, end_s, facts, lines}`: times from the cut's `timeline.json` (`end_s` = start + dur); `facts` are fact ids from `plan.json`; `lines` are `{who, text, start_s, end_s}` as spoken, in film time (the timeline holds them relative to their shot; the result adds the shot's start). Shots tile the film: the first starts at 0, each starts where the last ended, the last ends at `film_s`; each line lies inside its shot |
+| `credits`        | string           | the cut's `CREDITS.md`                                                                                 |
+| `review`         | object or null   | `{summary, scores}` of the cut's review; null if the cut was never reviewed                            |
+| `blocking_fails` | array of string  | names of the gates that failed in `block` mode                                                         |
+
+Why `plan.json` of the cut and not `reel-work/script.json`: a notes round changes lines and facts in the work files, so `reel-work/script.json` holds the last cut's script. Each `reel-v<n>/plan.json` is what the engine shipped for that cut, and its lines equal those in `timeline.json`.

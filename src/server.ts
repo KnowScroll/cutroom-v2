@@ -6,7 +6,9 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
 import { readLoop } from './loop.ts';
-import { enqueue } from './queue.ts';
+import { RequestId } from './contract.ts';
+import { enqueue, enqueueOnce, jobIdForRequest } from './queue.ts';
+import { buildResult } from './result.ts';
 import { readJob, readRunRecord, runDir, type CutRecord, type Job } from './record.ts';
 
 // design §8: the HTTP API. node:http, no framework.
@@ -21,6 +23,7 @@ const PostBody = z.strictObject({
   request: z.string().min(1).max(4000),
   template: z.string().min(1).optional(),
   seconds: z.number().min(30).max(90).optional(),
+  request_id: RequestId.optional(),
 });
 
 export interface ServerOptions {
@@ -97,14 +100,27 @@ async function post(req: IncomingMessage, res: ServerResponse, o: ServerOptions)
     fail(res, 400, why.join('; '));
     return;
   }
-  const { template } = body.data;
+  const { request_id, ...order } = body.data;
+  const { template } = order;
   if (template !== undefined && !(await templateNames(o.varDir)).includes(template)) {
     fail(res, 400, `unknown template "${template}"`);
     return;
   }
-  const id = await enqueue(o.varDir, body.data);
-  o.onEnqueue?.();
-  sendJson(res, 202, { id });
+  if (request_id === undefined) {
+    const id = await enqueue(o.varDir, order);
+    o.onEnqueue?.();
+    sendJson(res, 202, { id });
+    return;
+  }
+  const made = await enqueueOnce(o.varDir, order, request_id);
+  if ('conflict' in made) {
+    fail(res, 409, 'request_id reused with a different body');
+  } else if (made.existing) {
+    sendJson(res, 200, { id: made.id, existing: true });
+  } else {
+    o.onEnqueue?.();
+    sendJson(res, 202, { id: made.id });
+  }
 }
 
 function cutSummary(cut: CutRecord): unknown {
@@ -198,6 +214,12 @@ async function reel(res: ServerResponse, o: ServerOptions, id: string): Promise<
   await pipeline(createReadStream(file), res);
 }
 
+async function result(res: ServerResponse, o: ServerOptions, job: Job): Promise<void> {
+  const body = await buildResult(o.varDir, job);
+  if (body === null) fail(res, 404, 'no result yet');
+  else sendJson(res, 200, body);
+}
+
 function safeDecode(s: string): string {
   try {
     return decodeURIComponent(s);
@@ -219,10 +241,17 @@ async function route(req: IncomingMessage, res: ServerResponse, o: ServerOptions
     return;
   }
   if (url.pathname === '/reels' && method === 'POST') return post(req, res, o);
-  const m = /^\/reels\/([^/]+)(?:\/(reel\.mp4|report))?$/.exec(url.pathname);
-  if (m !== null && method === 'GET') {
+  const byRequest = /^\/reels\/by-request\/([^/]+)$/.exec(url.pathname);
+  const m =
+    byRequest === null
+      ? /^\/reels\/([^/]+)(?:\/(reel\.mp4|report|result))?$/.exec(url.pathname)
+      : null;
+  if ((byRequest !== null || m !== null) && method === 'GET') {
     // the id is checked before any path is built from it
-    const id = safeDecode(m[1] ?? '');
+    let id = safeDecode(byRequest?.[1] ?? m?.[1] ?? '');
+    if (byRequest !== null) {
+      id = RequestId.safeParse(id).success ? ((await jobIdForRequest(o.varDir, id)) ?? '') : '';
+    }
     if (!JOB_ID.test(id)) {
       fail(res, 404, 'unknown reel');
       return;
@@ -237,8 +266,9 @@ async function route(req: IncomingMessage, res: ServerResponse, o: ServerOptions
       }
       throw e;
     }
-    if (m[2] === 'reel.mp4') return reel(res, o, id);
-    if (m[2] === 'report') return report(res, o, id);
+    if (m?.[2] === 'reel.mp4') return reel(res, o, id);
+    if (m?.[2] === 'report') return report(res, o, id);
+    if (m?.[2] === 'result') return result(res, o, job);
     return status(res, o, job);
   }
   fail(res, 404, 'not found');

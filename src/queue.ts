@@ -1,7 +1,9 @@
-import { readdir } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { z } from 'zod';
 import { runJob, type JobOptions } from './job.ts';
-import { pidAlive } from './proc.ts';
+import { pidAlive, renameRetry } from './proc.ts';
 import { createJob, readJob, setJobStatus, type Job, type JobRequest } from './record.ts';
 
 // design §8, D18: jobs are folders in <var>/runs; one worker takes the oldest `queued` one, one at a time.
@@ -11,6 +13,80 @@ export type WorkerOptions = Omit<JobOptions, 'request' | 'jobId'>;
 /** Creates a queued job folder (job.json) and returns its id. */
 export async function enqueue(varDir: string, request: JobRequest): Promise<string> {
   return (await createJob(varDir, request)).id;
+}
+
+const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex');
+
+/** The same order always hashes the same: fixed key order, absent fields left out. */
+function bodySha(request: JobRequest): string {
+  const { request: text, template, seconds } = request;
+  return sha256(JSON.stringify({ request: text, template, seconds }));
+}
+
+const RequestFile = z.object({ request_id: z.string(), body_sha: z.string(), job_id: z.string() });
+
+const requestFile = (varDir: string, requestId: string): string =>
+  path.join(varDir, 'requests', `${sha256(requestId)}.json`);
+
+async function writeIndex(varDir: string, entry: z.infer<typeof RequestFile>): Promise<void> {
+  const file = requestFile(varDir, entry.request_id);
+  const tmp = `${file}.${randomUUID()}.tmp`;
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(tmp, JSON.stringify(entry));
+  await renameRetry(tmp, file);
+}
+
+/**
+ * The job a request id was made for, or undefined. job.json is the truth (it is written first); the index file is a
+ * shortcut. A missing or unreadable index entry is rebuilt from the job that carries the id.
+ */
+export async function jobIdForRequest(
+  varDir: string,
+  requestId: string,
+): Promise<string | undefined> {
+  try {
+    const entry = RequestFile.parse(
+      JSON.parse(await readFile(requestFile(varDir, requestId), 'utf8')),
+    );
+    if (entry.request_id === requestId) return entry.job_id;
+  } catch {
+    // no entry, or a torn one: look at the jobs
+  }
+  const job = (await listJobs(varDir)).find((j) => j.request_id === requestId);
+  if (job === undefined || job.body_sha === null) return undefined;
+  await writeIndex(varDir, { request_id: requestId, body_sha: job.body_sha, job_id: job.id });
+  return job.id;
+}
+
+// One service process owns a var folder (design section 8), so check-then-create runs one at a time here. The job's
+// own job.json is written first and is the truth; the request file is rebuilt from it when missing.
+let requestLock: Promise<unknown> = Promise.resolve();
+
+export type EnqueueOnce = { id: string; existing: boolean } | { conflict: true };
+
+/**
+ * Creates the job for `requestId` unless one exists: the same body returns it (`existing`, nothing queued), another
+ * body is a conflict.
+ */
+export function enqueueOnce(
+  varDir: string,
+  request: JobRequest,
+  requestId: string,
+): Promise<EnqueueOnce> {
+  const run = async (): Promise<EnqueueOnce> => {
+    const body_sha = bodySha(request);
+    const known = await jobIdForRequest(varDir, requestId);
+    if (known !== undefined) {
+      const job = await readJob(varDir, known);
+      return job.body_sha === body_sha ? { id: known, existing: true } : { conflict: true };
+    }
+    const job = await createJob(varDir, request, new Date(), { request_id: requestId, body_sha });
+    await writeIndex(varDir, { request_id: requestId, body_sha, job_id: job.id });
+    return { id: job.id, existing: false };
+  };
+  const result = requestLock.then(run);
+  requestLock = result.catch(() => undefined);
+  return result;
 }
 
 /**

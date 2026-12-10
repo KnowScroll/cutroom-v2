@@ -216,12 +216,18 @@ if (mp4.status !== 0) {
   process.exit(1);
 }
 
-const lines = [{ who: 'narrator', text: 'How big is it?', start: 0.1, end: 0.9, words: [] }];
+const lines = [{ who: 'narrator', text: 'How big is it?', start: 0.1, end: 0.4, words: [] }];
 const timeline = {
   total: 1,
   shots: [
     { start: 0, dur: 0.5, background: 'space_close', cue: 'big', lines },
-    { start: 0.5, dur: 0.5, background: 'space_close', cue: 'sun', lines: [] },
+    {
+      start: 0.5,
+      dur: 0.5,
+      background: 'space_close',
+      cue: 'sun',
+      lines: [{ ...lines[0], text: 'Very big.' }],
+    },
   ],
 };
 const model = `fake/${voice}`;
@@ -276,6 +282,7 @@ const code = (name) => {
 write(path.join(dir, 'plan.json'), {
   brief,
   seconds,
+  title: 'Big',
   story: {
     question: 'How big is it?',
     answer: 'Very big',
@@ -285,8 +292,8 @@ write(path.join(dir, 'plan.json'), {
   kit: code('kit.js'),
   assets: [{ id: 'sun', code: code('asset_sun.js') }],
   shots: [
-    { point: 'It is big.', idea: 'STAGE: a big circle.', code: code('shot_1.js') },
-    { point: 'Very big.', idea: 'A small circle beside it.', code: code('shot_2.js') },
+    { point: 'It is big.', facts: ['f1'], idea: 'STAGE: a big circle.', code: code('shot_1.js') },
+    { point: 'Very big.', facts: [], idea: 'A small circle beside it.', code: code('shot_2.js') },
   ],
 });
 const sheet = spawnSync(

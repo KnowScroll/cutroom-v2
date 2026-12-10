@@ -1,0 +1,117 @@
+{
+  "total": 42.99,
+  "shots": [
+    {
+      "start": 0,
+      "dur": 4.198,
+      "background": "space_far",
+      "cue": "year",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "How can a day on Venus last about half as long as its year?",
+          "start": 0.35,
+          "end": 3.598
+        }
+      ]
+    },
+    {
+      "start": 4.198,
+      "dur": 4.299,
+      "background": "space",
+      "cue": "Sun",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "So, Venus is the rocky planet second from the Sun.",
+          "start": 0.35,
+          "end": 3.699
+        }
+      ]
+    },
+    {
+      "start": 8.497,
+      "dur": 5.345,
+      "background": "space",
+      "cue": "days",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Its solar day runs for one hundred sixteen point seven five Earth days.",
+          "start": 0.35,
+          "end": 4.745
+        }
+      ]
+    },
+    {
+      "start": 13.842,
+      "dur": 4.587,
+      "background": "space",
+      "cue": "months",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "That is nearly four months of Earth time, which sounds long enough.",
+          "start": 0.35,
+          "end": 3.987
+        }
+      ]
+    },
+    {
+      "start": 18.429,
+      "dur": 5.261,
+      "background": "space_far",
+      "cue": "days",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Then Venus circles the Sun in two hundred twenty-four point seven Earth days.",
+          "start": 0.35,
+          "end": 4.661
+        }
+      ]
+    },
+    {
+      "start": 23.69,
+      "dur": 5.229,
+      "background": "space",
+      "cue": "shorter",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "But its retrograde spin makes the day shorter than its year.",
+          "start": 0.95,
+          "end": 4.129
+        }
+      ]
+    },
+    {
+      "start": 28.919,
+      "dur": 8.253,
+      "background": "space_far",
+      "cue": "wins",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Together, they last three hundred and forty-one point four five Earth days, but the spin still wins.",
+          "start": 0.35,
+          "end": 6.153
+        }
+      ]
+    },
+    {
+      "start": 37.172,
+      "dur": 5.818,
+      "background": "space_far",
+      "cue": "days",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "And one Venusian year fits about one point nine two Venusian days.",
+          "start": 0.35,
+          "end": 4.218
+        }
+      ]
+    }
+  ]
+}

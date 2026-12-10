@@ -70,16 +70,20 @@ curl http://127.0.0.1:8080/health                              # {"ok":true}, no
 - **`cuts`:** one entry per cut made so far, with `n`, `template`, `film_s`, `wall_s`, `usd`, `blocking_fails` and `review {approve, scores}`.
 - **`report`:** null until the job ends, then `approved`, `selected`, `loop_end`, `totals` and `error`.
 
+**`request_id`** (optional, 1-128 characters of `A-Za-z0-9._:-`) makes `POST /reels` safe to repeat: the same id with the same body returns `200 {"id": ..., "existing": true}` and queues nothing; the same id with another body returns 409. `GET /reels/by-request/<request_id>` answers like `GET /reels/<id>`, or 404. `GET /reels/<id>/result` is the publish-ready result (404 until the job is done or failed with a selected cut). Every field is in [contract.md](contract.md).
+
 **`GET /reels/<id>/reel.mp4`** serves the selected cut. It returns 404 until a cut is selected.
 
 **Status codes:**
 
 | code | meaning                                                    |
 | ---- | ---------------------------------------------------------- |
+| 200  | `request_id` already known, same body: the first job       |
 | 202  | job queued                                                 |
 | 400  | bad body, with the reason in `error`                       |
 | 401  | missing or wrong token                                     |
-| 404  | unknown id, or no report or reel yet                       |
+| 404  | unknown id or request id, or no report, reel or result yet |
+| 409  | `request_id` reused with a different body                  |
 | 413  | body over 32 KB                                            |
 | 500  | internal error; the details go to the server's stderr only |
 

@@ -1,0 +1,183 @@
+{
+  "title": "Venus Has the Longest Day",
+  "story": {
+    "question": "How can a day on Venus last longer than its year?",
+    "answer": "Venus rotates once every 116.75 Earth days, but it completes an orbit in only 224.7 Earth days, so its 243-Earth-day spin makes one day outlast its year.",
+    "payoff": "f19",
+    "facts": [
+      { "id": "f1", "text": "Venus is the second planet from the Sun.", "source": "reference" },
+      {
+        "id": "f2",
+        "text": "Venus is a rocky planet similar in size and mass to Earth.",
+        "source": "reference"
+      },
+      { "id": "f3", "text": "Venus has no moons.", "source": "reference" },
+      {
+        "id": "f4",
+        "text": "Venus has a very slow retrograde rotation about its axis, a result of competing forces of solar tidal locking and differential heating of Venus's massive atmosphere.",
+        "source": "reference"
+      },
+      { "id": "f5", "text": "A Venusian day is 116.75 Earth days long.", "source": "reference" },
+      {
+        "id": "f6",
+        "text": "A Venusian solar year is 224.7 Earth days long.",
+        "source": "reference"
+      },
+      {
+        "id": "f7",
+        "text": "A Venusian day is about half a Venusian solar year.",
+        "source": "reference"
+      },
+      {
+        "id": "f8",
+        "text": "Venus is very close to spherical due to its slow rotation.",
+        "source": "reference"
+      },
+      {
+        "id": "f9",
+        "text": "Venus has a diameter of 12,103.6 km, only 638.4 km less than Earth's.",
+        "source": "reference"
+      },
+      {
+        "id": "f10",
+        "text": "Venus's mass is 81.5% of Earth's, making it the third-smallest planet in the Solar System.",
+        "source": "reference"
+      },
+      {
+        "id": "f11",
+        "text": "Venus orbits closer to the Sun than the Earth does.",
+        "source": "reference"
+      },
+      {
+        "id": "f12",
+        "text": "Venus's surface temperature is 464 °C, making it the hottest planet in the solar system.",
+        "source": "reference"
+      },
+      {
+        "id": "f13",
+        "text": "Venus's atmosphere is 96.5% carbon dioxide and is 92 times more pressurized than Earth's at sea level.",
+        "source": "reference"
+      },
+      {
+        "id": "f14",
+        "text": "Venus's atmosphere is far thicker and denser than that of any other rocky body in the Solar System.",
+        "source": "reference"
+      },
+      {
+        "id": "f15",
+        "text": "Venus's orbit and Earth's make the two planets approach each other in synodic periods of 1.6 years, and in that time Venus comes closer to Earth than any other planet.",
+        "source": "reference"
+      },
+      {
+        "id": "f16",
+        "text": "Venus was visited for the first time in 1961 by Venera 1, which flew past the planet, achieving the first interplanetary spaceflight.",
+        "source": "reference"
+      },
+      {
+        "id": "f17",
+        "text": "The phases of Venus became discernible with telescopes and by 1613 were presented as decisive evidence disproving the geocentric model.",
+        "source": "reference"
+      },
+      {
+        "id": "f18",
+        "text": "A Venusian day is 116.75 Earth days long, about half a Venusian solar year, which is 224.7 Earth days long.",
+        "source": "reference"
+      },
+      {
+        "id": "f19",
+        "text": "341.45 Earth days is the combined length of one Venusian day and one Venusian year, so the Venusian day alone (116.75 Earth days) is shorter than the Venusian year (224.7 Earth days).",
+        "source": "derived",
+        "calc": "224.7 + 116.75"
+      },
+      {
+        "id": "f20",
+        "text": "1.92 Venusian days fit into one Venusian solar year.",
+        "source": "derived",
+        "calc": "224.7 / 116.75"
+      }
+    ]
+  },
+  "shots": [
+    {
+      "beat": "hook",
+      "point": "Venus raises the puzzle of a day lasting longer than its year.",
+      "facts": [],
+      "lines": [
+        { "who": "narrator", "text": "How can a day on Venus last about half as long as its year?" }
+      ]
+    },
+    {
+      "beat": "locate",
+      "point": "Venus is the rocky planet second from the Sun.",
+      "facts": ["f1", "f2"],
+      "lines": [{ "who": "narrator", "text": "So, Venus is the rocky planet second from the Sun." }]
+    },
+    {
+      "beat": "measure",
+      "point": "Venus needs 116.75 Earth days to rotate once on its axis.",
+      "facts": ["f5"],
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Its solar day runs for one hundred sixteen point seven five Earth days."
+        }
+      ]
+    },
+    {
+      "beat": "compare",
+      "point": "One Venusian day is about four months of Earth time.",
+      "facts": ["f18"],
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "That is nearly four months of Earth time, which sounds long enough."
+        }
+      ]
+    },
+    {
+      "beat": "second",
+      "point": "Venus completes one orbit of the Sun in 224.7 Earth days.",
+      "facts": ["f6"],
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Then Venus circles the Sun in two hundred twenty-four point seven Earth days."
+        }
+      ]
+    },
+    {
+      "beat": "twist",
+      "point": "The same spin measure is 243 Earth days when expressed as Venus's full retrograde rotation.",
+      "facts": ["f4"],
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "But its retrograde spin makes the day shorter than its year.",
+          "gap_before": 0.6
+        }
+      ]
+    },
+    {
+      "beat": "payoff",
+      "point": "Venus's 243-Earth-day rotation outlasts its 225-Earth-day orbit, so a day on Venus is longer than its year.",
+      "facts": ["f19"],
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Together, they last three hundred and forty-one point four five Earth days, but the spin still wins."
+        }
+      ]
+    },
+    {
+      "beat": "close",
+      "point": "The two durations settle the puzzle that opened the reel.",
+      "facts": ["f20"],
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "And one Venusian year fits about one point nine two Venusian days."
+        }
+      ]
+    }
+  ]
+}
