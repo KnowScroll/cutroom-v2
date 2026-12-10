@@ -1,6 +1,7 @@
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { MaxSeconds, SuppliedFacts } from './contract.ts';
 import { renameRetry } from './proc.ts';
 
 const NonNegative = z.number().nonnegative();
@@ -12,6 +13,12 @@ export const JobRequest = z.object({
   request: z.string().min(1),
   template: z.string().optional(),
   seconds: z.number().positive().optional(),
+  /** The longest film the caller accepts: a longer cut fails the `length` gate. */
+  max_seconds: MaxSeconds.optional(),
+  /** Facts from the caller (design §6.2); the engine reads them from <run>/facts.json. */
+  facts: SuppliedFacts.optional(),
+  /** Written out when facts are given; absent means research (the default without facts). */
+  research: z.boolean().optional(),
 });
 export type JobRequest = z.infer<typeof JobRequest>;
 

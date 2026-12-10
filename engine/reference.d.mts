@@ -11,3 +11,10 @@ export function fetchPassages(
   words: string[],
   opts?: { have?: string; max?: number },
 ): Promise<string>;
+// the caller's facts as reference lines; referenceFor: them first, then find()'s research, which is never called with research off
+export function suppliedBlock(facts: { id: string; text: string }[]): string;
+export function referenceFor(opts: {
+  supplied?: { id: string; text: string }[] | null;
+  research?: boolean;
+  find: () => Promise<string>;
+}): Promise<string>;

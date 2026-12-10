@@ -466,3 +466,96 @@ await test('request_id: a job whose index entry is missing or torn is still foun
     assert.deepEqual(names, [id]);
   });
 });
+
+const FACTS = [
+  { id: 'claim-1', text: 'The Sun is a star.' },
+  { id: 'claim.2', text: 'Its diameter is about 109 times the Earth.' },
+  { id: 'a:3', text: 'Light takes about 8 minutes to arrive.' },
+];
+
+await test('facts, research and max_seconds: defaults and 400s, nothing queued on a 400', async () => {
+  await withService([], async (base, varDir) => {
+    const bad: [string, unknown][] = [
+      ['research false without facts', { request: 'ok', research: false }],
+      ['research false with 2 facts', { request: 'ok', research: false, facts: FACTS.slice(0, 2) }],
+      ['an empty facts list', { request: 'ok', facts: [] }],
+      [
+        '61 facts',
+        {
+          request: 'ok',
+          facts: Array.from({ length: 61 }, (_, i) => ({ id: `f${String(i)}`, text: 't' })),
+        },
+      ],
+      ['a repeated id', { request: 'ok', facts: [FACTS[0], FACTS[0]] }],
+      ['an id of 81 characters', { request: 'ok', facts: [{ id: 'a'.repeat(81), text: 't' }] }],
+      ['an id with a space', { request: 'ok', facts: [{ id: 'a b', text: 't' }] }],
+      ['an empty text', { request: 'ok', facts: [{ id: 'a', text: '' }] }],
+      ['a text of 601 characters', { request: 'ok', facts: [{ id: 'a', text: 'x'.repeat(601) }] }],
+      ['an extra key in a fact', { request: 'ok', facts: [{ id: 'a', text: 't', source: 'x' }] }],
+      ['max_seconds 29', { request: 'ok', max_seconds: 29 }],
+      ['max_seconds 91', { request: 'ok', max_seconds: 91 }],
+      ['max_seconds under seconds', { request: 'ok', seconds: 60, max_seconds: 59 }],
+      ['research not a boolean', { request: 'ok', facts: FACTS, research: 'no' }],
+    ];
+    for (const [name, body] of bad) {
+      assert.equal((await postReel(base, body)).status, 400, name);
+    }
+    await assert.rejects(readdir(path.join(varDir, 'runs')));
+    const jobOf = async (body: unknown): Promise<Record<string, unknown>> => {
+      const res = await postReel(base, body);
+      assert.equal(res.status, 202);
+      const { id } = (await res.json()) as { id: string };
+      const job = JSON.parse(await readFile(path.join(runDir(varDir, id), 'job.json'), 'utf8')) as {
+        request: Record<string, unknown>;
+      };
+      return job.request;
+    };
+    // facts and no research: research is off
+    assert.deepEqual(await jobOf({ request: 'one', facts: FACTS }), {
+      request: 'one',
+      facts: FACTS,
+      research: false,
+    });
+    // facts and research: both
+    assert.equal((await jobOf({ request: 'two', facts: FACTS, research: true }))['research'], true);
+    // no facts: research is the default and is not written out
+    assert.deepEqual(await jobOf({ request: 'three', research: true }), { request: 'three' });
+    // KnowScroll's shape
+    const ks = await jobOf({
+      request: 'four',
+      facts: FACTS,
+      seconds: 45,
+      max_seconds: 59,
+      request_id: 'ks:1',
+    });
+    assert.equal(ks['max_seconds'], 59);
+    assert.equal(ks['seconds'], 45);
+    // 60 facts of 600 non-ASCII characters, escaped, fit the body limit
+    const many = Array.from({ length: 60 }, (_, i) => ({
+      id: `f${String(i)}`,
+      text: '\u00e9'.repeat(600),
+    }));
+    assert.equal((await postReel(base, { request: 'five', facts: many })).status, 202);
+  });
+});
+
+await test('request_id: the facts and the length cap are part of the body that must match', async () => {
+  await withService([], async (base) => {
+    const body = { request: 'same', facts: FACTS, max_seconds: 59, request_id: 'ks:facts' };
+    const first = await postReel(base, body);
+    assert.equal(first.status, 202);
+    const { id } = (await first.json()) as { id: string };
+    const again = await postReel(base, body);
+    assert.equal(again.status, 200);
+    assert.deepEqual(await again.json(), { id, existing: true });
+    // research:false is what facts mean by default, so it is the same order
+    assert.equal((await postReel(base, { ...body, research: false })).status, 200);
+    for (const other of [
+      { ...body, max_seconds: 60 },
+      { ...body, facts: FACTS.slice(0, 2).concat({ id: 'x', text: 'y' }) },
+      { ...body, research: true },
+    ]) {
+      assert.equal((await postReel(base, other)).status, 409, JSON.stringify(other).slice(0, 80));
+    }
+  });
+});

@@ -19,8 +19,8 @@ const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex
 
 /** The same order always hashes the same: fixed key order, absent fields left out. */
 function bodySha(request: JobRequest): string {
-  const { request: text, template, seconds } = request;
-  return sha256(JSON.stringify({ request: text, template, seconds }));
+  const { request: text, template, seconds, max_seconds, facts, research } = request;
+  return sha256(JSON.stringify({ request: text, template, seconds, max_seconds, facts, research }));
 }
 
 const RequestFile = z.object({ request_id: z.string(), body_sha: z.string(), job_id: z.string() });

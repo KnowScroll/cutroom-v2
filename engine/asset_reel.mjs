@@ -16,7 +16,7 @@ import { HERE, VAR, TEMPLATE_DIR, SR, log, sha1, clamp, slugify, stamp, run, poo
 import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, voiceRate, recordRate, voiceCheck, wordTimes, MUSIC_FEELS, pickMusic, mixReel } from './audio.mjs';
 import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, rateMoved, lineNoteErrors } from './writer.mjs';
 import { findPhotos, snapQuote } from './photos.mjs';
-import { fetchArticles, fetchPassages } from './reference.mjs';
+import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
 import { placeErrors, subjectErrors } from './plan_checks.mjs';
 
 const MODEL = 'MiniMax-M3', PRICE = { in: 0.30, cached: 0.06, out: 1.20 };
@@ -25,9 +25,11 @@ const argv = process.argv.slice(2), flag = k => (argv.includes(k) ? argv[argv.in
 // --no-assets (A/B test): the plan's assets stay as design notes, nothing is pre-drawn, and every shot draws every character and object itself
 const NOASSETS = argv.includes('--no-assets');
 // the brief is the first plain argument, or a whole file (--brief-file, for scripts and long briefs)
-const brief = flag('--brief-file') ? fs.readFileSync(flag('--brief-file'), 'utf8').trim() : argv.find((a, i) => !a.startsWith('--') && !['--seconds', '--rounds', '--out', '--template', '--effort', '--brief-file', '--until', '--look-images', '--voice-model', '--music-source', '--cut', '--apply-notes'].includes(argv[i - 1]));
+const brief = flag('--brief-file') ? fs.readFileSync(flag('--brief-file'), 'utf8').trim() : argv.find((a, i) => !a.startsWith('--') && !['--seconds', '--rounds', '--out', '--template', '--effort', '--brief-file', '--until', '--look-images', '--voice-model', '--music-source', '--cut', '--apply-notes', '--facts-file'].includes(argv[i - 1]));
 const seconds = +(flag('--seconds') || 45), rounds = +(flag('--rounds') || 1), EFFORT = flag('--effort') || 'off';
 // --cut <n> names the output <out>-v<n>; --apply-notes <file> restores the checkpoints, applies a director-notes file (applyNotes) and renders that cut
+// --facts-file: {research, facts: [{id, text}]} from the harness (src/job.ts); absent = the engine researches as before
+const SUPPLIED = flag('--facts-file') ? JSON.parse(fs.readFileSync(flag('--facts-file'), 'utf8')) : null;
 const CUT = +(flag('--cut') || 1), NOTES_FILE = flag('--apply-notes');
 // 'off' = thinking disabled: about 4x faster. MiniMax barely honours effort levels (low still thinks thousands of tokens).
 // speech budget: Kokoro narrators measured at 2.5 to 2.9 words/s (5 cuts; 2.1 made every reel 10 s short); each shot adds its lead and tail (writer.mjs PAD), each extra line 0.22 s
@@ -88,16 +90,20 @@ const list = s => (s ? s.split(',').map(x => x.trim().toLowerCase()).filter(Bool
 // engine/reference.mjs fetches their text. No network: the run goes on without it.
 async function getReference() {
   const saved = ckLoad('reference.txt'); if (saved !== null) return saved;
-  let ref = '';
-  try {
-    const text = await m3('reference', 'You name English Wikipedia articles. Reply with only a JSON array of exact article titles.', [{ role: 'user', content: `Brief: ${brief}\nName 1 to 3 English Wikipedia articles holding the facts this short reel needs: first the article about the brief's exact subject (the event, person, thing or idea itself, for example the event's own article rather than a general history), then its key person or object if that has its own article (for a procedure, the organ or machine it is done to). Never a generic article about an everyday thing that only appears in the story. Most important first.` }], 400);
-    ref = await fetchArticles(JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1)).slice(0, 3), { request: requestOf(brief) });
-  } catch (e) { log(`reference: skipped (${e.message.slice(0, 80)})`); }
-  ref = ref.trim(); log(`reference: ${ref.length} chars`); ckSave('reference.txt', ref); return ref;
+  // the caller's facts (--facts-file, written by the harness): with research off they are the whole reference and nothing is fetched
+  const research = !SUPPLIED || (SUPPLIED.research && checks().reference !== 'off');
+  const ref = (await referenceFor({ supplied: SUPPLIED?.facts, research, find: async () => {
+    try {
+      const text = await m3('reference', 'You name English Wikipedia articles. Reply with only a JSON array of exact article titles.', [{ role: 'user', content: `Brief: ${brief}\nName 1 to 3 English Wikipedia articles holding the facts this short reel needs: first the article about the brief's exact subject (the event, person, thing or idea itself, for example the event's own article rather than a general history), then its key person or object if that has its own article (for a procedure, the organ or machine it is done to). Never a generic article about an everyday thing that only appears in the story. Most important first.` }], 400);
+      return await fetchArticles(JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1)).slice(0, 3), { request: requestOf(brief) });
+    } catch (e) { log(`reference: skipped (${e.message.slice(0, 80)})`); return ''; }
+  } })).trim();
+  log(`reference: ${ref.length} chars${SUPPLIED ? ` (${SUPPLIED.facts.length} supplied facts, research ${research ? 'on' : 'off'})` : ''}`); ckSave('reference.txt', ref); return ref;
 }
 // the writer's facts step names what the answer needs and the reference lacks: an article (fetched whole, 4000 chars), or an
 // article with words to look for (its matching passages); added to the reference once
 async function addArticles(needs) {
+  if (SUPPLIED && !SUPPLIED.research) return 0; // the caller's facts are all there is
   let add = '';
   for (const n of needs) {
     const title = typeof n === 'string' ? n : n?.article, words = Array.isArray(n?.look_for) ? n.look_for.filter(w => typeof w === 'string' && w.trim().length > 2).map(w => w.trim()).slice(0, 6) : [];
@@ -106,7 +112,7 @@ async function addArticles(needs) {
   add = add.trim(); if (add) { REF = `${REF}\n\n${add}`.trim(); ckSave('reference.txt', REF); } return add.length;
 }
 let REF = '';
-const refBlock = () => (REF ? `\n\nREFERENCE (Wikipedia). It wins over your memory: every name, position, size, proportion, shape, date and step in your lines and asset descriptions must agree with it, and a procedure uses its real steps in its order.\n${REF}` : '');
+const refBlock = () => (REF ? `\n\nREFERENCE (${SUPPLIED && !SUPPLIED.research ? "the facts the caller supplied, as id: text" : 'Wikipedia'}). It wins over your memory: every name, position, size, proportion, shape, date and step in your lines and asset descriptions must agree with it, and a procedure uses its real steps in its order.\n${REF}` : '');
 
 const img = dataUrl => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: dataUrl.split(',')[1] } });
 
@@ -288,7 +294,7 @@ function planLpErrors(p) {
   }
   return E;
 }
-const writer = () => createWriter({ brief, seconds, budget: budgetGuess(), m3, prompt, guide, checks, range, list, ckSave, ckLoad, log, extractJson, refBlock, hasRef: () => !!REF, addArticles, numbersNotIn,
+const writer = () => createWriter({ brief, seconds, budget: budgetGuess(), m3, prompt, guide, checks, range, list, ckSave, ckLoad, log, extractJson, refBlock, hasRef: () => !!REF, addArticles, supplied: SUPPLIED && !SUPPLIED.research ? SUPPLIED.facts : null, numbersNotIn,
   voiceGuide: voiceGuide(VM), voiceModel: voiceModel(VM).id, feels: MUSIC_FEELS, wpsOf, padOf });
 // the production plan: style, assets, backgrounds and a storyboard for each shot of the finished script, merged with it
 async function productionPlan(story) {
@@ -750,7 +756,7 @@ async function main() {
     const savedPlan = ckLoad('plan.json');
     useTemplate((savedPlan && !flag('--template') && JSON.parse(savedPlan).template) || await pickTemplate());
     log(`template: ${TPL.name}, word budget about ${budgetGuess()}`);
-    REF = checks().reference === 'off' ? '' : await getReference(); // a script brings its own content: no fact lookup
+    REF = checks().reference === 'off' && !SUPPLIED ? '' : await getReference(); // a script brings its own content: no fact lookup
     let vp = null;
     if (savedPlan) { plan = JSON.parse(savedPlan); log('plan: restored from checkpoint'); }
     else {

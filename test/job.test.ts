@@ -19,6 +19,7 @@ import {
   readJob,
   readRunRecord,
   runDir,
+  type JobRequest,
   type ReviewNotes,
   type ReviewScores,
   type RunRecord,
@@ -109,7 +110,12 @@ async function job(
   script: Step[],
   engineEnv: Record<string, string> = {},
   voices = 'heygen,minimax',
-  opts: { varDir?: string; originals?: string; log?: (line: string) => void } = {},
+  opts: {
+    varDir?: string;
+    originals?: string;
+    log?: (line: string) => void;
+    request?: JobRequest;
+  } = {},
 ): Promise<Ran> {
   const varDir = opts.varDir ?? path.join(root, `var${String(++counter)}`);
   const fake = await startFakeMiniMax(script);
@@ -122,7 +128,7 @@ async function job(
     });
     const run = await runJob({
       config,
-      request: { request: 'how big is the Sun' },
+      request: opts.request ?? { request: 'how big is the Sun' },
       m3: createM3({ apiKey: 'test-key', endpoint: fake.url }),
       originalsDir: opts.originals ?? originalsDir,
       engineEnv,
@@ -1220,4 +1226,103 @@ await test('cutroom make runs a job from the command line', async () => {
 await test('make without a request exits 2', () => {
   const r = spawnSync(process.execPath, ['src/cli.ts', 'make'], { encoding: 'utf8' });
   assert.equal(r.status, 2);
+});
+
+const CALLER_FACTS = [
+  { id: 'claim-1', text: 'The Sun is a star.' },
+  { id: 'claim.2', text: "The Sun's diameter is about 109 times Earth's." },
+  { id: 'a:3', text: 'Light from the Sun takes about 8 minutes to reach Earth.' },
+];
+
+await test('facts from the caller go to the engine by file, with the research flag; run.json keeps them', async () => {
+  const request: JobRequest = {
+    request: 'how big is the Sun',
+    facts: CALLER_FACTS,
+    research: false,
+  };
+  const { run, dir } = await job([intake, review(true)], {}, 'heygen,minimax', { request });
+  const factsFile = path.join(dir, 'facts.json');
+  const [first] = await invocations(dir);
+  assert.equal(argOf(first?.argv ?? [], '--facts-file'), factsFile);
+  assert.ok(
+    !(first?.argv ?? []).some((a) => a.includes('claim-1') || a.includes('109')),
+    'no fact on the command line',
+  );
+  assert.deepEqual(JSON.parse(await readFile(factsFile, 'utf8')), {
+    research: false,
+    facts: CALLER_FACTS,
+  });
+  const saved = await readRunRecord(path.dirname(path.dirname(dir)), run.id);
+  assert.deepEqual(saved.request.facts, CALLER_FACTS);
+  assert.equal(saved.request.research, false);
+});
+
+await test('no facts: no --facts-file and no facts.json (the engine researches as before)', async () => {
+  const { dir } = await job([intake, review(true)]);
+  const [first] = await invocations(dir);
+  assert.ok(!(first?.argv ?? []).includes('--facts-file'));
+  assert.equal(existsSync(path.join(dir, 'facts.json')), false);
+});
+
+await test('max_seconds caps the intake length and adds the length gate', async () => {
+  const { run, dir } = await job([intake, review(true)], {}, 'heygen,minimax', {
+    request: { request: 'how big is the Sun', max_seconds: 40 },
+  });
+  assert.equal(run.intake?.seconds, 40, 'the intake said 45');
+  const [first] = await invocations(dir);
+  assert.equal(argOf(first?.argv ?? [], '--seconds'), '40');
+  const length = run.cuts[0]?.gates.find((g) => g.name === 'length');
+  assert.equal(length?.pass, true);
+  assert.equal(length.mode, 'block');
+  assert.equal(length.threshold, '<= 40 s');
+  const plain = await job([intake, review(true)]);
+  assert.ok(!plain.run.cuts[0]?.gates.some((g) => g.name === 'length'));
+});
+
+await test('the length gate compares the larger of the mp4 duration and film_s with max_seconds', async () => {
+  const varDir = path.join(root, 'var-length');
+  const runDirectory = path.join(varDir, 'runs', 'j');
+  await mkdir(runDirectory, { recursive: true });
+  const briefFile = path.join(runDirectory, 'brief.txt');
+  await writeFile(briefFile, 'x');
+  const r = await runCut({
+    config: { varDir, engineEntry: fakeEngine },
+    runDir: runDirectory,
+    briefFile,
+    template: 'alpha',
+    seconds: 45,
+    cut: 1,
+    voiceModel: 'heygen',
+  });
+  assert.equal(r.kind, 'cut');
+  const lengthOf = async (cut: typeof r, max: number) =>
+    (await basicGates(cut, [], max)).find((g) => g.name === 'length');
+  assert.equal(
+    (await basicGates(r)).some((g) => g.name === 'length'),
+    false,
+  );
+  const short = await lengthOf(r, 60);
+  assert.equal(short?.pass, true);
+  assert.equal(short.mode, 'block');
+  // film_s over the cap fails although the file is short
+  assert.equal((await lengthOf({ ...r, filmS: 61 }, 60))?.pass, false);
+  // a 61 s file fails although film_s says 45 s
+  const long = spawnSync(
+    'ffmpeg',
+    [
+      ...['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=1080x1920:r=30:d=61'],
+      ...['-f', 'lavfi', '-i', 'sine=frequency=440:d=61', '-shortest', '-c:v', 'libx264'],
+      ...['-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', r.reelPath],
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.equal(long.status, 0, long.stderr);
+  const over = await lengthOf({ ...r, filmS: 45 }, 60);
+  assert.equal(over?.pass, false);
+  assert.match(gateValue(over.value), /^61\.\d\d s \(file 61\.\d\d s, film 45\.00 s\)$/);
+  assert.equal((await lengthOf({ ...r, filmS: 45 }, 61.5))?.pass, true);
+  await writeFile(r.reelPath, 'not a video');
+  const unreadable = await lengthOf(r, 60);
+  assert.equal(unreadable?.pass, false);
+  assert.match(gateValue(unreadable.value), /^unreadable: /);
 });

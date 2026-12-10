@@ -83,6 +83,30 @@ async function formatGate(cut: CutResult): Promise<Gate> {
   return { name: 'format', value, threshold, pass, mode: 'block' };
 }
 
+/**
+ * design §6.3 `length`: the larger of the mp4's ffprobe duration and the cut's film_s is at most the caller's
+ * max_seconds, so a file KnowScroll gets as approved is never over it. A reel that cannot be probed fails.
+ */
+async function lengthGate(cut: CutResult, maxSeconds: number): Promise<Gate> {
+  const threshold = `<= ${String(maxSeconds)} s`;
+  try {
+    const probe = Probe.parse(await ffprobe(cut.reelPath));
+    const duration = Number(probe.format.duration);
+    if (!Number.isFinite(duration)) throw new Error('no duration');
+    const longest = Math.max(duration, cut.filmS);
+    return {
+      name: 'length',
+      value: `${longest.toFixed(2)} s (file ${duration.toFixed(2)} s, film ${cut.filmS.toFixed(2)} s)`,
+      threshold,
+      pass: longest <= maxSeconds,
+      mode: 'block',
+    };
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    return { name: 'length', value: `unreadable: ${why}`, threshold, pass: false, mode: 'block' };
+  }
+}
+
 // The code of every step a cut ships, as the engine writes it into reel-v<n>/plan.json.
 const ShippedCode = z.object({
   kit: z.string().nullish(),
@@ -133,11 +157,12 @@ export async function shippedFailing(
 
 /**
  * The block gates of design §6.3 that need no frames: format, shipped_failing, voice_pitch, music_fit, voice_over_music.
- * A null measurement fails. `shipped` defaults to the steps the cut's own log names.
+ * A null measurement fails. `shipped` defaults to the steps the cut's own log names. `maxSeconds` (the order's) adds `length`.
  */
 export async function basicGates(
   cut: CutResult,
   shipped: readonly ShippedStep[] = cut.failingSteps.map((f) => ({ ...f, cut: cut.cut })),
+  maxSeconds?: number,
 ): Promise<Gate[]> {
   const a = cut.audio;
   const steps = shipped.map((f) =>
@@ -184,5 +209,6 @@ export async function basicGates(
         a.voiceOverMusicDb <= MAX_VOICE_OVER_MUSIC_DB,
       mode: 'block',
     },
+    ...(maxSeconds === undefined ? [] : [await lengthGate(cut, maxSeconds)]),
   ];
 }

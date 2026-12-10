@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import {
   createWriter,
   factErrors,
+  keepSupplied,
   numbersNotInSource,
   padding,
+  pinSupplied,
   rateMoved,
   repeatErrors,
   spokenErrors,
@@ -1869,4 +1871,153 @@ await test('a spoken number must be within 2% of the sheet, and the rounding hin
     [{ text: 'A year lasts 224.7 days' }],
   ).map(String);
   assert.match(hint[0] ?? '', /\("about two hundred and twenty-five"\)/);
+});
+
+// ---------- the caller's facts with research off ----------
+const SUPPLIED = [
+  { id: 'f1', text: 'A grain of sand is about 1 mm across' },
+  { id: 'f2', text: 'An atom is about 100 pm across' },
+  { id: 'f5', text: 'An atom is smaller than the wavelength of visible light' },
+];
+const withSupplied = { ...env, supplied: SUPPLIED };
+
+await test('supplied facts: a sheet of 3 passes; only supplied and derived facts may be on it', () => {
+  const pinned = (extra: Fact[]): FactSheet => ({
+    ...sheet([]),
+    facts: [
+      ...SUPPLIED.map((x) => ({ ...x, source: 'supplied' as const })),
+      derived(
+        'f4',
+        'An atom is about 10 million times smaller than a grain of sand',
+        '1 mm / 100 pm',
+      ),
+      ...extra,
+    ],
+  });
+  const three = { ...pinned([]), facts: pinned([]).facts.slice(0, 3), payoff: 'f1' };
+  assert.deepEqual(
+    factErrors(
+      { ...three, answer: 'A grain of sand is about 1 mm across.', yardstick: '' },
+      withSupplied,
+    ),
+    [],
+    'the floor is 3',
+  );
+  assert.match(
+    factErrors({ ...three, facts: three.facts.slice(0, 2) }, withSupplied)[0]?.toString() ?? '',
+    /need 10 to 20 facts/,
+  );
+  assert.match(
+    factErrors({ ...three, facts: three.facts.slice(0, 2) }, env)[0]?.toString() ?? '',
+    /need 10 to 20 facts/,
+    'research keeps its floor of 6',
+  );
+  assert.deepEqual(factErrors(pinned([]), withSupplied), []);
+  const extra = factErrors(
+    pinned([{ id: 'g1', text: 'Sand is mostly quartz', source: 'general' }]),
+    withSupplied,
+  );
+  assert.equal(extra.length, 1);
+  assert.match(extra[0]?.toString() ?? '', /fact g1 is not one of the supplied facts/);
+  assert.equal(extra[0]?.drop, 'g1');
+  // "supplied" is no source without supplied facts
+  assert.match(
+    factErrors(
+      pinned([
+        { id: 's1', text: 'One', source: 'supplied' },
+        { id: 's2', text: 'Two', source: 'supplied' },
+      ]),
+      env,
+    )
+      .map((e) => e.toString())
+      .join('\n'),
+    /"source" must be reference, brief, general or derived/,
+  );
+});
+
+await test('pinSupplied and keepSupplied put back the supplied text and drop what is not supplied', () => {
+  const f = {
+    ...sheet([]),
+    facts: [
+      { id: 'f1', text: 'Sand is 1 mm wide', source: 'general' as const },
+      {
+        id: 'f2',
+        text: 'An atom is about 100 pm across',
+        source: 'reference' as const,
+        quote: 'q',
+      },
+      { id: 'g1', text: 'Not supplied', source: 'brief' as const },
+      F4,
+    ],
+  };
+  assert.equal(pinSupplied({ ...f, facts: [] }, SUPPLIED).facts.length, 0);
+  const { f: kept, gone } = keepSupplied(f, SUPPLIED);
+  assert.deepEqual(gone, ['g1']);
+  assert.deepEqual(
+    kept.facts.map((x) => [x.id, x.text, x.source]),
+    [
+      ['f1', 'A grain of sand is about 1 mm across', 'supplied'],
+      ['f2', 'An atom is about 100 pm across', 'supplied'],
+      ['f4', F4.text, 'derived'],
+    ],
+  );
+  assert.equal(kept.facts[1]?.quote, undefined);
+});
+
+await test('research off: the sheet holds only supplied ids and derived facts, and nothing is fetched', async () => {
+  const sheetOut = {
+    ...SHEET,
+    // M3 re-words f1, adds a "general" fact and a "reference" one, and asks for an article
+    facts: [
+      { id: 'f1', text: 'Sand grains are about a millimetre wide', source: 'general' },
+      ...SHEET.facts.slice(1),
+      { id: 'g9', text: 'Quartz is the commonest sand mineral', source: 'general' },
+      { id: 'r9', text: 'Sand forms by erosion', source: 'reference', quote: 'x' },
+    ],
+    need: [{ article: 'Sand', look_for: ['grain'] }],
+  };
+  let fetched = 0;
+  const { story, calls } = await runWriter(
+    { ...reviewed({ shots: [] }), facts: sheetOut },
+    BRIEF,
+    {},
+    {
+      supplied: SUPPLIED,
+      addArticles: () => {
+        fetched++;
+        return Promise.resolve(10);
+      },
+    },
+  );
+  assert.equal(fetched, 0, 'the facts step asks for no article');
+  assert.ok(
+    !calls.some((c) => c.step === 'facts-more' || c.step === 'facts-general'),
+    'no second look-up step',
+  );
+  assert.match(userMessage(calls, 'facts#1'), /caller's own list of facts/);
+  const ids = story.facts.map((x) => x.id);
+  assert.ok(!ids.includes('g9') && !ids.includes('r9'), ids.join());
+  const by = Object.fromEntries(story.facts.map((x) => [x.id, x]));
+  assert.equal(by['f1']?.text, 'A grain of sand is about 1 mm across');
+  assert.equal(by['f1'].source, 'supplied');
+  assert.equal(by['f2']?.source, 'supplied');
+  assert.equal(by['f4']?.source, 'derived');
+  for (const x of story.facts) {
+    assert.ok(
+      x.source === 'derived' || SUPPLIED.some((s) => s.id === x.id && s.text === x.text),
+      x.id,
+    );
+  }
+});
+
+await test('research off: a sheet left without the payoff fact or without 3 facts fails the step', async () => {
+  const noPayoff = {
+    ...SHEET,
+    payoff: 'g9',
+    facts: [...SHEET.facts, { id: 'g9', text: 'Sand is gritty', source: 'general' }],
+  };
+  await assert.rejects(
+    runWriter({ ...reviewed({ shots: [] }), facts: noPayoff }, BRIEF, {}, { supplied: SUPPLIED }),
+    /no usable fact sheet|do not make a usable fact sheet/,
+  );
 });

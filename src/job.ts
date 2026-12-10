@@ -22,6 +22,7 @@ import {
   readShots,
   type FrameSetup,
 } from './gates/frames.ts';
+import { researchOf } from './contract.ts';
 import { runIntake } from './intake.ts';
 import type { M3Request, M3Result } from './minimax.ts';
 import {
@@ -473,13 +474,18 @@ async function appliedOrApply(
 async function planIntakeRound(
   i: RoundInput,
   why: string,
-  intakeOpts: { seconds: number | undefined; m3: (req: M3Request) => Promise<M3Result> },
+  intakeOpts: {
+    seconds: number | undefined;
+    maxSeconds: number | undefined;
+    m3: (req: M3Request) => Promise<M3Result>;
+  },
 ): Promise<Round> {
   const record = newRound(i);
   record.kind = 'intake';
   const result = await runIntake({
     request: i.request,
     seconds: intakeOpts.seconds,
+    maxSeconds: intakeOpts.maxSeconds,
     exclude: { template: i.kind, why },
     templatesDir: i.workingDir,
     m3: intakeOpts.m3,
@@ -700,6 +706,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
         request: options.request.request,
         template: options.request.template,
         seconds: options.request.seconds,
+        maxSeconds: options.request.max_seconds,
         templatesDir: workingDir,
         m3: counted,
       });
@@ -728,6 +735,19 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
     }
     const firstIntake = intake;
     const briefFile = path.join(dir, 'brief.txt');
+    // the caller's facts and the research flag, by file (never on the command line); rewritten from job.json on a resume
+    const factsFile =
+      options.request.facts === undefined ? undefined : path.join(dir, 'facts.json');
+    if (factsFile !== undefined) {
+      await writeFile(
+        factsFile,
+        JSON.stringify(
+          { research: researchOf(options.request), facts: options.request.facts },
+          null,
+          2,
+        ),
+      );
+    }
     // ## checks may not be patched (D16), so a template's setup holds for every cut made with it (recomputed on resume
     // and after an intake round); a bad gate line stops the job before the engine spends anything on that template
     const setups = new Map<string, FrameSetup>();
@@ -802,6 +822,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
             config,
             runDir: dir,
             briefFile,
+            ...(factsFile === undefined ? {} : { factsFile }),
             template: kind,
             seconds,
             cut: n,
@@ -890,7 +911,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
           prev === undefined ? null : { dir: prev.dir, failing: prev.shipped_failing },
         );
         record.gates = [
-          ...(await basicGates(cut, record.shipped_failing)),
+          ...(await basicGates(cut, record.shipped_failing, options.request.max_seconds)),
           ...frameGates(measures, frames.settings),
         ];
         await event('gates', 'gates.done', { cut: n, gates: record.gates, frames: measures });
@@ -994,6 +1015,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
         wrongTemplate !== undefined && reintakeLeft()
           ? await planIntakeRound(roundInput, wrongTemplate, {
               seconds: options.request.seconds,
+              maxSeconds: options.request.max_seconds,
               m3: counted,
             })
           : await planRound(roundInput);

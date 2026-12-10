@@ -32,6 +32,8 @@ export interface IntakeInput {
   template?: string | undefined;
   /** Length the caller insists on, in seconds. */
   seconds?: number | undefined;
+  /** The longest length the caller accepts: the intake's length never exceeds it. */
+  maxSeconds?: number | undefined;
   /** A template the review found cannot show the subject (design §6.1): left out of the choice. */
   exclude?: { template: string; why: string } | undefined;
   /** The template folder (`var/templates` in a job); only read. */
@@ -163,7 +165,10 @@ export async function runIntake(input: IntakeInput): Promise<IntakeResult> {
         ...(scope === null
           ? {}
           : { fit: 'none' as const, reason: `${parsed.reason} (scope check: ${scope})` }),
-        seconds: clampSeconds(input.seconds ?? parsed.seconds ?? DEFAULT_SECONDS),
+        seconds: Math.min(
+          clampSeconds(input.seconds ?? parsed.seconds ?? DEFAULT_SECONDS),
+          input.maxSeconds ?? MAX_SECONDS,
+        ),
       };
       return { intake, brief: briefText(input.request, intake), usd };
     } catch (e) {

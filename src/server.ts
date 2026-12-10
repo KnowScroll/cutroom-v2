@@ -6,15 +6,15 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
 import { readLoop } from './loop.ts';
-import { RequestId } from './contract.ts';
+import { MaxSeconds, RequestId, SuppliedFacts, storedResearch, orderProblems } from './contract.ts';
 import { enqueue, enqueueOnce, jobIdForRequest } from './queue.ts';
 import { buildResult } from './result.ts';
 import { readJob, readRunRecord, runDir, type CutRecord, type Job } from './record.ts';
 
 // design §8: the HTTP API. node:http, no framework.
 
-// 4000 characters escaped as XXXX (6 bytes each) plus the other fields
-const MAX_BODY_BYTES = 32 * 1024;
+// 4000 characters escaped as XXXX (6 bytes each), plus up to 60 facts of 600 characters in the same escaping
+const MAX_BODY_BYTES = 512 * 1024;
 
 /** The ids createJob makes: YYYYMMDD-HHMMSS-<slug>[-n]. Anything else never reaches the filesystem. */
 const JOB_ID = /^\d{8}-\d{6}-[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -23,6 +23,9 @@ const PostBody = z.strictObject({
   request: z.string().min(1).max(4000),
   template: z.string().min(1).optional(),
   seconds: z.number().min(30).max(90).optional(),
+  max_seconds: MaxSeconds.optional(),
+  facts: SuppliedFacts.optional(),
+  research: z.boolean().optional(),
   request_id: RequestId.optional(),
 });
 
@@ -100,7 +103,13 @@ async function post(req: IncomingMessage, res: ServerResponse, o: ServerOptions)
     fail(res, 400, why.join('; '));
     return;
   }
-  const { request_id, ...order } = body.data;
+  const problems = orderProblems(body.data);
+  if (problems.length > 0) {
+    fail(res, 400, problems.join('; '));
+    return;
+  }
+  const { request_id, research, ...rest } = body.data;
+  const order = { ...rest, ...storedResearch({ facts: rest.facts, research }) };
   const { template } = order;
   if (template !== undefined && !(await templateNames(o.varDir)).includes(template)) {
     fail(res, 400, `unknown template "${template}"`);

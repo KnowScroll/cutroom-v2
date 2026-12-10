@@ -6,7 +6,7 @@ Every route needs `Authorization: Bearer $CUTROOM_API_TOKEN`.
 
 ## POST /reels
 
-JSON body, at most 32 KB, no other fields.
+JSON body, at most 512 KB, no other fields.
 
 | field        | required | rules                                                          |
 | ------------ | -------- | -------------------------------------------------------------- |
@@ -14,11 +14,14 @@ JSON body, at most 32 KB, no other fields.
 | `template`   | no       | a template name; unknown is 400                                |
 | `seconds`    | no       | 30-90                                                          |
 | `request_id` | no       | 1-128 characters of `A-Za-z0-9._:-`; the caller's key for the order |
+| `max_seconds` | no      | 30-90 and at least `seconds`; the cut's longest accepted length (the `length` gate: the larger of the mp4's duration and `film_s` must be at most this) |
+| `facts`      | no       | 1-60 of `{id, text}`; id 1-80 characters of `A-Za-z0-9._:-`, unique; text 1-600 characters |
+| `research`   | no       | boolean; default `false` with `facts`, `true` without; `false` needs at least 3 facts and makes the engine fetch nothing |
 
 Answers:
 
 - 202 `{"id"}`: a new job is queued.
-- 200 `{"id", "existing": true}`: this `request_id` is known and the body is the same; nothing is queued. The body is compared by the sha256 of `{request, template, seconds}` (key order and `request_id` do not count).
+- 200 `{"id", "existing": true}`: this `request_id` is known and the body is the same; nothing is queued. The body is compared by the sha256 of `{request, template, seconds, max_seconds, facts, research}` (key order and `request_id` do not count).
 - 409 `{"error": "request_id reused with a different body"}`.
 - 400 for a bad body (also a bad `request_id`).
 
@@ -46,7 +49,7 @@ Answers what `GET /reels/<id>` answers for the job made for that `request_id`; 4
 | `film_s`         | number           | the cut's film length from `run.json`                                                                  |
 | `mp4`            | object           | of the file `GET /reels/<id>/reel.mp4` serves: `sha256`, `bytes`, `width`, `height`, `fps`, `audio_hz`, `channels`, `duration_s` (ffprobe and a hash of the file) |
 | `title`, `question`, `answer` | string | the cut's story, from `reel-v<n>/plan.json`                                              |
-| `facts`          | array            | `{id, text, source}`: the fact sheet the cut was written from (`plan.json` `story.facts`); `source` is kept as written (`reference`, `general` or `derived`), so a derived fact stays distinguishable           |
+| `facts`          | array            | `{id, text, source}`: the fact sheet the cut was written from (`plan.json` `story.facts`); `source` is kept as written (`reference`, `brief`, `general`, `supplied` or `derived`), so a derived fact stays distinguishable; a supplied fact keeps its `id` and `text` exactly (with `research: false` every non-derived fact is one)           |
 | `shots`          | array            | `{n, start_s, end_s, facts, lines}`: times from the cut's `timeline.json` (`end_s` = start + dur); `facts` are fact ids from `plan.json`; `lines` are `{who, text, start_s, end_s}` as spoken, in film time (the timeline holds them relative to their shot; the result adds the shot's start). Shots tile the film: the first starts at 0, each starts where the last ended, the last ends at `film_s`; each line lies inside its shot |
 | `credits`        | string           | the cut's `CREDITS.md`                                                                                 |
 | `review`         | object or null   | `{summary, scores}` of the cut's review; null if the cut was never reviewed                            |
