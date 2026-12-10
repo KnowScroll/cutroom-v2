@@ -10,6 +10,8 @@ export function castVoices(
 ): Record<string, string>;
 // the voice list the script prompt shows: "<id> (<description>)" per voice
 export function voiceGuide(modelKey: string): string;
+// every voice of each family with its description (the bake-off checks its picks against it)
+export const VOICES: Record<string, Record<string, string>>;
 
 export interface MusicSpec {
   feels: string[];

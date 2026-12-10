@@ -13,6 +13,10 @@ export const VOICE_MODEL_KEYS = [
   'heygen',
   'heygen-paid',
   'gemini-tts',
+  'mai',
+  'fish-drama',
+  'qwen-tts',
+  'fish-s3-free',
   'local',
 ] as const;
 export type VoiceModelKey = (typeof VOICE_MODEL_KEYS)[number];

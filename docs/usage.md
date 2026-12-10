@@ -147,9 +147,15 @@ The engine picks a voice from `CUTROOM_VOICE_MODELS`, a comma-separated list tri
 | `minimax`                 | MiniMax speech 2.8 turbo               | OpenRouter                                                   |
 | `gemini-tts`              | Gemini 3.8 Flash TTS                   | OpenRouter                                                   |
 | `kokoro`                  | Kokoro 82M                             | OpenRouter (very cheap)                                      |
+| `mai`                     | Microsoft MAI-Voice-2.1                | OpenRouter (bake-off candidate, #96)                         |
+| `fish-drama`              | Fish Audio Drama 3                     | OpenRouter (bake-off candidate, #96)                         |
+| `qwen-tts`                | Qwen-Audio-3.1-TTS Flash               | OpenRouter (bake-off candidate, #96)                         |
+| `fish-s3-free`            | Fish Audio S3 Pro, free tier           | free; OpenRouter may answer 404 for it                       |
 
 - **Production default** (when `CUTROOM_VOICE_MODELS` is unset): `eleven-v4, heygen-paid, heygen, minimax, gemini-tts, eleven-v4-turbo, eleven-v3, kokoro`.
 - **Development list,** cheap first: `heygen,heygen-paid,minimax,gemini-tts,eleven-v4,eleven-v4-turbo,eleven-v3,kokoro`.
+- **Bake-off (#96):** `node studio/tools/voice_bakeoff.mjs --out <dir>` (with `OPENROUTER_API_KEY` in the environment) speaks the same 4 lines in 4 voices of each candidate (`gemini-tts, mai, eleven-v4-turbo, heygen-paid, fish-drama, qwen-tts, fish-s3-free`; `--models a,b` picks some, `--max-usd` stops it, default 3), and writes `results.md` and `results.json`: pitch spread, words per second, cost. It costs under $0.3. A refused model is recorded and skipped. The new keys are not in any default list until the bake-off has measured them.
+- Through OpenRouter there are no word timestamps: word times are estimated from each word's share of the line's letters, so cues may drift.
 - **Kokoro** stays last because it never passes `voice_pitch`, so a Kokoro cut is never approved. It is there so a job still returns a cut.
 
 ## Where the output goes
