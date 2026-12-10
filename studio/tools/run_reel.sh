@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Make one reel with MiniMax (asset_reel.mjs), never two at once: waits while any other asset_reel.mjs runs.
 #   bash studio/tools/run_reel.sh "<brief>" <template> <slug> [seconds]
-#   VOICE_MODEL=kokoro bash ... picks the voice model (default eleven-v4, see engine/audio.mjs VOICE_MODELS)
+#   VOICE_MODEL=kokoro bash ... picks the voice model (default gemini-tts, see engine/audio.mjs VOICE_MODELS)
 # Writes $V/runs/<slug>.log, $V/runs/<slug>-v2/reel.mp4 (final), $V/runs/<slug>-cost.txt, $V/runs/<slug>-summary.json.
 set -u
 cd "$(dirname "$0")/../.."; V="${CUTROOM_VAR:-var}"

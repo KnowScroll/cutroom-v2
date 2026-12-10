@@ -33,8 +33,8 @@ const SUPPLIED = flag('--facts-file') ? JSON.parse(fs.readFileSync(flag('--facts
 const CUT = +(flag('--cut') || 1), NOTES_FILE = flag('--apply-notes');
 // 'off' = thinking disabled: about 4x faster. MiniMax barely honours effort levels (low still thinks thousands of tokens).
 // speech budget: Kokoro narrators measured at 2.5 to 2.9 words/s (5 cuts; 2.1 made every reel 10 s short); each shot adds its lead and tail (writer.mjs PAD), each extra line 0.22 s
-// voice engine (engine/audio.mjs): eleven-v4 by default (cutroom's bake-off), kokoro for the cheapest; music: library (CC BY, fitted), lyria or synth
-const VM = flag('--voice-model') || 'eleven-v4', MUSIC_SOURCE = flag('--music-source') || 'library'; voiceModel(VM);
+// voice engine (engine/audio.mjs): gemini-tts by default (first of the #96 bake-off winners, design 6.7), qwen-tts for the cheapest; music: library (CC BY, fitted), lyria or synth
+const VM = flag('--voice-model') || 'gemini-tts', MUSIC_SOURCE = flag('--music-source') || 'library'; voiceModel(VM);
 // spoken words per second of the narrator's voice: measured on past reels (cache/voice/rates.json), else the table in engine/audio.mjs; the budget follows it
 const wpsOf = p => voiceRate(VM, normVoice(VM, p?.cast?.narrator?.voice, true)), WPS = wpsOf(null);
 // a shot's time beside its words: its lead and tail (the template's checks may set them: "lead: 0.3"), the pause before each extra

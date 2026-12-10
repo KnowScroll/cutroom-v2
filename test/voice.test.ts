@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { CANDIDATES } from '../studio/tools/voice_bakeoff.mjs';
 import { castVoices, normVoice, voiceGuide, VOICE_MODELS } from '../engine/audio.mjs';
 
 // The cast's voices after the engine maps template (Kokoro) voice names onto a voice model's own (engine/audio.mjs). QC3 Norway
@@ -86,4 +87,31 @@ await test("no two cast ids share a voice for any template's voice set", () => {
       4,
       model,
     );
+});
+
+// each bake-off winner: its measured narrator and second voice (#96)
+const WINNERS: Record<string, [string, string]> = {
+  'gemini-tts': ['Puck', 'Charon'],
+  mai: ['jasper', 'iris'],
+  'eleven-v4-turbo': ['chris', 'george'],
+  'heygen-paid': ['lucian', 'meredith'],
+  'qwen-tts': ['brian', 'eric'],
+};
+
+await test('each bake-off winner has its measured narrator and second voice', () => {
+  for (const [model, [narrator, other]] of Object.entries(WINNERS)) {
+    assert.equal(normVoice(model, null, true), narrator, model);
+    assert.equal(normVoice(model, null, false), other, model);
+  }
+});
+
+await test('the Kokoro ids templates name map onto voices the bake-off measured', () => {
+  // the voices bake-off run 2 tried per model; heygen's gareth was measured at 4.1 st earlier and stays for am_onyx and am_michael
+  const heygen = [...(CANDIDATES['heygen-paid'] ?? []), 'gareth'];
+  for (const [model, tried] of Object.entries(CANDIDATES)) {
+    if (!(model in WINNERS)) continue;
+    const measured = model === 'heygen-paid' ? heygen : tried;
+    for (const id of ['bm_george', 'am_onyx', 'am_echo', 'am_michael', 'af_sky', 'bf_emma'])
+      assert.ok(measured.includes(normVoice(model, id, false)), `${model} ${id}`);
+  }
 });

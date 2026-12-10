@@ -22,15 +22,13 @@ export const VOICE_MODEL_KEYS = [
 export type VoiceModelKey = (typeof VOICE_MODEL_KEYS)[number];
 
 // design §6.7
+// The #96 bake-off's passing models, in its order. The other keys stay known so old checkpoints and runs still resolve.
 export const DEFAULT_VOICE_MODELS: readonly VoiceModelKey[] = [
-  'eleven-v4',
-  'heygen-paid',
-  'heygen',
-  'minimax',
   'gemini-tts',
+  'mai',
   'eleven-v4-turbo',
-  'eleven-v3',
-  'kokoro',
+  'heygen-paid',
+  'qwen-tts',
 ];
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
