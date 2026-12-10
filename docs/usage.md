@@ -178,6 +178,7 @@ $CUTROOM_VAR/
       reel-work/                the engine's checkpoints (plan, script, assets, shots, music)
   templates/                    working copies, manifest.json, history/, sync.log
   cache/                        the engine's cache (voice clips, music)
+  music-library/                every track Lyria 3 made: <sha256>.mp3 plus index.jsonl (sha256, file, model, prompt, mood, bpm, length_s, created, job); later jobs reuse a matching track when Lyria fails
   engine.lock                   present only while an engine runs
 ```
 
