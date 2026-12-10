@@ -87,3 +87,17 @@ await test("no two cast ids share a voice for any template's voice set", () => {
       model,
     );
 });
+
+await test('each bake-off winner has its measured narrator and second voice', () => {
+  const want: Record<string, [string, string]> = {
+    'gemini-tts': ['Puck', 'Charon'],
+    mai: ['jasper', 'iris'],
+    'eleven-v4-turbo': ['chris', 'george'],
+    'heygen-paid': ['lucian', 'meredith'],
+    'qwen-tts': ['brian', 'eric'],
+  };
+  for (const [model, [narrator, other]] of Object.entries(want)) {
+    assert.equal(normVoice(model, null, true), narrator, model);
+    assert.equal(normVoice(model, null, false), other, model);
+  }
+});

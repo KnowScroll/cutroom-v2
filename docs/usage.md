@@ -138,25 +138,19 @@ New templates and fixes to originals are developer work in Claude Code: the `/ne
 
 The engine picks a voice from `CUTROOM_VOICE_MODELS`, a comma-separated list tried in order. If a voice is refused (no credit, rate limit) or fails the pitch gate, the job moves to the next one.
 
-| key                       | model                                  | billed to                                                    |
-| ------------------------- | -------------------------------------- | ------------------------------------------------------------ |
-| `eleven-v4`, `eleven-v3`  | ElevenLabs v4 / v3                     | ElevenLabs if `ELEVENLABS_API_KEY` is set, else OpenRouter   |
-| `eleven-v4-turbo`         | ElevenLabs v4 turbo                    | OpenRouter                                                   |
-| `heygen-paid`             | HeyGen Voice 1 Turbo                   | OpenRouter (cheap)                                           |
-| `heygen`                  | HeyGen Voice 1 Turbo, free tier        | free, rate-limited per day; **the free tier ends 2026-11-30** |
-| `minimax`                 | MiniMax speech 2.8 turbo               | OpenRouter                                                   |
-| `gemini-tts`              | Gemini 3.8 Flash TTS                   | OpenRouter                                                   |
-| `kokoro`                  | Kokoro 82M                             | OpenRouter (very cheap)                                      |
-| `mai`                     | Microsoft MAI-Voice-2.1                | OpenRouter (bake-off candidate, #96)                         |
-| `fish-drama`              | Fish Audio Drama 3                     | OpenRouter (bake-off candidate, #96)                         |
-| `qwen-tts`                | Qwen-Audio-3.1-TTS Flash               | OpenRouter (bake-off candidate, #96)                         |
-| `fish-s3-free`            | Fish Audio S3 Pro, free tier           | free; OpenRouter may answer 404 for it                       |
+| key               | model                    | billed to                  | measured (bake-off, 2026-12-10) |
+| ----------------- | ------------------------ | -------------------------- | ------------------------------- |
+| `gemini-tts`      | Gemini 3.8 Flash TTS     | OpenRouter                 | Puck 4.71 st, Charon 4.58       |
+| `mai`             | Microsoft MAI-Voice-2.1  | OpenRouter                 | jasper 4.83 st, iris 4.81       |
+| `eleven-v4-turbo` | ElevenLabs v4 turbo      | OpenRouter                 | chris 6.19 st, george 5.63      |
+| `heygen-paid`     | HeyGen Voice 1 Turbo     | OpenRouter (cheap)         | lucian 4.79 st, meredith 4.67   |
+| `qwen-tts`        | Qwen-Audio-3.1-TTS Flash | OpenRouter (cheapest)      | brian 4.96 st, eric 4.78        |
 
-- **Production default** (when `CUTROOM_VOICE_MODELS` is unset): `eleven-v4, heygen-paid, heygen, minimax, gemini-tts, eleven-v4-turbo, eleven-v3, kokoro`.
-- **Development list,** cheap first: `heygen,heygen-paid,minimax,gemini-tts,eleven-v4,eleven-v4-turbo,eleven-v3,kokoro`.
-- **Bake-off (#96):** `node studio/tools/voice_bakeoff.mjs --out <dir>` (with `OPENROUTER_API_KEY` in the environment) speaks the same 4 lines in 4 voices of each candidate (`gemini-tts, mai, eleven-v4-turbo, heygen-paid, fish-drama, qwen-tts, fish-s3-free`; `--models a,b` picks some, `--max-usd` stops it, default 3), and writes `results.md` and `results.json`: pitch spread, words per second, cost. It costs under $0.3. A refused model is recorded and skipped. The new keys are not in any default list until the bake-off has measured them.
+- **Default** (when `CUTROOM_VOICE_MODELS` is unset): `gemini-tts, mai, eleven-v4-turbo, heygen-paid, qwen-tts`. Every voice goes through OpenRouter; `OPENROUTER_API_KEY` is enough (D21 amended, design §1).
+- **Development list,** cheap first: `qwen-tts,heygen-paid,gemini-tts,mai,eleven-v4-turbo`.
+- **Bake-off (#96):** `OPENROUTER_API_KEY=... node studio/tools/voice_bakeoff.mjs --out <dir>` speaks the same 4 lines in 4 voices of each candidate (`--models a,b` picks some, `--max-usd` stops it, default 3) and writes `results.md` and `results.json`: pitch spread, words per second, cost (about $0.15 for all seven). A model must have a narrator and a second voice at 4 st or more to be in the default list. Fish Audio (`fish-drama`, `fish-s3-free`) had one such voice each, so it is out.
+- **Still known, in no default list:** `eleven-v4`, `eleven-v3`, `minimax`, `kokoro`, `heygen` (the free tier), `fish-drama`, `fish-s3-free`, `local`. The keys stay in the engine so old checkpoints and runs resolve; name one in `CUTROOM_VOICE_MODELS` to use it. `kokoro` never passes `voice_pitch`, so a Kokoro cut is never approved. With none of the five answering, a job fails with every refusal listed.
 - Through OpenRouter there are no word timestamps: word times are estimated from each word's share of the line's letters, so cues may drift.
-- **Kokoro** stays last because it never passes `voice_pitch`, so a Kokoro cut is never approved. It is there so a job still returns a cut.
 
 ## Where the output goes
 

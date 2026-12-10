@@ -31,6 +31,21 @@ await test('a missing key is an error that names the key, not a value', () => {
   );
 });
 
+await test('the default voice list is the #96 bake-off winners, and old keys still parse', () => {
+  assert.deepEqual(DEFAULT_VOICE_MODELS, [
+    'gemini-tts',
+    'mai',
+    'eleven-v4-turbo',
+    'heygen-paid',
+    'qwen-tts',
+  ]);
+  const old = 'eleven-v4,eleven-v3,minimax,kokoro,heygen';
+  assert.equal(
+    parseConfig({ MINIMAX_API_KEY: KEY, CUTROOM_VOICE_MODELS: old }).voiceModels.length,
+    5,
+  );
+});
+
 await test('CUTROOM_VOICE_MODELS is an ordered list checked against the engine keys', () => {
   const c = parseConfig({ MINIMAX_API_KEY: KEY, CUTROOM_VOICE_MODELS: 'heygen, minimax ,kokoro' });
   assert.deepEqual(c.voiceModels, ['heygen', 'minimax', 'kokoro']);
