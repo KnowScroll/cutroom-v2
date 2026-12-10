@@ -203,7 +203,7 @@ function checkProduction(p, story) {
     if (!D3MODE() && i < p.shots.length - 1) E.push(...carryErrors(s?.carry, i, ids));
   });
   for (const [id, c] of Object.entries(p.cast || {})) if (c?.asset && !ids.has(c.asset)) E.push(`cast "${id}" is shown by unknown asset "${c.asset}"`);
-  E.push(...subjectErrors(p, brief, { d3: D3MODE() }));
+  E.push(...subjectErrors(p, brief, { d3: D3MODE(), supplied: SUPPLIED && !SUPPLIED.research ? SUPPLIED.facts : null }));
   if (PHOTOMODE()) E.push(...evidenceErrors(p, story));
   return E;
 }

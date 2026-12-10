@@ -18,14 +18,18 @@ const THING = 'the thing, place, body or person the reel shows (for an action or
 // The subject's main thing is the names among its words ("walk to the Moon": Moon; "Norway leaving Sweden": Norway, Sweden), or
 // all its words when it holds none of the request's names; the hero must name that thing (QC3: "moon" was rejected for never
 // naming "walk", and the hero became a composite "walk_to_the_moon" with no Moon in the hook)
-export function subjectErrors(p, brief, { d3 = false } = {}) {
+// supplied: the caller's facts [{id, text}] with research off. Their words may name the subject too ("Hertzsprung–Russell diagram"
+// for a brief about "the chart's bands"); the capitalised names are still the brief's, and the hero must still name the thing.
+// null or empty: only the brief's words count
+export function subjectErrors(p, brief, { d3 = false, supplied = null } = {}) {
   const sub = p?.subject, assets = Array.isArray(p?.assets) ? p.assets : [], ids = assets.map(a => a?.id);
   if (!sub || typeof sub !== 'object' || !String(sub.name || '').trim() || !sub.asset) return [`state the brief's subject: "subject": {"name": "<${THING}, in the brief's own words>", "asset": "<the id of the asset that draws it>"}`];
   const name = String(sub.name).trim(), ws = content(name), E = [];
   if (!ws.length) return [`"subject" "name" must name the brief's subject in its own words (one to four words: ${THING}), not "${name}"`];
   const names = namesIn(requestOf(brief)), things = ws.filter(w => names.some(n => near(w, n))), main = things.length ? things : ws;
-  const notInBrief = unsaid(main, requestOf(brief));
-  if (notInBrief.length) E.push(`the subject "${name}" is not the brief's subject: the brief never says ${notInBrief.map(w => `"${w}"`).join(', ')}. Name ${THING}, in the brief's own words`);
+  const facts = Array.isArray(supplied) && supplied.length ? supplied.map(f => f?.text).join('\n') : '';
+  const notInBrief = unsaid(main, `${requestOf(brief)}\n${facts}`);
+  if (notInBrief.length) E.push(`the subject "${name}" is not the brief's subject: the brief ${facts ? 'and the supplied facts never say' : 'never says'} ${notInBrief.map(w => `"${w}"`).join(', ')}. Name ${THING}, in the brief's own words`);
   const a = assets.find(x => x?.id === sub.asset);
   if (!a) return [...E, `"subject" "asset" "${sub.asset}" is not one of the assets (${ids.join(', ')}): name the asset that draws the subject`];
   // what the asset says it is: its id, description, params and states, and the cast ids it shows
