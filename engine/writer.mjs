@@ -399,6 +399,33 @@ export function pinSupplied(f, supplied) {
   for (const x of f?.facts || []) if (x?.source !== 'derived' && by.has(x?.id)) { x.text = by.get(x.id).text; x.source = 'supplied'; delete x.quote; delete x.quote_check; }
   return f;
 }
+// M3 never copies a caller's id (48 characters in a real job: it renamed them to f1, f2 and repeated them): it is shown short aliases
+// s1, s2, ... in supplied order, and code maps them back to the caller's ids before the sheet is checked
+export const aliasOf = i => `s${i + 1}`;
+const idRegex = ids => (ids.length ? new RegExp(`(?<![\\w.-])(?:${[...ids].sort((a, b) => b.length - a.length).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\w-])`, 'g') : null);
+// a text for M3 with every supplied id shown as its alias
+export function aliasText(text, supplied) {
+  const alias = new Map(supplied.map((x, i) => [x.id, aliasOf(i)])), re = idRegex([...alias.keys()]);
+  return re ? String(text).replace(re, id => alias.get(id)) : String(text);
+}
+// M3's answer with every alias back to the caller's id: a string that is an alias ("s2" or "s2: the claim"); a derived fact's own
+// id is left alone (it may not be an alias: factErrors says so)
+export function unaliasAnswer(o, supplied) {
+  const real = new Map(supplied.map((x, i) => [aliasOf(i), x.id]));
+  const back = s => (real.has(s) ? real.get(s) : s.replace(/^([^\s:]+):/, (m, id) => (real.has(id) ? `${real.get(id)}:` : m)));
+  const walk = v => (typeof v === 'string' ? back(v) : Array.isArray(v) ? v.map(walk) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)])) : v);
+  return walk(o);
+}
+// the fact sheet's own answer: a fact that is not derived and has an alias for its id gets the caller's id, and a supplied fact
+// repeated on the sheet is dropped (the first stays), so neither is sent back as an error. An alias that does not exist stays and fails
+export function unaliasSheet(f, supplied) {
+  if (!Array.isArray(f?.facts)) return f;
+  const real = new Map(supplied.map((x, i) => [aliasOf(i), x.id])), ids = new Set(supplied.map(x => x.id)), seen = new Set();
+  for (const x of f.facts) if (x && x.source !== 'derived' && real.has(x.id)) x.id = real.get(x.id);
+  if (real.has(f.payoff) && !f.facts.some(x => x?.source === 'derived' && x.id === f.payoff)) f.payoff = real.get(f.payoff);
+  f.facts = f.facts.filter(x => { if (x?.source === 'derived' || !ids.has(x?.id)) return true; if (seen.has(x.id)) return false; seen.add(x.id); return true; });
+  return f;
+}
 export function keepSupplied(f, supplied) {
   const by = new Map(supplied.map(x => [x.id, x]));
   pinSupplied(f, supplied);
@@ -419,6 +446,7 @@ export function factErrors(f, E) {
   // a problem with one fact: dropped from the sheet after the last try, unless it is the payoff fact (then the sheet is retried)
   const bad = (x, msg) => Er.push(x.id === f.payoff ? msg : Object.assign(soft(msg), { drop: x.id }));
   if (E.supplied) for (const x of f.facts.filter(x => x.source === 'derived' && E.supplied.some(y => y.id === x.id))) Er.push(`derived fact ${x.id} uses the id of a supplied fact: give it another id (a supplied id means that supplied fact only)`);
+  if (E.supplied) for (const x of f.facts.filter(x => x.source === 'derived' && E.supplied.some((y, i) => aliasOf(i) === x.id))) Er.push(`derived fact ${x.id} uses the short name of a supplied fact: give it another id (such as d1)`);
   if (E.supplied) for (const x of f.facts.filter(x => x.source !== 'derived' && !E.supplied.some(y => y.id === x.id && y.text === x.text && x.source === 'supplied'))) bad(x, `fact ${x.id} is not one of the supplied facts: the sheet holds only the supplied facts (their ids and text exactly, source "supplied") and derived facts computed from them`);
   // derived facts: the engine does the arithmetic, with units (M3 once said $41 for 10,000 coins was "about twenty cents each")
   const sheetFor = sheetsFor(f.facts);
@@ -482,6 +510,10 @@ export function createWriter(E) {
   const beatsOf = () => E.list(ck().beats), needBeats = () => E.list(ck()['required beats']);
   const wps = cast => E.wpsOf(cast ? { cast } : null);
   const budgetFor = (shots, cast) => Math.floor((seconds - E.padOf(shots)) * wps(cast));
+  // with supplied facts M3 sees aliases for the caller's ids in everything it reads, and its answers are mapped back to real ids
+  // (the fact sheet's own answer in checkSheet, every other answer here); without supplied facts nothing changes
+  const m3 = (step, system, messages, ...rest) => E.supplied ? E.m3(step, aliasText(system, E.supplied), messages.map(m => (typeof m.content === 'string' ? { ...m, content: aliasText(m.content, E.supplied) } : m)), ...rest) : E.m3(step, system, messages, ...rest);
+  const parse = (text, step = '') => { const o = E.extractJson(text); return E.supplied && !/^facts/.test(step) ? unaliasAnswer(o, E.supplied) : o; };
   const factList = f => (f?.facts || []).map(x => `${x.id}: ${x.text}`).join('\n');
   const storyGuide = () => E.guide('about', 'story', 'plan', 'sound');
 
@@ -491,8 +523,8 @@ export function createWriter(E) {
   async function ask(step, system, messages, check, tries = 4) {
     let keep = null;
     for (let a = 1; a <= tries; a++) {
-      const text = await E.m3(`${step}#${a}`, system, messages, 32000);
-      let o, errs; try { o = E.extractJson(text); errs = await check(o); } catch (e) { errs = [e.message]; }
+      const text = await m3(`${step}#${a}`, system, messages, 32000);
+      let o, errs; try { o = parse(text, step); errs = await check(o); } catch (e) { errs = [e.message]; }
       messages.push({ role: 'assistant', content: text || '(empty)' });
       if (!errs.length) return o;
       if (errs.every(e => e.soft) && (!keep || errs.length <= keep.n)) keep = { o, n: errs.length, errs };
@@ -504,8 +536,8 @@ export function createWriter(E) {
   }
 
   // ---------- facts ----------
-  const checkSheet = x => factErrors(E.supplied ? pinSupplied(x, E.supplied) : x, E);
-  const suppliedNote = () => (E.supplied ? '\nThe REFERENCE is the caller\'s own list of facts, one "id: text" per line, and it is all there is: every fact on your sheet that is not derived is one of its lines, with that id and that text copied exactly and source "supplied" (no quote). Choose the ones the story needs (3 are enough when few are supplied, though the sheet may hold up to 20) and add derived facts computed from them. No "general", "brief" or "reference" facts, and "need" stays empty.' : '');
+  const checkSheet = x => factErrors(E.supplied ? pinSupplied(unaliasSheet(x, E.supplied), E.supplied) : x, E);
+  const suppliedNote = () => (E.supplied ? '\nThe REFERENCE is the caller\'s own list of facts, one "id: text" per line (the ids are short: s1, s2, ...), and it is all there is: every fact on your sheet that is not derived is one of its lines, with that id and that text copied exactly, each used once and source "supplied" (no quote). Choose the ones the story needs (3 are enough when few are supplied, though the sheet may hold up to 20) and add derived facts computed from them. No "general", "brief" or "reference" facts, and "need" stays empty.' : '');
   const cleanSheet = x => { if (!x) return x; const drop = new Set(checkSheet(x).map(e => e.drop).filter(Boolean)); if (drop.has('yardstick')) { log(`facts: dropped the yardstick "${x.yardstick}" (a number not on the sheet)`); x.yardstick = ''; drop.delete('yardstick'); } if (drop.size) { log(`facts: dropped ${[...drop].join(', ')} (failed their check)`); x.facts = x.facts.filter(y => !drop.has(y.id)); } return x; };
   // the last word on a sheet of supplied facts, after a kept-with-soft-problems answer too: anything not supplied goes, then every
   // derived fact whose calc no longer holds (one built on a dropped fact; repeated, since a derived fact can rest on another); what
@@ -704,8 +736,8 @@ export function createWriter(E) {
   // lines, shot index, new see)`. moveCue: lines that no longer say the cue word move it to the word the answer's "cue" names
   // (or one they say), so a claim that holds the cue word can still be cut. efforts: thinking for this call (none by default)
   async function editShots(step, promptName, req, cur, accept, context = '', moveCue = false, efforts = null) {
-    const text = await E.m3(step, `${E.prompt(promptName)}${context}`, [{ role: 'user', content: `${JSON.stringify({ shots: req }, null, 1)}\n\nReturn only the JSON object.` }], efforts ? 32000 : 8000, ...(efforts ? [efforts] : []));
-    let r; try { r = E.extractJson(text); } catch { return cur; }
+    const text = await m3(step, `${E.prompt(promptName)}${context}`, [{ role: 'user', content: `${JSON.stringify({ shots: req }, null, 1)}\n\nReturn only the JSON object.` }], efforts ? 32000 : 8000, ...(efforts ? [efforts] : []));
+    let r; try { r = parse(text, step); } catch { return cur; }
     const asked = new Set(req.map(q => q.shot - 1)), seeAsked = new Set(req.filter(q => q.see != null).map(q => q.shot - 1)), next = { ...cur, shots: cur.shots.map(s => ({ ...s })) };
     for (const x of r?.shots || []) {
       const i = +x.shot - 1, s = next.shots[i];
@@ -731,7 +763,7 @@ export function createWriter(E) {
   const sameLines = (a, b) => a.lines.map(l => l.text).join('\n') === b.lines.map(l => l.text).join('\n') && (a.see || '') === (b.see || '');
   // the shots a problem is about: its own shot, or for a wrong sheet fact ("f15: ...") every shot whose spine uses that fact (a
   // meaningless payoff fact stayed in the Mariana script: a sheet problem named no shot)
-  const shotsOf = (p, o, sp) => { if (o.shots[+p.shot - 1]) return [+p.shot - 1]; const id = String(p.claim || '').match(/^(\w+):/)?.[1]; return id && sp ? sp.shots.map((s, i) => ((s.facts || []).includes(id) && o.shots[i] ? i : -1)).filter(i => i >= 0) : []; };
+  const shotsOf = (p, o, sp) => { if (o.shots[+p.shot - 1]) return [+p.shot - 1]; const id = String(p.claim || '').match(/^([^\s:]+):/)?.[1]; return id && sp ? sp.shots.map((s, i) => ((s.facts || []).includes(id) && o.shots[i] ? i : -1)).filter(i => i >= 0) : []; };
   // the problems still flagged in o1, judged against o0: fixed only where every shot a problem touches was rewritten (a wrong fact
   // in shots 2 and 3, fixed in 2 only, was dropped while 3 still said it); a change to the screen alone counts for a shot with one
   // problem only. Judged against the script before every fix pass (a fact fixed in shot 2 by one pass and shot 3 by the next stayed)
@@ -832,7 +864,7 @@ export function createWriter(E) {
 
   // ---------- review: a blind test viewer and a fact check, then one revision ----------
   const readAloud = (o, sp) => o.shots.map((s, i) => `SHOT ${i + 1}${s.see ? `\nOn screen: ${s.see}` : ''}\n${s.lines.map(l => `${l.who === 'narrator' ? 'Narrator' : l.who}: ${l.gap_before >= 0.4 ? '(pause) ' : ''}${l.text}`).join('\n')}`).join('\n\n'); // holds are not shown: the test viewer judged a silent hold "flat" and set off a revision
-  const json = async (step, system, user, efforts) => { for (let a = 1; a <= 2; a++) { const t = await E.m3(`${step}${a > 1 ? `#${a}` : ''}`, system, [{ role: 'user', content: user }], efforts ? 32000 : 16000, ...(efforts ? [efforts] : [])); try { return E.extractJson(t); } catch { } } return null; };
+  const json = async (step, system, user, efforts) => { for (let a = 1; a <= 2; a++) { const t = await m3(`${step}${a > 1 ? `#${a}` : ''}`, system, [{ role: 'user', content: user }], efforts ? 32000 : 16000, ...(efforts ? [efforts] : [])); try { return parse(t, step); } catch { } } return null; };
   // the fact checker sees the brief (it flipped a brief's true premise it could not find in the reference) and each derived fact's
   // calc (it took a sheet ratio with a wrong unit factor as true and "corrected" a right line to match it)
   // it gives a verdict on every fact and shot (a 6-token "no problems" passed a false sheet); a fact it finds wrong joins the

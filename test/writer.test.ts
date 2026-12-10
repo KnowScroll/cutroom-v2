@@ -7,6 +7,8 @@ import {
   numbersNotInSource,
   padding,
   pinSupplied,
+  aliasText,
+  unaliasSheet,
   rateMoved,
   repeatErrors,
   spokenErrors,
@@ -2159,4 +2161,132 @@ await test('research off: facts-answer never takes a derived fact on a supplied 
   );
   assert.ok(logs.includes('facts-answer: no fact added'), logs.join('\n'));
   assert.ok(!story.facts.some((x) => x.id === 'k7'));
+});
+
+// ---------- long caller ids: M3 reads short aliases, code maps them back ----------
+const LONG = [
+  { id: `claim-${'a'.repeat(40)}`, text: SUPPLIED[0]?.text ?? '' },
+  { id: `claim-${'b'.repeat(40)}`, text: SUPPLIED[1]?.text ?? '' },
+  { id: `claim-${'c'.repeat(40)}`, text: SUPPLIED[2]?.text ?? '' },
+];
+const aliased = (ids: string[]): Fact[] =>
+  ids.map((id, i) => ({ id, text: LONG[i]?.text ?? '', source: 'supplied' as const }));
+const SHEET_ALIASED = {
+  ...SHEET,
+  facts: [...aliased(['s1', 's2', 's3']), ...SHEET.facts.filter((x) => x.source === 'derived')],
+};
+const CHECKED_ALIASED = checked({
+  facts: SHEET_ALIASED.facts.map((x) => ({ id: x.id, verdict: 'ok' })),
+});
+const SPINE_ALIASED = {
+  ...SPINE,
+  shots: SPINE.shots.map((s) => ({
+    ...s,
+    facts: s.facts.map((id) => (id === 'f1' ? 's1' : id === 'f2' ? 's2' : id)),
+  })),
+};
+
+await test('long supplied ids: M3 reads aliases, the sheet and the script keep the real ids', async () => {
+  const { story, calls } = await runWriter(
+    {
+      ...reviewed({ shots: [] }),
+      facts: SHEET_ALIASED,
+      spine: SPINE_ALIASED,
+      factcheck: CHECKED_ALIASED,
+      'factcheck-2': CHECKED_ALIASED,
+    },
+    BRIEF,
+    {},
+    {
+      supplied: LONG,
+      refBlock: () => `\n\nREFERENCE\n${LONG.map((x) => `${x.id}: ${x.text}`).join('\n')}`,
+    },
+  );
+  assert.deepEqual(
+    story.facts.filter((x) => x.source === 'supplied').map((x) => [x.id, x.text]),
+    LONG.map((x) => [x.id, x.text]),
+  );
+  assert.deepEqual(story.shots[0]?.facts, [LONG[0]?.id]);
+  assert.deepEqual(story.shots[1]?.facts, [LONG[1]?.id]);
+  const seen = calls.map((c) => `${c.system}\n${c.messages.map((m) => m.content).join('\n')}`);
+  assert.ok(
+    seen.every((t) => !t.includes('claim-')),
+    'no step shows M3 a real id',
+  );
+  assert.match(userMessage(calls, 'facts#1'), /s1, s2/);
+  assert.match(calls.find((c) => c.step === 'facts#1')?.system ?? '', /s1: A grain of sand/);
+});
+
+await test('long supplied ids: a supplied fact twice keeps the first, with no error sent back', async () => {
+  const twice = {
+    ...SHEET_ALIASED,
+    facts: [
+      ...aliased(['s1', 's2', 's3']),
+      aliased(['s2'])[0] as Fact,
+      ...SHEET_ALIASED.facts.slice(3),
+    ],
+  };
+  const { story, calls } = await runWriter(
+    {
+      ...reviewed({ shots: [] }),
+      facts: twice,
+      spine: SPINE_ALIASED,
+      factcheck: CHECKED_ALIASED,
+      'factcheck-2': CHECKED_ALIASED,
+    },
+    BRIEF,
+    {},
+    { supplied: LONG },
+  );
+  assert.equal(story.facts.filter((x) => x.id === LONG[1]?.id).length, 1);
+  assert.equal(calls.filter((c) => c.step.startsWith('facts#')).length, 1, 'one answer');
+});
+
+await test('long supplied ids: an alias that does not exist, and a derived fact with an alias, are errors', () => {
+  const unknown = {
+    ...SHEET_ALIASED,
+    facts: [
+      ...SHEET_ALIASED.facts,
+      { id: 's9', text: 'Sand is gritty', source: 'supplied' as const },
+    ],
+  };
+  const errs = factErrors(unaliasSheet(unknown, LONG), { ...env, supplied: LONG }).map((e) =>
+    e.toString(),
+  );
+  assert.ok(
+    errs.some((e) => /fact s9 is not one of the supplied facts/.test(e)),
+    errs.join('\n'),
+  );
+  const clash = {
+    ...SHEET_ALIASED,
+    facts: [...SHEET_ALIASED.facts, derived('s2', 'Sand is 10 times a hair', '1 mm / 0.1 mm')],
+  };
+  const errs2 = factErrors(unaliasSheet(clash, LONG), { ...env, supplied: LONG }).map((e) =>
+    e.toString(),
+  );
+  assert.ok(
+    errs2.some((e) => /derived fact s2 uses the short name/.test(e)),
+    errs2.join('\n'),
+  );
+});
+
+await test('long supplied ids: the real job ids round-trip through aliases', async () => {
+  const { readFileSync } = await import('node:fs');
+  const file = new URL('./fixtures/long-supplied-facts.json', import.meta.url);
+  const real = JSON.parse(readFileSync(file, 'utf8')) as { id: string; text: string }[];
+  const shown = aliasText(real.map((x) => `${x.id}: ${x.text}`).join('\n'), real);
+  assert.ok(!shown.includes('claim-'));
+  assert.ok(shown.startsWith('s1: '));
+  const sheetOf = {
+    ...sheet([]),
+    facts: real.map((x, i) => ({
+      id: `s${String(i + 1)}`,
+      text: 'x',
+      source: 'supplied' as const,
+    })),
+  };
+  assert.deepEqual(
+    unaliasSheet(sheetOf, real).facts.map((x) => x.id),
+    real.map((x) => x.id),
+  );
 });

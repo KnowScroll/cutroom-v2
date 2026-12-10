@@ -37,6 +37,12 @@ export interface SuppliedFact {
 }
 // research off: supplied facts get their exact text and source "supplied"; keepSupplied also drops the other non-derived facts
 export function pinSupplied(f: FactSheet, supplied: SuppliedFact[]): FactSheet;
+// M3 reads the caller's ids as short aliases s1, s2, ... (supplied order); code maps them back before the sheet is checked
+export function aliasOf(i: number): string;
+export function aliasText(text: string, supplied: SuppliedFact[]): string;
+export function unaliasAnswer<T>(o: T, supplied: SuppliedFact[]): T;
+// the sheet's aliases become the caller's ids and a repeated supplied fact is dropped (the first stays)
+export function unaliasSheet(f: FactSheet, supplied: SuppliedFact[]): FactSheet;
 export function keepSupplied(
   f: FactSheet,
   supplied: SuppliedFact[],
@@ -112,7 +118,7 @@ export interface Story {
   missing?: string;
   voice_model?: string;
   wps?: number;
-  shots: { point?: string; lines: Line[]; see?: string; cue?: { word?: string; show?: string } }[];
+  shots: { point?: string; facts?: string[]; lines: Line[]; see?: string; cue?: { word?: string; show?: string } }[];
   review?: {
     factcheck2?: { problems?: FactCheckProblem[] } | null;
     fixed2?: FactCheckProblem[];
