@@ -17,7 +17,7 @@ import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, vo
 import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, rateMoved, lineNoteErrors } from './writer.mjs';
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
-import { placeErrors, subjectErrors, requiredPoses, droppedPoseErrors, keepRequiredPoses } from './plan_checks.mjs';
+import { placeErrors, subjectErrors, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst } from './plan_checks.mjs';
 
 const MODEL = 'MiniMax-M3', PRICE = { in: 0.30, cached: 0.06, out: 1.20 };
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
@@ -502,13 +502,13 @@ async function planPoses(plan) {
       for (const c of chars) {
         const e = P[c.id];
         if (!e?.poses?.length) { E.push(`no poses for "${c.id}"`); continue; }
-        if (e.poses.length > 6) E.push(`"${c.id}" has ${e.poses.length} poses (${e.poses.map(p => p.name).join(', ')}); merge the ones whose BODY looks alike (expression, eyes and mouth are separate params, so happy and sad versions of one body are one pose; furniture is not part of a pose) to at most 6`);
+        if (e.poses.length > Math.max(6, must[c.id].length)) E.push(`"${c.id}" has ${e.poses.length} poses (${e.poses.map(p => p.name).join(', ')}); merge the ones not in must_keep_poses whose BODY looks alike (expression, eyes and mouth are separate params, so happy and sad versions of one body are one pose; furniture is not part of a pose) to at most ${Math.max(6, must[c.id].length)}`);
         if (!(e.box?.w > 0 && e.box?.h > 0)) E.push(`"${c.id}" needs "box": {"w", "h"}`);
         e.poses.forEach(p => { if (!/^[a-z][a-z0-9_]*$/.test(p.name || '')) E.push(`pose name "${p.name}" must be short_snake_case`); });
         E.push(...droppedPoseErrors(c.id, must[c.id], e.poses));
       }
     } catch (e) { E = [e.message]; }
-    if (!E.length) { ckSave('poses.json', P); log(`poses: ${chars.map(c => `${c.id} ${P[c.id].poses.map(p => p.name).join(', ')}`).join(' | ')}`); return P; }
+    if (!E.length) { for (const c of chars) P[c.id].poses = carriedFirst(plan, c, P[c.id].poses); ckSave('poses.json', P); log(`poses: ${chars.map(c => `${c.id} ${P[c.id].poses.map(p => p.name).join(', ')}`).join(' | ')}`); return P; }
     log(`poses rejected: ${E.slice(0, 3).join('; ')}`);
     messages.push({ role: 'assistant', content: text || '(empty)' }, { role: 'user', content: `Fix these and return the complete JSON:\n- ${E.join('\n- ')}` });
   }

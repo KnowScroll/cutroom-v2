@@ -114,9 +114,26 @@ export async function placeErrors(p) {
 export function requiredPoses(plan, asset) {
   const names = [];
   const add = n => { if (typeof n === 'string' && /^[a-z][a-z0-9_]*$/.test(n) && !names.includes(n)) names.push(n); };
-  for (const p of asset.params || []) if (p?.name === 'pose') String(p.allowedValues || '').split(/[,;|]/).forEach(s => add(s.trim()));
-  for (const s of plan.shots || []) for (const c of s.carry || []) if (c?.thing === asset.id) add(c.look?.pose);
+  // carried poses first: they are the ones a shot fails without, and the drawing draws the first poses first
+  for (const n of carriedPoses(plan, asset)) add(n);
+  for (const p of asset.params || []) if (p?.name === 'pose') poseValues(p.allowedValues).forEach(add);
   return names;
+}
+// the pose names a pose param's allowedValues lists, in the formats planners write: "stand, reach", "Allowed poses: stand, reach, look, or step.", "One of a, b or c"
+export function poseValues(allowed) {
+  return String(allowed || '').replace(/^[^:]*:/, '').replace(/\bone of\b/gi, '').split(/[,;|]|\bor\b|\band\b/).map(s => s.trim().replace(/[.!]+$/, '').trim()).filter(Boolean);
+}
+// the poses the plan's shots carry across a cut for this asset, in shot order
+export function carriedPoses(plan, asset) {
+  const names = [];
+  for (const s of plan.shots || []) for (const c of s.carry || []) if (c?.thing === asset.id && typeof c.look?.pose === 'string' && !names.includes(c.look.pose)) names.push(c.look.pose);
+  return names;
+}
+// an accepted reply's poses with the carried ones first, so a drawing that keeps only its first poses still has them
+export function carriedFirst(plan, asset, poses) {
+  const carried = carriedPoses(plan, asset);
+  const rank = p => { const i = carried.indexOf(p.name); return i < 0 ? carried.length : i; };
+  return [...(poses || [])].map((p, i) => [p, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([p]) => p);
 }
 // one message per required pose the reply leaves out (empty: nothing dropped)
 export function droppedPoseErrors(id, required, poses) {

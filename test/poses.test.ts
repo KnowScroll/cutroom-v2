@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { z } from 'zod';
 import {
+  carriedFirst,
   droppedPoseErrors,
   keepRequiredPoses,
+  poseValues,
   requiredPoses,
   type PlanAsset,
   type PoseEntry,
@@ -49,11 +51,11 @@ const names = (ps: PoseEntry[]): string[] => ps.map((p) => p.name);
 
 await test('the plan promises stand, reach, look and step, and the recorded reply drops all four', () => {
   const required = requiredPoses(plan, figure);
-  assert.deepEqual(required, ['stand', 'reach', 'look', 'step']);
+  assert.deepEqual(required, ['reach', 'look', 'stand', 'step']); // carried poses first
   assert.deepEqual(names(reply), ['upright_facing_right']);
   const errors = droppedPoseErrors('figure', required, reply);
   assert.equal(errors.length, 1);
-  assert.match(errors[0] ?? '', /"figure" drops the poses "stand", "reach", "look", "step"/);
+  assert.match(errors[0] ?? '', /"figure" drops the poses "reach", "look", "stand", "step"/);
 });
 
 await test('a reply that drops reach and look is rejected, one that keeps them is accepted', () => {
@@ -83,10 +85,10 @@ await test('a pose only a carry names is required too, and other characters are 
 await test('when the retries fail the kept list holds every carried pose and never fewer than the plan', () => {
   const required = requiredPoses(plan, figure);
   const kept = keepRequiredPoses(plan, figure, required, reply);
-  assert.deepEqual(names(kept), ['stand', 'reach', 'look', 'step', 'upright_facing_right']);
+  assert.deepEqual(names(kept), ['reach', 'look', 'stand', 'step', 'upright_facing_right']);
   assert.deepEqual(kept.find((p) => p.name === 'reach')?.shots, [1]);
   assert.deepEqual(kept.find((p) => p.name === 'look')?.shots, [2]);
-  assert.match(kept[0]?.look ?? '', /featureless glowing figure/);
+  assert.match(kept[2]?.look ?? '', /featureless glowing figure/);
   // the reply's own entry wins for a pose it did keep, and an empty reply still yields the plan's whole list
   const own: PoseEntry = { name: 'reach', look: 'its own look', shots: [1, 2] };
   assert.equal(
@@ -94,16 +96,16 @@ await test('when the retries fail the kept list holds every carried pose and nev
     'its own look',
   );
   assert.deepEqual(names(keepRequiredPoses(plan, figure, required, [])), required);
-  // more than 6 extras: the plan's poses stay first and the list is cut to 6
+  // more than 6 extras: the plan's poses (carried first) stay first and the list is cut to 6
   const many = Array.from({ length: 8 }, (_, i): PoseEntry => ({
     name: `p${String(i)}`,
     look: 'x',
     shots: [],
   }));
   assert.deepEqual(names(keepRequiredPoses(plan, figure, required, many)), [
-    'stand',
     'reach',
     'look',
+    'stand',
     'step',
     'p0',
     'p1',
@@ -154,3 +156,43 @@ await test('the replaced list fails the same shot as job 4 did', async () => {
 });
 
 await stage.close();
+
+await test('pose names are read from the formats planners write', () => {
+  assert.deepEqual(poseValues('Allowed poses: stand, reach, look, step.'), [
+    'stand',
+    'reach',
+    'look',
+    'step',
+  ]);
+  assert.deepEqual(poseValues('One of stand, reach, look, or step.'), [
+    'stand',
+    'reach',
+    'look',
+    'step',
+  ]);
+  assert.deepEqual(poseValues('Pose: stand, reach, look, or step'), [
+    'stand',
+    'reach',
+    'look',
+    'step',
+  ]);
+  assert.deepEqual(poseValues('arms_down, point, give, receive, turn_away or arms_up.'), [
+    'arms_down',
+    'point',
+    'give',
+    'receive',
+    'turn_away',
+    'arms_up',
+  ]);
+  assert.deepEqual(poseValues('hold_and_point | stand'), ['hold_and_point', 'stand']);
+});
+
+await test('an accepted reply puts the carried poses first, keeping the rest in order', () => {
+  const entry = (name: string): PoseEntry => ({ name, look: `the figure, ${name}`, shots: [1] });
+  const ordered = carriedFirst(
+    plan,
+    figure,
+    ['stand', 'step', 'extra', 'look', 'reach'].map(entry),
+  );
+  assert.deepEqual(names(ordered), ['reach', 'look', 'stand', 'step', 'extra']);
+});

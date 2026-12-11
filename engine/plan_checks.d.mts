@@ -29,6 +29,9 @@ export interface PoseEntry {
 }
 // the pose names the plan promised a character: its "pose" param's values and the poses its shots carry across a cut
 export function requiredPoses(plan: PosePlan, asset: PlanAsset): string[];
+export function poseValues(allowed: unknown): string[];
+export function carriedPoses(plan: PosePlan, asset: PlanAsset): string[];
+export function carriedFirst<T extends { name: string }>(plan: PosePlan, asset: PlanAsset, poses: T[] | undefined): T[];
 // one message per required pose the poses reply leaves out
 export function droppedPoseErrors(id: string, required: string[], poses: { name?: string }[] | undefined): string[];
 // the reply's poses with every required pose back in (made from the plan when the reply has none); at most 6 unless more are required
