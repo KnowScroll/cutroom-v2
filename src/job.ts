@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
+import { numbersNotInSource } from '../engine/writer.mjs';
 import type { Config, VoiceModelKey } from './config.ts';
 import {
   EngineCrashError,
@@ -227,35 +228,72 @@ function subjectWords(text: string): Set<string> {
  * Copies each of the review's fact errors ("shot <n>, <seconds>: <the false claim>; true: <what is true>") into the notes
  * of the shot it names, so the next round's coder sees the true value (job 3: the same wrong numbers survived 3 rounds
  * because only the shot's layout note reached the coder). The text goes into that shot's existing note text, so the
- * engine's notes file (design §4.1) keeps its shape. An error naming several shots goes to each. An error naming no shot
- * goes to every shot whose lines or picture share its subject words (at least two of them, or its only one); there is no
+ * engine's notes file (design §4.1) keeps its shape. The note says what the review claims, not that it is binding; a number
+ * of the true value that the reference and brief do not state is flagged (the engine's \`numbers: reference\` would reject
+ * it on screen). Shots are named only before the first ":" ("shot 7, 1.59-8.36:"), extra ones after "and", "&" or
+ * "shot". An error naming no shot goes to every shot whose lines or picture share at least two of its subject words, one
+ * of them a number or a capitalised name; there is no
  * plan-level note in the contract, so an error that matches no shot is returned in `unrouted`.
  */
 export function addFactErrors(
   notes: ReviewNotes,
   errors: readonly string[],
   plan: WorkPlan,
-): { notes: ReviewNotes; routed: Record<string, string[]>; unrouted: string[] } {
+  /** The reference and brief the engine's `numbers: reference` check reads; null: not checked. */
+  source: string | null = null,
+): {
+  notes: ReviewNotes;
+  routed: Record<string, string[]>;
+  unrouted: string[];
+  unsourced: string[];
+} {
   const shots: Record<string, string> = { ...notes.shots };
   const routed: Record<string, string[]> = {};
   const unrouted: string[] = [];
+  const unsourced: string[] = [];
   const add = (k: string, text: string): void => {
-    const note = `FACT ERROR (the true value is binding, use it exactly): ${text}`;
+    // The review's claim, not a fact: its true value is checked against the sources, as the engine checks the numbers on screen.
+    const [wrong, ...rest] = text.split(/;\s*true\s*:/i);
+    const truth = rest.join('; true:').trim();
+    let note =
+      truth === ''
+        ? `The review says this is wrong: ${text}`
+        : `The review says this is wrong: ${(wrong ?? '').trim()}; it says the value is ${truth}.`;
+    const bad = source === null || truth === '' ? [] : numbersNotInSource(source, [truth]);
+    if (bad.length > 0) {
+      note += ` Show only numbers the reference states, or leave the number out (not in the reference: ${bad.join(', ')}).`;
+      for (const n of bad) if (!unsourced.includes(n)) unsourced.push(n);
+    }
     shots[k] = shots[k] === undefined ? note : `${shots[k]}\n${note}`;
     (routed[k] ??= []).push(text);
   };
   for (const raw of errors) {
     const text = raw.trim();
     if (text === '') continue;
-    const named = /^\s*shots?\s+(\d+(?:\s*(?:,|and|&)\s*\d+)*)/i.exec(text);
-    const keys = (named?.[1]?.match(/\d+/g) ?? [])
-      .map((n) => String(Number(n)))
-      .filter((n) => Number(n) >= 1 && Number(n) <= plan.shots.length);
-    if (keys.length > 0) {
-      for (const k of new Set(keys)) add(k, text);
+    // only the part before the first ":" names shots: "shot 7, 1.59-8.36:" has a shot and its seconds
+    const head = text.split(':')[0] ?? '';
+    const first = /^\s*shots?\s+(\d+)(.*)$/is.exec(head);
+    const keys: string[] = [];
+    if (first !== null) {
+      keys.push(String(Number(first[1])));
+      for (const m of (first[2] ?? '').matchAll(
+        /(?:\band\b|&|\bshots?\b)\s*(\d+)(?![\d.\-–]|\s*(?:s\b|sec))/gi,
+      )) {
+        keys.push(String(Number(m[1])));
+      }
+    }
+    const valid = keys.filter((n) => Number(n) >= 1 && Number(n) <= plan.shots.length);
+    if (valid.length > 0) {
+      for (const k of new Set(valid)) add(k, text);
       continue;
     }
     const about = subjectWords(text);
+    // a number or a name in capitals, so that common words ("card", "reads") alone never route an error
+    const distinct = new Set(
+      (text.match(/[\p{L}\p{N}][\p{L}\p{N},.]*[\p{L}\p{N}]|[\p{L}\p{N}]/gu) ?? [])
+        .filter((w, idx) => /\d/.test(w) || (idx > 0 && w.length >= 4 && /^\p{Lu}/u.test(w)))
+        .map((w) => w.toLowerCase()),
+    );
     const need = Math.min(2, about.size);
     const hits = plan.shots
       .map((sh, idx) => {
@@ -264,13 +302,14 @@ export function addFactErrors(
             .filter((x): x is string => typeof x === 'string')
             .join(' '),
         );
-        return { k: String(idx + 1), n: [...about].filter((w) => own.has(w)).length };
+        const shared = [...about].filter((w) => own.has(w));
+        return { k: String(idx + 1), n: shared.length, d: shared.some((w) => distinct.has(w)) };
       })
-      .filter((h) => need > 0 && h.n >= need);
+      .filter((h) => need > 0 && h.n >= need && h.d);
     if (hits.length === 0) unrouted.push(text);
     for (const h of hits) add(h.k, text);
   }
-  return { notes: { ...notes, shots }, routed, unrouted };
+  return { notes: { ...notes, shots }, routed, unrouted, unsourced };
 }
 
 function noteCount(notes: ReviewNotes): number {
@@ -647,13 +686,21 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
   });
   checked.notes = lineChecked.notes;
   checked.ignored.push(...lineChecked.ignored);
+  const reference = await readFile(path.join(i.workDir, 'reference.txt'), 'utf8').catch(() => '');
+  const brief = await readFile(path.join(i.runDir, 'brief.txt'), 'utf8');
   const facts = addFactErrors(
     checked.notes,
     i.review.fact_errors ?? [],
     await readWorkPlan(i.workDir),
+    `${reference}\n${brief}`,
   );
   checked.notes = facts.notes;
   checked.ignored.push(...facts.unrouted.map((t) => `fact error not copied to any shot: ${t}`));
+  if (facts.unsourced.length > 0) {
+    checked.ignored.push(
+      `fact error numbers not in the reference or brief: ${facts.unsourced.join(', ')}`,
+    );
+  }
   record.ignored_notes = checked.ignored;
   if (checked.ignored.length > 0) {
     await i.event('round', 'notes.ignored', { round: i.n, notes: checked.ignored });

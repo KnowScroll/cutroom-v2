@@ -808,10 +808,14 @@ await test('an approve with a fact error is not approved', async () => {
 
 await test('a fact error alone starts a notes round and its true value reaches that shot (#113)', async () => {
   const fact = 'shot 2, 0.2 s: "a hundred Earths"; true: 109';
-  const { run, dir } = await job([intake, answer({ approve: false, facts: [fact] }), review(true)]);
+  const { run, dir } = await job([
+    intake,
+    answer({ approve: false, facts: [fact], notes: {} }),
+    review(true),
+  ]);
   const sent = JSON.parse(await readFile(path.join(dir, 'notes-2.json'), 'utf8')) as ReviewNotes;
   assert.deepEqual(Object.keys(sent.shots ?? {}), ['2']);
-  assert.match(sent.shots?.['2'] ?? '', /true: 109/);
+  assert.match(sent.shots?.['2'] ?? '', /the value is 109/);
   assert.equal(run.rounds[0]?.kind, 'notes');
 });
 

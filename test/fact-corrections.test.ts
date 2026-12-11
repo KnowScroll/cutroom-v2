@@ -24,7 +24,10 @@ await test("the next round's notes for shot 7 carry the true values of the fact 
   // the layout note of the same review is still there, and the other shots' notes are untouched
   assert.ok(note.startsWith(review.notes.shots?.['7'] ?? 'missing'));
   assert.equal(out.notes.shots?.['6'], review.notes.shots?.['6']);
+  assert.deepEqual(Object.keys(out.routed), ['7'], 'the seconds 1.59-8.36 are not shots');
   assert.deepEqual(out.unrouted, []);
+  assert.doesNotMatch(note, /binding/);
+  assert.match(note, /The review says this is wrong/);
   // the notes file keeps its shape (design 4.1): the same three keys, shots still a map of strings
   assert.deepEqual(Object.keys(out.notes).sort(), ['assets', 'lines', 'shots']);
 });
@@ -47,6 +50,31 @@ await test('a fact error naming no shot and matching none is reported, not dropp
   assert.deepEqual(out.unrouted, ['penguins swim; true: penguins fly']);
 });
 
+await test('seconds are never read as shots, and "and" adds a shot', () => {
+  const route = (e: string): string[] => Object.keys(addFactErrors({}, [e], plan).routed).sort();
+  assert.deepEqual(route('shot 3, 2 s: wrong; true: right'), ['3']);
+  assert.deepEqual(route('shot 4, 5.2-7 s: wrong; true: right'), ['4']);
+  assert.deepEqual(route('shot 2, 4 seconds: wrong; true: right'), ['2']);
+  assert.deepEqual(route('shots 2 and 4: wrong; true: right'), ['2', '4']);
+  assert.deepEqual(route('shot 2 & shot 5, 1-3 s: wrong; true: right'), ['2', '5']);
+});
+
+await test('a true value the reference does not state is flagged, not ordered', () => {
+  const err = 'shot 7, 1.59-8.36: shows 5,000 K; true: SUPERGIANT 30,000 K';
+  const bare = addFactErrors({}, [err], plan, 'The reference says nothing about stars.');
+  assert.deepEqual(bare.unsourced, ['30000']);
+  assert.match(bare.notes.shots?.['7'] ?? '', /Show only numbers the reference states/);
+  const sourced = addFactErrors({}, [err], plan, 'A supergiant is about 30,000 K.');
+  assert.deepEqual(sourced.unsourced, []);
+  assert.doesNotMatch(sourced.notes.shots?.['7'] ?? '', /Show only numbers/);
+});
+
+await test('common words alone never route an error with no shot', () => {
+  const out = addFactErrors({}, ['the card reads the value wrong; true: the card is right'], plan);
+  assert.deepEqual(out.notes.shots, {});
+  assert.equal(out.unrouted.length, 1);
+});
+
 await test('an error naming several shots, or a shot that does not exist', () => {
   const out = addFactErrors(
     {},
@@ -64,6 +92,10 @@ await test('shot 7 is told what shot 6 shows at the cut, with its real values', 
   );
   assert.match(text, /WHITE DWARF shows TEMPERATURE 25,000 K/);
   assert.match(text, /Three fully populated boxes/);
+  assert.match(
+    text,
+    /SUPERGIANT shows TEMPERATURE 30,000 K, LUMINOSITY 100,000 L SUN, MASS 20 M SUN/,
+  );
   assert.equal(previousShotShows(undefined), '');
   assert.equal(previousShotShows({}), '');
 });
