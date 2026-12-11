@@ -56,11 +56,19 @@ export function unsaidCarryLabels(shots: CarryShot[], i: number): string[];
 export function settleCarries(
   shots: CarryShot[],
   redraw: number[],
-  onDrop: (shot: number, result: { dropped: string[]; redraw: number[] }) => void,
+  onDrop: (shot: number, result: { dropped: string[]; redraw: number[]; settle: number[] }) => void,
 ): void;
 export function dropLabelCarries(
   shots: CarryShot[],
   k: number,
   drop?: (label: string) => boolean,
   sides?: ('in' | 'out')[],
-): { dropped: string[]; redraw: number[] };
+): { dropped: string[]; redraw: number[]; settle: number[] };
+// the carry overrides of one fix round: drops and the neighbour notes (see the engine); returns the 0-based shots whose carry changed
+export function overrideCarries(
+  shots: (CarryShot & { code?: string })[],
+  shotNotes: Record<string, string>,
+  relined: Iterable<number>,
+  recheck: Set<number>,
+  log?: (line: string) => void,
+): { recarried: Set<number> };

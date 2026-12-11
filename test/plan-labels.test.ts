@@ -6,6 +6,7 @@ import {
   carryLabelErrors,
   dropLabelCarries,
   labelNamed,
+  overrideCarries,
   settleCarries,
   notesChangeLabels,
   unsaidCarryLabels,
@@ -16,6 +17,7 @@ import { body, openStage, validateShot, type Asset } from './fixtures/stage.ts';
 // shot 3 failed, and shot 7's CLOSEST carry failed a correct redraw. Replayed on the recorded plan (lines and carries of its nine
 // shots, test/fixtures/job5/plan-carries.json), the recorded fix notes and the recorded cut-4 code of shot 7.
 
+const L8 = (text: string) => [{ text }];
 const read = (f: string): string =>
   readFileSync(new URL(`./fixtures/job5/${f}`, import.meta.url), 'utf8');
 const Carry = z.object({ label: z.string().optional(), thing: z.string().optional() }).loose();
@@ -152,7 +154,7 @@ await test('a label carried across two cuts and dropped from the first goes from
   shots.splice(0, 1, { lines: L('The left column grows.'), carry: [{ label: 'ALPHA' }] });
   const bad = new Set(unsaidCarryLabels(shots, 0));
   const first = dropLabelCarries(shots, 0, (l) => bad.has(l), ['out']);
-  assert.deepEqual(first, { dropped: ['ALPHA'], redraw: [2] });
+  assert.deepEqual(first, { dropped: ['ALPHA'], redraw: [2], settle: [2] });
   assert.equal(carryLabelErrors(shots).length, 1, 'shot 2 would now fail every redraw');
   const seen: [number, string[]][] = [];
   settleCarries(shots, first.redraw, (j, r) => seen.push([j, r.dropped]));
@@ -162,6 +164,51 @@ await test('a label carried across two cuts and dropped from the first goes from
   ]);
   assert.deepEqual(carryLabelErrors(shots), []);
   assert.deepEqual(shots[1]?.carry, [{ label: 'RIGHT' }]);
+});
+
+await test('a note that drops the label shot k-1 carries in also settles shot k itself', () => {
+  const L = (text: string) => [{ text }];
+  const shots = [
+    { lines: L('In June the north has summer.'), carry: [{ label: 'NORTH SUMMER' }] },
+    { lines: L('In December it is winter there.'), carry: [{ label: 'NORTH WINTER' }] },
+    { lines: L('x'), code: 'c3' },
+    { lines: L('y') },
+  ];
+  assert.deepEqual(carryLabelErrors(shots), [], 'legal as planned: north was carried in');
+  const notes: Record<string, string> = {
+    '2': 'Remove the carried NORTH SUMMER chip at the start.',
+  };
+  const recheck = new Set<number>();
+  const { recarried } = overrideCarries(shots, notes, [], recheck);
+  assert.deepEqual(carryLabelErrors(shots), []);
+  assert.deepEqual(shots[0]?.carry, []);
+  assert.deepEqual(shots[1]?.carry, []);
+  assert.deepEqual([...recarried].sort(), [0, 1]);
+  assert.deepEqual([...recheck], [3], 'the neighbour whose carried-in label went is rechecked');
+  assert.match(notes['3'] ?? '', /no longer carries "NORTH WINTER"/);
+});
+
+await test('a neighbour redrawn only because a carry was dropped is rechecked, one the review noted is redrawn', () => {
+  const make = () => [
+    { lines: L8('Closest: ninety-one million miles.'), carry: [{ label: 'CLOSEST' }], code: 'a' },
+    { lines: L8('Closest again.'), carry: [], code: 'b' },
+    { lines: L8('End.') },
+  ];
+  const quiet = make();
+  const notesQuiet: Record<string, string> = { '1': 'The CLOSEST chip is wrong: swap the tags.' };
+  const rQuiet = new Set<number>();
+  overrideCarries(quiet, notesQuiet, [], rQuiet);
+  assert.deepEqual([...rQuiet], [2]);
+  assert.match(notesQuiet['2'] ?? '', /^The shot before was redrawn/);
+  const noted = make();
+  const notesNoted: Record<string, string> = {
+    '1': 'The CLOSEST chip is wrong.',
+    '2': 'Move the globe left.',
+  };
+  const rNoted = new Set<number>();
+  overrideCarries(noted, notesNoted, [], rNoted);
+  assert.deepEqual([...rNoted], [], 'the review noted it: a forced redraw, not a recheck');
+  assert.match(notesNoted['2'] ?? '', /^Move the globe left\.\nThe shot before was redrawn/);
 });
 
 await test('a label is named in any case as whole words, and a digit of a time or decimal does not name a number label', () => {

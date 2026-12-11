@@ -214,16 +214,17 @@ export function labelNamed(label, note) {
 }
 // Drops the label entries the test names from the carry on shot k's boundaries (0-based; thing carries stay), in place. sides: which cuts
 // ('in' is the shot before's carry, 'out' its own). Returns the dropped labels and the 1-based shots to redraw: the neighbour after,
-// which started with a dropped carry-out label drawn
+// which started with a dropped carry-out label drawn. settle: the shots whose own carry-out may now be unsaid: that neighbour, and shot k
+// itself when it lost a carried-in label (a carried-out label legal only because the shot before carried those words in)
 export function dropLabelCarries(shots, k, drop = () => true, sides = ['in', 'out']) {
-  const dropped = [], redraw = [];
+  const dropped = [], redraw = [], settle = [];
   for (const [j, out] of [[k - 1, false], [k, true]]) {
     const s = shots[j]; if (!s || !Array.isArray(s.carry) || !sides.includes(out ? 'out' : 'in')) continue;
     const gone = s.carry.filter(c => c && c.label != null && drop(String(c.label))); if (!gone.length) continue;
     s.carry = s.carry.filter(c => !gone.includes(c)); dropped.push(...gone.map(c => String(c.label)));
-    if (out && shots[j + 1]) redraw.push(j + 2);
+    if (out && shots[j + 1]) { redraw.push(j + 2); settle.push(j + 2); } else if (!out) settle.push(k + 1);
   }
-  return { dropped, redraw };
+  return { dropped, redraw, settle };
 }
 // A redrawn shot's carried-out labels that are no longer said (the label was legal only as carried in, and the drop removed that) go too,
 // and so on down the chain, until nothing changes (labels are only removed, so it ends). redraw: 1-based shots; onDrop(j, result) is
@@ -234,6 +235,31 @@ export function settleCarries(shots, redraw, onDrop) {
     const j = queue.shift(), bad = new Set(unsaidCarryLabels(shots, j - 1));
     if (!bad.size) continue;
     const r = dropLabelCarries(shots, j - 1, label => bad.has(label), ['out']);
-    onDrop(j, r); queue.push(...r.redraw);
+    onDrop(j, r); queue.push(...r.settle);
   }
+}
+
+// The carry overrides of one fix round (asset_reel applyNotes). shots: the plan's shots (their carry is edited in place); shotNotes: the
+// notes by 1-based shot (a neighbour redrawn because a carry was dropped gets an added note); relined: the 1-based shots whose lines
+// changed; recheck: the shots whose old code is kept while it still passes (a neighbour the review did not note joins it, so an
+// over-drop costs nothing when its code still passes). A note that names a carried label drops it on both cuts of its shot; changed lines
+// drop the carried-out labels they no longer say; then every shot whose carry-in lost a label, or that was just redrawn, drops the
+// carried-out labels it no longer says, down the chain. Returns the 0-based shots whose carry changed (plan.json needs them saved).
+export function overrideCarries(shots, shotNotes, relined, recheck, log = () => {}) {
+  const recarried = new Set(), first = [];
+  const apply = (k, { dropped, redraw, settle }, why) => {
+    if (!dropped.length) return;
+    const names = dropped.map(d => `"${d}"`).join(', ');
+    log(`shot ${k}: ${why}, so the carried label${dropped.length > 1 ? 's' : ''} ${names} ${dropped.length > 1 ? 'are' : 'is'} no longer carried across its cuts`);
+    recarried.add(k - 1).add(k - 2);
+    for (const j of redraw) if (shots[j - 1].code) {
+      if (!shotNotes[j]) recheck.add(j);
+      shotNotes[j] = `${shotNotes[j] ? `${shotNotes[j]}\n` : ''}The shot before was redrawn and no longer carries ${names} across the cut. Start from this shot's own storyboard, lines and facts; draw no label there that the lines do not call for.`;
+    }
+    first.push(...settle);
+  };
+  for (const [k, n] of Object.entries(shotNotes)) if (shots[+k - 1] && notesChangeLabels(n)) apply(+k, dropLabelCarries(shots, +k - 1, label => labelNamed(label, n)), 'its note names carried labels');
+  for (const k of relined) { const bad = new Set(unsaidCarryLabels(shots, k - 1)); if (bad.size) apply(k, dropLabelCarries(shots, k - 1, label => bad.has(label), ['out']), 'its new lines no longer say them'); }
+  settleCarries(shots, first, (j, r) => apply(j, r, 'the label was carried in and its lines do not say it'));
+  return { recarried };
 }
