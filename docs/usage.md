@@ -65,7 +65,7 @@ curl http://127.0.0.1:8080/health                              # {"ok":true}, no
 | `request`  | yes      | 1-4000 characters, passed to the engine word for word                      |
 | `template` | no       | a template name (see [Templates](#templates)); an unknown name returns 400 |
 | `seconds`  | no       | 30-90                                                                      |
-| `max_seconds` | no    | 30-90, at least `seconds`; adds the blocking `length` gate (below)         |
+| `max_seconds` | no    | 30-120, at least `seconds`; adds the blocking `length` gate (below)         |
 | `facts`    | no       | 1-60 of `{id, text}`: id 1-80 characters of `A-Za-z0-9._:-`, unique; text 1-600 characters |
 | `research` | no       | boolean; `false` when `facts` is given, `true` when not; `false` needs 3 or more facts |
 
