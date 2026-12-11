@@ -113,11 +113,23 @@ export type ReviewNotes = z.infer<typeof ReviewNotes>;
 // text means absent, never a verdict.
 const isBlank = (v: unknown): boolean => v === null || (typeof v === 'string' && v.trim() === '');
 
+/**
+ * How much a note matters (design D26): `must_fix` is a wrong fact, unreadable, clipped or overlapping text a viewer
+ * notices, a broken, blank or frozen shot, an audio problem or a length over the cap; everything else is `polish`.
+ */
+export const NoteSeverity = z.enum(['must_fix', 'polish']);
+export type NoteSeverity = z.infer<typeof NoteSeverity>;
+
 export const Review = z.strictObject({
   approve: z.boolean(),
   summary: z.string(),
   scores: ReviewScores,
   notes: ReviewNotes,
+  /**
+   * The severity of each note, keyed `shot <n>`, `lines <n>` or `asset <id>`. A note with no entry (every review written
+   * before severities existed) is `must_fix`, so an old review never becomes approved by accident.
+   */
+  severity: z.record(z.string(), NoteSeverity).optional(),
   template_patch: z.array(TemplatePatch).optional(),
   /** Claims the cut says or shows that are false (design §6.5: a cut with one ranks after every cut without). */
   fact_errors: z.preprocess(
@@ -452,9 +464,30 @@ export function factErrors(cut: CutRecord): readonly string[] {
   return cut.review?.fact_errors ?? [];
 }
 
-/** Approved means the review approved, no blocking gate FAILs and no fact error (design §6.5); a re-asked approve is not enough. */
+/** The keys the severity map uses for each note of a review: `shot <n>`, `lines <n>`, `asset <id>`. */
+export function noteKeys(notes: ReviewNotes): string[] {
+  return [
+    ...Object.keys(notes.shots ?? {}).map((k) => `shot ${k}`),
+    ...Object.keys(notes.lines ?? {}).map((k) => `lines ${k}`),
+    ...Object.keys(notes.assets ?? {}).map((k) => `asset ${k}`),
+  ];
+}
+
+/** The notes the cut cannot be published with: every note whose severity is not `polish` (none recorded counts as must-fix). */
+export function mustFixNotes(review: Review): string[] {
+  return noteKeys(review.notes).filter((k) => review.severity?.[k] !== 'polish');
+}
+
+/**
+ * Approved (design §6.5, D26): no blocking gate FAIL, no fact error, no must-fix note, and the review does not call
+ * the template wrong. A review that says no but lists no note at all has given nothing to judge by: not approved.
+ * Polish notes do not block; the fix rounds still use them while rounds remain.
+ */
 export function isApproved(cut: CutRecord): boolean {
-  return cut.review?.approve === true && blockingFails(cut) === 0 && factErrors(cut).length === 0;
+  const review = cut.review;
+  if (review === null || blockingFails(cut) > 0 || factErrors(cut).length > 0) return false;
+  if (review.wrong_template !== undefined || mustFixNotes(review).length > 0) return false;
+  return review.approve || noteKeys(review.notes).length > 0;
 }
 
 export function scoreSum(cut: CutRecord): number | null {
@@ -618,13 +651,21 @@ export function renderReport(run: RunRecord): string {
       const since = s.cut === selected.n ? '' : ` (unchanged since cut ${String(s.cut)})`;
       wrong.push(`shipped failing: ${s.step}: ${s.reason}${since}`);
     }
-    if (selected.review !== null && !run.approved) {
-      const n = selected.review.notes;
-      for (const [shot, text] of Object.entries(n.shots ?? {})) wrong.push(`shot ${shot}: ${text}`);
-      for (const [id, text] of Object.entries(n.assets ?? {})) wrong.push(`asset ${id}: ${text}`);
-      for (const shot of Object.keys(n.lines ?? {})) wrong.push(`shot ${shot}: lines to change`);
-      for (const p of selected.review.template_patch ?? []) {
-        wrong.push(`template ${p.section} (${p.op}): ${p.reason}`);
+    if (selected.review !== null) {
+      const review = selected.review;
+      const n = review.notes;
+      const tag = (key: string): string =>
+        review.severity?.[key] === 'polish' ? ' (polish, not blocking)' : '';
+      for (const [shot, text] of Object.entries(n.shots ?? {}))
+        wrong.push(`shot ${shot}${tag(`shot ${shot}`)}: ${text}`);
+      for (const [id, text] of Object.entries(n.assets ?? {}))
+        wrong.push(`asset ${id}${tag(`asset ${id}`)}: ${text}`);
+      for (const shot of Object.keys(n.lines ?? {}))
+        wrong.push(`shot ${shot}${tag(`lines ${shot}`)}: lines to change`);
+      if (!run.approved) {
+        for (const p of review.template_patch ?? []) {
+          wrong.push(`template ${p.section} (${p.op}): ${p.reason}`);
+        }
       }
     }
   }

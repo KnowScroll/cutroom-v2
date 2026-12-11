@@ -1,0 +1,99 @@
+[
+  {
+    "name": "format",
+    "value": "1080x1920, 30 fps, audio, 46.43 s (timeline 46.43 s)",
+    "threshold": "1080x1920, 30 fps, audio stream, duration = timeline total +-0.1 s",
+    "pass": true,
+    "mode": "block"
+  },
+  {
+    "name": "shipped_failing",
+    "value": "shot2-rev, shot6-rev, shot4-rev, shot7-rev, shot5-rev, shot3-rev, shot1-rev",
+    "threshold": "none",
+    "pass": false,
+    "mode": "block"
+  },
+  {
+    "name": "voice_pitch",
+    "value": 4.52,
+    "threshold": 4,
+    "pass": true,
+    "mode": "block"
+  },
+  {
+    "name": "music_fit",
+    "value": true,
+    "threshold": true,
+    "pass": true,
+    "mode": "block"
+  },
+  {
+    "name": "voice_over_music",
+    "value": 10.2,
+    "threshold": "10-14",
+    "pass": true,
+    "mode": "block"
+  },
+  {
+    "name": "length",
+    "value": "46.43 s (file 46.43 s, film 46.43 s)",
+    "threshold": "<= 59 s",
+    "pass": true,
+    "mode": "block"
+  },
+  {
+    "name": "same_view",
+    "value": 9,
+    "threshold": "<= 14 s",
+    "pass": true,
+    "mode": "block"
+  },
+  {
+    "name": "frame0",
+    "value": 0.229,
+    "threshold": ">= 0.05",
+    "pass": true,
+    "mode": "block"
+  },
+  {
+    "name": "blank",
+    "value": 0,
+    "threshold": "none",
+    "pass": true,
+    "mode": "block"
+  },
+  {
+    "name": "balance",
+    "value": {
+      "lower_half": 0.3,
+      "centre": 0.43
+    },
+    "threshold": "lower half >= 0.33, centre 0.42-0.62",
+    "pass": false,
+    "mode": "info"
+  },
+  {
+    "name": "flat",
+    "value": 0.41,
+    "threshold": "<= 0.60",
+    "pass": true,
+    "mode": "block"
+  },
+  {
+    "name": "static_band",
+    "value": 9,
+    "threshold": "<= 14 s",
+    "pass": true,
+    "mode": "block"
+  },
+  {
+    "name": "alive",
+    "value": {
+      "gap_s": 8.4,
+      "still": 0.82
+    },
+    "threshold": "gap <= 3 s, still <= 0.20",
+    "pass": false,
+    "mode": "info"
+  }
+]

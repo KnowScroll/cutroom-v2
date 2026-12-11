@@ -1,0 +1,37 @@
+{
+  "approve": false,
+  "summary": "The reel has a clear concept and length, but the failed blocking gate, overlapping and clipped labels, incorrect final comparison values, and incomplete rewind prevent publication.",
+  "scores": {
+    "hook": 3,
+    "clarity": 3,
+    "visual": 3,
+    "pacing": 3,
+    "audio": 4,
+    "fit": 4
+  },
+  "notes": {
+    "lines": {
+      "6": [
+        {
+          "who": "narrator",
+          "text": "These positions reveal distinct later stages: supergiants, red giants, and white dwarfs."
+        }
+      ]
+    },
+    "assets": {
+      "worked_star": "Keep the same low-poly silhouette across all three stages, but make the stellar identity readable: a large supergiant, a clearly swollen red giant with a cooler-looking broad faceted body, and a compact white dwarf. The current single boulder shape does not let viewers distinguish the named stages by silhouette."
+    },
+    "shots": {
+      "1": "From 0.0-8.3 s, remove the stacked LUMINOSITY, MORE LUMINOUS, FAINTER, HOTTER, and COOLER pills around the axes. Draw one compact horizontal HOTTER arrow pointing left below the x-axis and one vertical MORE LUMINOUS arrow pointing up beside the y-axis, with each label measured, backed, and placed clear of the chart, axis, and caption band.",
+      "2": "From 0.0-4.5 s, keep the H-R chart, supergiant marker, and SUPERGIANT tag in non-overlapping areas. Place the supergiant marker around x 790, y 650, the region label directly above it, the tag at y 1250, and the card at y 340-700; do not let the region label, tag, chart, or card overlap.",
+      "3": "From 0.0-4.7 s, replace the word-valued STAGE LATER, CORE H2 0%, and REGION SEPARATE card with three numeric rows that describe the stage consistently, such as CORE H 0%, HELIUM FUSION 1%, and H-R BAND 1. Keep the supergiant and its detached upper region visible rather than covering them with the card.",
+      "4": "From 0.0-5.1 s, place the red-giant marker in the GIANTS region around x 360, y 650, clearly to the left of and lower than the supergiant. Keep the RED GIANT tag at y 1250 and the card at y 340-700; remove the stray SUPERGIANTS label near the x-axis so it cannot collide with COOLER or the mass value.",
+      "5": "From 0.0-4.5 s, place the compact white dwarf at a genuinely hot, faint position near x 300, y 900, inside the white-dwarf region. Route its path into that lower-left position, keep the WHITE DWARF tag at y 1250, and prevent the chart label, path, card, and axis labels from overlapping.",
+      "6": "From 0.0-7.3 s, use only the three comparison boxes, with no chart or axis graphics showing through or around them. Put the boxes fully within x 70-1010 and y 330-1400 with 24 px gaps, keep every title and number inside its box, and restore the correct temperature, luminosity, and mass values for each stage rather than the repeated placeholder values.",
+      "7": "From 0.0-8.1 s, begin with the three correct comparison boxes visible, then move them off-screen in reverse order while restoring the H-R chart. During the rewind, keep the chart behind the boxes only as a dim, non-competing background, and separate overlapping worked-star markers so they do not cover one another. By 5.0-8.1 s, show the restored chart, H header, and no boxes, and hold that final payoff for at least 2.0 s."
+    }
+  },
+  "fact_errors": [
+    "shot 7, 1.59-8.36: the comparison boxes show WHITE DWARF, RED GIANT, and SUPERGIANT all with TEMPERATURE 5,000 K, LUMINOSITY 0.08 L, and TYPE STAR; true: use the same three real quantities and values established in shots 2, 4, and 5, including SUPERGIANT 30,000 K, 100,000 L SUN, 20 M SUN; RED GIANT 4,000 K, 100 L SUN, 1.5 M SUN; WHITE DWARF 25,000 K, 0.01 L SUN, 0.6 M SUN"
+  ]
+}

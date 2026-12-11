@@ -8,6 +8,7 @@ import { loadConfig, requireApiToken } from './config.ts';
 import { runJob } from './job.ts';
 import { createM3 } from './minimax.ts';
 import { startWorker } from './queue.ts';
+import { rereviewCut } from './rereview.ts';
 import { readJob, runDir } from './record.ts';
 import { createApi } from './server.ts';
 import { syncTemplates } from './templates.ts';
@@ -26,12 +27,14 @@ Usage:
   cutroom make "<request>" [--template <kind>] [--seconds <n>] [--max-seconds <n>] [--facts <file.json>] [--research true|false]
   cutroom serve
   cutroom status <id>
+  cutroom review <run-folder> --cut <n>
   cutroom sync
 
 Commands:
   make     run one job in the foreground; prints the run folder and the report path
   serve    the HTTP API and the queue worker (CUTROOM_HOST:CUTROOM_PORT, needs CUTROOM_API_TOKEN)
   status   print a job's status, stage and error
+  review   review finished cut <n> of a recorded run again; writes review-<n>-rerun.json beside the originals, keeps them
   sync     bring <var>/templates in line with the originals and print what changed
 `;
 
@@ -127,6 +130,37 @@ function m3Of(config: ReturnType<typeof loadConfig>): ReturnType<typeof createM3
   });
 }
 
+async function review(args: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args,
+    options: { cut: { type: 'string' } },
+    allowPositionals: true,
+  });
+  const folder = positionals[0];
+  const cut = Number(values.cut);
+  if (folder === undefined || !Number.isInteger(cut) || cut < 1) {
+    process.stderr.write('review: usage: cutroom review <run-folder> --cut <n>\n');
+    return 2;
+  }
+  const config = loadConfig();
+  const result = await rereviewCut({
+    runDir: path.resolve(folder),
+    cut,
+    templatesDir: path.join(config.varDir, 'templates'),
+    m3: m3Of(config),
+  });
+  const must = result.mustFix.length > 0 ? ` (${result.mustFix.join(', ')})` : '';
+  process.stdout.write(
+    `${[
+      `review of cut ${String(cut)} written: ${result.file}`,
+      `approved: ${result.approved ? 'yes' : 'no'} (the review said ${result.review.approve ? 'approve' : 'fixes wanted'})`,
+      `blocking gate FAILs: ${String(result.blockingFails)}, fact errors: ${String(result.factErrors)}, must-fix notes: ${String(result.mustFix.length)}${must}`,
+      `cost: $${result.usd.toFixed(3)}`,
+    ].join('\n')}\n`,
+  );
+  return 0;
+}
+
 async function sync(): Promise<number> {
   const config = loadConfig();
   const result = await syncTemplates(originalsDir, path.join(config.varDir, 'templates'));
@@ -190,6 +224,8 @@ if (command === 'make') {
   process.exitCode = await serve();
 } else if (command === 'status') {
   process.exitCode = await status(rest);
+} else if (command === 'review') {
+  process.exitCode = await review(rest);
 } else if (command === 'sync') {
   process.exitCode = await sync();
 } else {
