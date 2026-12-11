@@ -1,0 +1,246 @@
+{
+  "brief": "How haemoglobin catches oxygen and lets it go. How blood loads oxygen in the lungs, unloads it in active tissue, and changes its behaviour when conditions shift.\n\nAudience: Students or curious general viewers who know basic blood-vessel biology but not the molecular mechanics of haemoglobin.\nGoal: The viewer should understand how haemoglobin changes its oxygen affinity as surrounding conditions shift, enabling oxygen to be loaded and released.\nTone: calm, clear, scientific",
+  "story": {
+    "question": "How does haemoglobin bind and release oxygen, and how do changing conditions alter its behaviour?",
+    "answer": "Haemoglobin’s binding of one oxygen changes its shape so three more can bind, giving four oxygen molecules per haemoglobin; high lung oxygen pressure favors loading, while lower tissue oxygen pressure and increased carbon dioxide, temperature, hydrogen ions, or 2,3-BPG lower affinity and favor release.",
+    "payoff": "claim-5f8420410b6ad538bdd34c72dcc4267269f2ff5e",
+    "facts": [
+      {
+        "id": "claim-d48ab3147cb34ad144738fb97f7ae0c4c1fbeaa3",
+        "text": "The oxygen–hemoglobin dissociation curve , also called the oxyhemoglobin dissociation curve or oxygen dissociation curve ( ODC ), is a curve that plots the proportion of hemoglobin in its saturated (oxygen-laden) form on the vertical axis against the prevailing oxygen tension on the horizontal axis. This curve is an important tool for understanding how our blood carries and releases oxygen.",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-0440776968da1a00168817d6353723f7be3e1c46",
+        "text": "Specifically, the oxyhemoglobin dissociation curve relates oxygen saturation (S O 2 ) and partial pressure of oxygen in the blood (P O 2 ), and is determined by what is called \"hemoglobin affinity for oxygen\"; that is, how readily hemoglobin acquires and releases oxygen molecules into the fluid that surrounds it.",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-e8eaf609dcada8f1732366918dcf76b77b784be5",
+        "text": "Hemoglobin (Hb) is the primary vehicle for transporting oxygen in the blood . Each hemoglobin molecule can carry four oxygen molecules. These molecules of oxygen bind to the globin chain of the heme prosthetic group .",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-795a8b6e5ad99eebb8711ce825d54035ed6fceb5",
+        "text": "When hemoglobin has no bound oxygen, nor bound carbon dioxide , it has the unbound conformation (shape). The binding of the first oxygen molecule induces a change in the shape of the hemoglobin that increases its ability to bind to the other three oxygen molecules.This shape is called R-State or Relaxed State.",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-2ce328320de000bc3d43fe604633aca78308ead5",
+        "text": "In the presence of dissolved carbon dioxide, the pH of the blood changes; this causes another change in the shape of hemoglobin, which increases its ability to bind carbon dioxide and decreases its ability to bind oxygen. With the loss of the first oxygen molecule, and the binding of the first carbon dioxide molecule, yet another change in shape occurs, which further decreases the ability to bind oxygen, and increases the ability to bind carbon dioxide.",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-afa17589d3a1b12f43c34d9c090d9f136a964c5c",
+        "text": "The oxygen bound to the hemoglobin is released into the blood's plasma and absorbed into the tissues , and the carbon dioxide in the tissues is bound to the hemoglobin.",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-9d795741cbad0af3e517cb7b83a140286f14f3a5",
+        "text": "Oxygen is also carried dissolved in the blood's plasma , but to a much lesser degree. Hemoglobin is contained in red blood cells . Hemoglobin releases the bound oxygen when carbonic acid is present, as it is in the tissues. In the capillaries , where carbon dioxide is produced, oxygen bound to the hemoglobin is released into the blood's plasma and absorbed into the tissues.",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-0eca8b9bd4d3d551076866393db2e4e668110201",
+        "text": "In the lungs, at the alveolar–capillary interface , the partial pressure of oxygen is typically high, and therefore the oxygen binds readily to hemoglobin that is present. As the blood circulates to other body tissues in which the partial pressure of oxygen is less, the hemoglobin releases the oxygen into the tissue because the hemoglobin cannot maintain its full bound capacity of oxygen in the presence of lower oxygen partial pressures.",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-bb016b3ba50b0d28a95a632678c5a2cc55b4ba56",
+        "text": "The shape of the curve results from the interaction of bound oxygen molecules with incoming molecules. The binding of the first molecule is difficult. However, this facilitates the binding of the second, third, and fourth, which is due to the induced conformational change in the structure of the hemoglobin molecule induced by the binding of an oxygen molecule.",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-0e95cac03b1fede4e27779e83dac1a41ceeee189",
+        "text": "In its simplest form, the oxyhemoglobin dissociation curve describes the relation between the partial pressure of oxygen (x axis) and the oxygen saturation (y axis). Hemoglobin's affinity for oxygen increases as successive molecules of oxygen bind. More molecules bind as the oxygen partial pressure increases until the maximum amount that can be bound is reached. As this limit is approached, very little additional binding occurs and the curve levels out as the hemoglobin becomes saturated with oxygen. Hence, the curve has a sigmoidal or S-shape.",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-c550f2d4a4ff86759243ef3488f8fc00f600eb6a",
+        "text": "At pressures above about 60 mmHg, the standard dissociation curve is relatively flat, which means that the oxygen content of the blood does not change significantly even with large increases in the oxygen partial pressure. To get more oxygen to the tissue would require blood transfusions to increase the hemoglobin count (and hence the oxygen-carrying capacity), or supplemental oxygen that would increase the oxygen dissolved in plasma.",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-a08a63db70ed2e1fbabc96a1af3ee4e74989cb45",
+        "text": "Although binding of oxygen to hemoglobin continues to some extent for pressures about 50 mmHg, as oxygen partial pressures decrease in this steep area of the curve, the oxygen is unloaded to peripheral tissue readily as the hemoglobin's affinity diminishes. The partial pressure of oxygen in the blood at which the hemoglobin is 50% saturated, typically about 26.6 mmHg (3.5 kPa) for a healthy person, is known as the P 50 . The P 50 is a conventional measure of hemoglobin affinity for oxygen.",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-9fc89de1b162962d731befeae94419c98e38748c",
+        "text": "The 'plateau' portion of the oxyhemoglobin dissociation curve is the range that exists at the pulmonary capillaries (minimal reduction of oxygen transported until the p(O 2 ) falls 50 mmHg).",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-dc163e0769d781b1c44cbab27a150206b3e9b431",
+        "text": "The 'steep' portion of the oxyhemoglobin dissociation curve is the range that exists at the systemic capillaries (a small drop in systemic capillary p(O 2 ) can result in the release of large amounts of oxygen for the metabolically active cells).",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-774658ab2a8eff65e0c1afd5a7a7ccb53843f1e9",
+        "text": "The strength with which oxygen binds to hemoglobin is affected by several factors. These factors shift or reshape the oxyhemoglobin dissociation curve. A shift to the right indicates that the hemoglobin under study has a decreased affinity for oxygen. This makes it more difficult for hemoglobin to bind to oxygen (requiring a higher partial pressure of oxygen to achieve the same oxygen saturation), but it makes it easier for the hemoglobin to release oxygen bound to it.",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-5f8420410b6ad538bdd34c72dcc4267269f2ff5e",
+        "text": "The effect of this shift of the curve increases the partial pressure of oxygen in the tissues when it is most needed, such as during exercise, or hemorrhagic shock.",
+        "source": "supplied",
+        "calc": ""
+      },
+      {
+        "id": "claim-25d11b09a5ba333302fb0740d37ee9c7876aee5c",
+        "text": "Similarly, right shift shows decreased affinity, as would appear with an increase in either body temperature, hydrogen ions, 2,3-bisphosphoglycerate (2,3-BPG) concentration or carbon dioxide concentration.",
+        "source": "supplied",
+        "calc": ""
+      }
+    ]
+  },
+  "shots": [
+    {
+      "cue": {
+        "word": "change shape",
+        "show": "The first oxygen attaches to the small haemoglobin model, and its four-lobed protein shape shifts outward."
+      },
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Haemoglobin grabs one oxygen and changes shape."
+        },
+        {
+          "who": "narrator",
+          "text": "Three more can follow."
+        }
+      ]
+    },
+    {
+      "cue": {
+        "word": "easier",
+        "show": "The camera pushes closer to the model's active binding sites while the first oxygen lights up and three empty sites become clearer."
+      },
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "The first oxygen makes binding easier for the next three.",
+          "tone": "warm"
+        }
+      ]
+    },
+    {
+      "cue": {
+        "word": "four",
+        "show": "The split screen completes with the real haemoglobin structure on the right, and four matching oxygen positions glow across both halves."
+      },
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Each haemoglobin carries four oxygen molecules.",
+          "tone": "matter-of-fact"
+        }
+      ]
+    },
+    {
+      "cue": {
+        "word": "red blood cells",
+        "show": "The view zooms outward to reveal the haemoglobin model enclosed inside a red blood cell."
+      },
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "This molecular machine travels inside red blood cells, carrying oxygen.",
+          "tone": "warm"
+        }
+      ]
+    },
+    {
+      "cue": {
+        "word": "dissociation curve",
+        "show": "A graph appears with oxygen pressure on the horizontal axis and haemoglobin saturation on the vertical axis."
+      },
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "The oxygen-haemoglobin dissociation curve compares loading and release.",
+          "tone": "matter-of-fact"
+        },
+        {
+          "who": "narrator",
+          "text": "Its midpoint measures oxygen affinity.",
+          "tone": "matter-of-fact"
+        }
+      ]
+    },
+    {
+      "cue": {
+        "word": "rightward",
+        "show": "The S-shaped curve slides right beside its original position, and the release side of the graph brightens."
+      },
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "A rightward shift lowers affinity, easing oxygen release.",
+          "tone": "serious"
+        },
+        {
+          "who": "narrator",
+          "text": "That helps active tissues.",
+          "tone": "serious"
+        }
+      ]
+    },
+    {
+      "cue": {
+        "word": "shift",
+        "show": "The hidden oxygen-binding region lights in full colour as the curve moves right, while lung and tissue labels mark opposite loading and release conditions."
+      },
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "High lung oxygen pressure favors loading; low tissue pressure favors release.",
+          "tone": "warm"
+        },
+        {
+          "who": "narrator",
+          "text": "Carbon dioxide, temperature, hydrogen ions, and BPG shift the curve right.",
+          "tone": "serious"
+        },
+        {
+          "who": "narrator",
+          "text": "Lower affinity. More release.",
+          "tone": "serious"
+        }
+      ]
+    },
+    {
+      "cue": {
+        "word": "four bindings",
+        "show": "The opening composition returns, and the model's hidden binding sites glow while four oxygen molecules attach in sequence."
+      },
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "One oxygen changes shape, making four bindings easier.",
+          "tone": "warm"
+        },
+        {
+          "who": "narrator",
+          "text": "Lungs load it; active tissue releases it.",
+          "tone": "warm"
+        }
+      ]
+    }
+  ]
+}

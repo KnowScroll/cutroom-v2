@@ -342,10 +342,12 @@ export function repeatErrors(shots) {
   return E;
 }
 
+// a review's lines may take the script this far over its word budget (1.15 = 15%); past it they are refused
+export const OVER_MARGIN = 1.15;
 // a review's new lines for shot i (asset_reel.mjs applyNotes) through the script's line checks, so a note cannot bring back what the
 // writer keeps out (findings §P: review-written lines skipped them), as scriptErrors runs them. Hard: digits, a number neither the
-// sheet nor the request states (more than 5% off), the shot's cue word not said. Soft: a number rounded 2-5% off, a hype word, a
-// spoken-number rule (spokenErrors) or a repeat of an earlier shot that the new lines bring in, a script pushed off its word budget
+// sheet nor the request states (more than 5% off), the shot's cue word not said, a script grown more than 15% over its word budget. Soft: a number rounded 2-5% off, a hype word, a
+// spoken-number rule (spokenErrors) or a repeat of an earlier shot that the new lines bring in, a script a little over its budget or far under it
 export function lineNoteErrors(shots, i, lines, facts, budget, brief = '') {
   const now = shots.map((s, j) => (j === i ? { ...s, lines } : s)), cue = shots[i]?.cue?.word, Er = [], src = facts && withRequest(facts, brief);
   const fresh = check => { const was = new Set(check(shots).map(String)); return check(now).filter(e => !was.has(String(e))); };
@@ -359,7 +361,11 @@ export function lineNoteErrors(shots, i, lines, facts, budget, brief = '') {
   if (cue && !lines.some(l => says(l.text, cue))) Er.push(`the lines never say the shot's cue word "${cue}", which its picture change lands on: keep that word`);
   Er.push(...fresh(repeatErrors), ...(src ? fresh(ss => spokenErrors(ss, src)) : []));
   const count = ss => ss.reduce((a, s) => a + (s.lines || []).reduce((b, l) => b + words(l.text), 0), 0), before = count(shots), after = count(now);
-  if (budget > 0 && after > before && after > budget * 1.05) Er.push(soft(`the script grows to ${after} words, over its budget of about ${budget}: the reel runs long`));
+  // growth past the budget: 5% over is a soft warning (the speech rate is an estimate); past 15% it is refused, so the old lines stay.
+  // 15% sits between the 5% above and the 20% at which fitWords cuts a whole draft a second time. A review once took a 91-word budget
+  // to 136 words one shot at a time (soft only) and the reel ran 73 s for 45
+  if (budget > 0 && after > before && after > budget * OVER_MARGIN) Er.push(`the script grows to ${after} words, over its budget of about ${budget} by more than ${Math.round((OVER_MARGIN - 1) * 100)}%: say the same in fewer words (this shot's lines were ${count([shots[i]])} words)`);
+  else if (budget > 0 && after > before && after > budget * 1.05) Er.push(soft(`the script grows to ${after} words, over its budget of about ${budget}: the reel runs long`));
   if (budget > 0 && after < before && after < budget * 0.8) Er.push(soft(`the script shrinks to ${after} words, under 80% of its budget of about ${budget}: the reel runs short`));
   return Er;
 }

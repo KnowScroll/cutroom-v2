@@ -128,9 +128,12 @@ await test("a review's new line passes the writer's line checks or says why not"
     facts,
     26,
   );
-  assert.deepEqual(soft(long), [
-    'the script grows to 33 words, over its budget of about 26: the reel runs long',
-  ]);
+  // 33 words is 27% over the budget of 26: past the 15% margin (issue 114) the lines are refused, not just warned about
+  assert.deepEqual(soft(long), []);
+  assert.deepEqual(
+    hard(long).map((e) => e.slice(0, 62)),
+    ['the script grows to 33 words, over its budget of about 26 by m'],
+  );
 });
 
 // ---------- a real --apply-notes round ----------

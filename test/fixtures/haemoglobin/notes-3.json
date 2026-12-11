@@ -1,0 +1,50 @@
+{
+  "lines": {
+    "5": [
+      {
+        "who": "narrator",
+        "text": "The oxygen-haemoglobin dissociation curve plots oxygen pressure against haemoglobin saturation."
+      },
+      {
+        "who": "narrator",
+        "text": "At half saturation it sits at twenty-six point six millimetres of mercury. That point measures oxygen affinity."
+      }
+    ],
+    "6": [
+      {
+        "who": "narrator",
+        "text": "A rightward shift lowers affinity, easing oxygen release."
+      },
+      {
+        "who": "narrator",
+        "text": "The half-saturation point moves past twenty-six point six millimetres of mercury. That helps active tissues."
+      }
+    ],
+    "7": [
+      {
+        "who": "narrator",
+        "text": "High lung oxygen pressure favors loading; low tissue pressure favors release."
+      },
+      {
+        "who": "narrator",
+        "text": "More carbon dioxide, higher temperature, more hydrogen ions, and more of the glycolysis cofactor BPG shift the curve right."
+      },
+      {
+        "who": "narrator",
+        "text": "Lower affinity. More release."
+      }
+    ]
+  },
+  "assets": {
+    "figure": "Only one pose exists, upright_facing_right. Redraw the figure so it can hold a reaching arm without a second arm, a face, legs or a body taller than 146 px, and keep the same silhouette in every frame so the continuity check can pass: the shot must start and end on the same pose across each cut.",
+    "small": "The binding pockets read as plain rings and discs; give each of the four sites a distinct heme-pocket outline (a flat disc with a notch for the iron) so the name test passes and the four oxygens can be counted, and keep the same four sites in the same positions in hook, split and return.",
+    "thing": "The red blood cell reads as four overlapping ellipses; draw one round biconcave cell with a thin membrane rim and a single haemoglobin molecule clearly inside it, not four blobs."
+  },
+  "shots": {
+    "1": "0.0-3.6 s: the figure at x 330, y 1165 is a plain white blob with no readable arm and it changes pose between the last frame of shot 1 and the first frame of shot 2, which is what the shipped-failing gate flags. Draw the figure with the same pose in every frame of shot 1 and shot 2 (no entrance, no pose change at the cut).",
+    "3": "0.1-3.4 s: the split is not laid out symmetrically - the small model on the left is a full-height jar that overlaps the divider and the plinths, while the right half shows four free-floating oval blobs with no jar, and the right-hand blobs extend past x 1000 and cross the divider line. Redraw both halves identically: the small model in its jar on the left and the same model in the same jar on the right, each jar from x 120 to 420 and x 660 to 960, both on their own plinth at y 1240, with the four oxygen sites visible in both and the TAG chips centred at x 270 and x 810 at top y 700. Also make sure the figure appears once in this shot only, at x 330, y 1165 with the same pose as the previous shot's last frame.",
+    "5": "0.1-7.9 s: the graph is nearly empty for the first 1.6 s (a bare rectangle with a diagonal scratch line that reads as a graph axis error) and the drawn labels contradict the narration. Redraw the plot as a clean S-curve on a simple two-axis frame with no diagonal line, and only label it after the new line has been spoken: OXYGEN PRESSURE on the horizontal axis, HAEMOGLOBIN SATURATION on the vertical axis, and the 26.6 and P50 marks only after line 1 begins at 5.1 s, with the 50 percent mark beside the point. Move the graph up into the band y 620 to 1380 so the region between the subject and the caption is not empty.",
+    "7": "0.1-13.5 s: this shot runs 14.4 s with a 14.4 s gap in which nothing changes, and the two round tissue masses with the dotted line above them read as lungs and tissue only after the words arrive. Bring the lung cluster and tissue cluster into the frame with their chips at the start, put the vessel path between them, and make a visible change every 2-3 s (oxygen dots moving from lung to tissue on line 0, the curve sliding right and the hidden region flooding with reveal colour on shift at 9.44 s). Also remove the stray white oval outline that overlaps the right-hand vessel path at x 630-830, y 660-1100.",
+    "8": "0.1-7.8 s: the final 0.5 s fade drops the figure out of the frame entirely (the last frame shows only the jar and plinth), so the shot does not return to the hook's first-frame composition and the loop breaks. Keep the figure at x 330, y 1165 in the same pose as the hook and restore the model to its hook state instead of removing it."
+  }
+}
