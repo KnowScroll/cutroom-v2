@@ -1,0 +1,127 @@
+{
+  "figure": {
+    "id": "figure",
+    "kind": "character",
+    "description": "A tiny featureless glowing figure drawn in figure white: one circular head, a bell-shaped body with a rounded top, a widening lower edge, and one small forward arm. It stands upright with no facial features, legs, outline, or second arm, casting a soft white halo that makes the scale relationship readable against the dark stage.",
+    "w": 100,
+    "h": 160,
+    "animated": false,
+    "params": [
+      {
+        "name": "pose",
+        "type": "string",
+        "description": "Selects the figure gesture",
+        "allowedValues": "stand, reach, look, step"
+      },
+      {
+        "name": "flip",
+        "type": "boolean",
+        "description": "Faces the figure left when true and right when false",
+        "allowedValues": "true, false"
+      },
+      {
+        "name": "alpha",
+        "type": "number",
+        "description": "Opacity of the figure and its glow",
+        "allowedValues": "0 to 1"
+      }
+    ],
+    "states": [
+      {
+        "pose": "stand"
+      },
+      {
+        "pose": "reach"
+      }
+    ]
+  },
+  "shots": [
+    {
+      "carry": [
+        {
+          "thing": "small",
+          "x": 600,
+          "y": 960,
+          "scale": 1,
+          "look": {
+            "colour": 0,
+            "phase": 1
+          },
+          "alpha": 1
+        },
+        {
+          "thing": "figure",
+          "x": 330,
+          "y": 1165,
+          "scale": 1,
+          "look": {
+            "pose": "reach",
+            "flip": false,
+            "alpha": 1
+          },
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "carry": [
+        {
+          "thing": "small",
+          "x": 600,
+          "y": 960,
+          "scale": 1.15,
+          "look": {
+            "colour": 0,
+            "phase": 1
+          },
+          "alpha": 1
+        },
+        {
+          "thing": "figure",
+          "x": 330,
+          "y": 1165,
+          "scale": 1,
+          "look": {
+            "pose": "look",
+            "flip": false,
+            "alpha": 1
+          },
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "carry": []
+    },
+    {
+      "carry": []
+    },
+    {
+      "carry": []
+    },
+    {
+      "carry": []
+    },
+    {
+      "carry": []
+    },
+    {
+      "carry": []
+    }
+  ],
+  "poses": {
+    "figure": {
+      "box": {
+        "w": 100,
+        "h": 160
+      },
+      "poses": [
+        {
+          "name": "upright_facing_right",
+          "look": "A tiny featureless glowing figure stands upright facing right, with its single small arm extended forward.",
+          "shots": [1, 2, 8]
+        }
+      ]
+    }
+  }
+}

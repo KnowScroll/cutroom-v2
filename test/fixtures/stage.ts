@@ -93,6 +93,7 @@ export interface Asset {
   w: number;
   h: number;
   code: string;
+  poses?: string[]; // the pose names the asset draws (the stage rejects any other p.pose)
 }
 export interface Shot {
   code: string;

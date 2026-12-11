@@ -106,3 +106,47 @@ export async function placeErrors(p) {
   }
   return E;
 }
+
+// ---------- poses: the poses step may add and merge poses, but never drop one the plan already promised (#110) ----------
+// Job 4 (mirror-parable): the plan gave the figure stand, reach, look and step and carried reach and look across the cuts; the poses
+// reply listed one pose and replaced them, so shots 1-3 either crashed ("no pose reach") or failed their carry.
+// the pose names a character must keep: its plan's "pose" param values and the poses its shots carry across a cut (carry look.pose)
+export function requiredPoses(plan, asset) {
+  const names = [];
+  const add = n => { if (typeof n === 'string' && /^[a-z][a-z0-9_]*$/.test(n) && !names.includes(n)) names.push(n); };
+  // carried poses first: they are the ones a shot fails without, and the drawing draws the first poses first
+  for (const n of carriedPoses(plan, asset)) add(n);
+  for (const p of asset.params || []) if (p?.name === 'pose') poseValues(p.allowedValues).forEach(add);
+  return names;
+}
+// the pose names a pose param's allowedValues lists, in the formats planners write: "stand, reach", "Allowed poses: stand, reach, look, or step.", "One of a, b or c"
+export function poseValues(allowed) {
+  return String(allowed || '').replace(/^[^:]*:/, '').replace(/\bone of\b/gi, '').split(/[,;|]|\bor\b|\band\b/).map(s => s.trim().replace(/[.!]+$/, '').trim()).filter(Boolean);
+}
+// the poses the plan's shots carry across a cut for this asset, in shot order
+export function carriedPoses(plan, asset) {
+  const names = [];
+  for (const s of plan.shots || []) for (const c of s.carry || []) if (c?.thing === asset.id && typeof c.look?.pose === 'string' && !names.includes(c.look.pose)) names.push(c.look.pose);
+  return names;
+}
+// an accepted reply's poses with the carried ones first, so a drawing that keeps only its first poses still has them
+export function carriedFirst(plan, asset, poses) {
+  const carried = carriedPoses(plan, asset);
+  const rank = p => { const i = carried.indexOf(p.name); return i < 0 ? carried.length : i; };
+  return [...(poses || [])].map((p, i) => [p, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([p]) => p);
+}
+// one message per required pose the reply leaves out (empty: nothing dropped)
+export function droppedPoseErrors(id, required, poses) {
+  const have = new Set((poses || []).map(p => p?.name));
+  const gone = required.filter(n => !have.has(n));
+  return gone.length ? [`"${id}" drops the pose${gone.length > 1 ? 's' : ''} ${gone.map(n => `"${n}"`).join(', ')} that the plan's shots need; keep every pose in "must_keep_poses" (you may add poses, and merge only the others)`] : [];
+}
+// the reply's poses with every required pose back in: its own entry when it has one, else one made from the plan (its look is the
+// character's description plus the pose's name, the shots are the ones that carry it); required poses first, then the reply's others
+export function keepRequiredPoses(plan, asset, required, poses) {
+  const have = new Map((poses || []).map(p => [p.name, p]));
+  const shotsOf = n => (plan.shots || []).flatMap((s, i) => (s.carry || []).some(c => c?.thing === asset.id && c.look?.pose === n) ? [i + 1] : []);
+  const kept = required.map(n => have.get(n) || { name: n, look: `${asset.description || asset.id} In its "${n}" pose.`, shots: shotsOf(n) });
+  const others = (poses || []).filter(p => !required.includes(p.name));
+  return [...kept, ...others.slice(0, Math.max(0, 6 - kept.length))];
+}
