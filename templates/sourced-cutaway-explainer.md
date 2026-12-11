@@ -82,6 +82,7 @@ A calm, sourced documentary explainer of how a real thing is made, extracted or 
 - Text: labels 40 px bold uppercase; one big number 96 to 120 px. Measure text with ctx.measureText and keep it inside x 60 to 1020.
 
 ## checks
+asset text: none
 photos: commons
 captions: select
 numbers: reference

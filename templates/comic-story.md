@@ -65,6 +65,7 @@ A short character-driven story in a cartoon comic-book look: one main character 
 - Keep the bottom 450 px free of faces and important action: captions live there. The floor and furniture can run behind them.
 
 ## checks
+asset text: none
 beats: hook, what, morning, day, others, causes, night, help, outcome
 required beats: hook, what, causes, help, outcome
 acting beat: 3.5

@@ -62,6 +62,7 @@ A low-resolution pixel-art explainer of a dramatic physical event at two scales.
 - The white flash covers the full frame: paint it with a radial gradient from white at the centre to near-white at the edges (a solid full-frame rectangle is rejected), drawn before the panels. The last shot's final second matches the hook's first frame (same title panel and text, subject, label and positions).
 
 ## checks
+asset text: none
 pixel grid: 180
 beats: hook, mechanism, buildup, climax, scale, stats, loop
 required beats: hook, mechanism, buildup, climax, scale, loop

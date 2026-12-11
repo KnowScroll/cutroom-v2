@@ -58,6 +58,7 @@ Shows one real physical thing (an organ or body system, a machine, a device, a s
 - Flow dots you draw yourself: small circles (10 to 18 px) with a bright core and 2 larger halo circles behind at falling opacity, moving along smooth bezier paths at a steady speed.
 
 ## checks
+asset text: none
 beats: hook, where, parts, function, why, steps, outcome
 required beats: hook, why, steps, outcome
 hero width: 0.5 - 0.8

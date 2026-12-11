@@ -23,7 +23,16 @@ const nodeGlobals = {
 
 export default tseslint.config(
   {
-    ignores: ['engine/', 'templates/', 'studio/', 'fonts/', 'var/', 'node_modules/', '.claude/'],
+    ignores: [
+      'engine/',
+      'templates/',
+      'studio/',
+      'fonts/',
+      'var/',
+      'node_modules/',
+      '.claude/',
+      'test/fixtures/star-run/',
+    ],
   },
   eslint.configs.recommended,
   tseslint.configs.strictTypeChecked,

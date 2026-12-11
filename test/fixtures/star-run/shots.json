@@ -1,0 +1,171 @@
+{
+ "assets": [
+  {
+   "id": "h_r_diagram",
+   "w": 900,
+   "h": 820,
+   "states": [
+    {
+     "param": "intro",
+     "stage": "intro",
+     "bank": 0
+    },
+    {
+     "param": "supergiant",
+     "stage": "supergiant",
+     "bank": 0.2
+    },
+    {
+     "param": "red giant",
+     "stage": "red giant",
+     "bank": -0.2
+    }
+   ]
+  },
+  {
+   "id": "worked_star",
+   "w": 180,
+   "h": 180,
+   "states": [
+    {
+     "param": "supergiant",
+     "stage": "supergiant",
+     "size": 1.35,
+     "bank": 0.2
+    },
+    {
+     "param": "red giant",
+     "stage": "red giant",
+     "size": 1,
+     "bank": -0.2
+    },
+    {
+     "param": "white dwarf",
+     "stage": "white dwarf",
+     "size": 0.75,
+     "bank": 0
+    }
+   ]
+  }
+ ],
+ "shots": [
+  {
+   "start": 8.627,
+   "dur": 3.888,
+   "lines": [
+    {
+     "who": "narrator",
+     "text": "A hot, luminous star plots as a supergiant.",
+     "start": 0.15,
+     "end": 3.538,
+     "words": [
+      {
+       "w": "A",
+       "start": 0.15,
+       "end": 0.227
+      },
+      {
+       "w": "hot,",
+       "start": 0.304,
+       "end": 0.612
+      },
+      {
+       "w": "luminous",
+       "start": 0.689,
+       "end": 1.305
+      },
+      {
+       "w": "star",
+       "start": 1.382,
+       "end": 1.69
+      },
+      {
+       "w": "plots",
+       "start": 1.767,
+       "end": 2.152
+      },
+      {
+       "w": "as",
+       "start": 2.229,
+       "end": 2.383
+      },
+      {
+       "w": "a",
+       "start": 2.46,
+       "end": 2.537
+      },
+      {
+       "w": "supergiant.",
+       "start": 2.614,
+       "end": 3.461
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "start": 12.515,
+   "dur": 5.514,
+   "lines": [
+    {
+     "who": "narrator",
+     "text": "Supergiants occupy a separate region after core hydrogen is consumed.",
+     "start": 0.15,
+     "end": 4.664,
+     "words": [
+      {
+       "w": "Supergiants",
+       "start": 0.15,
+       "end": 0.859
+      },
+      {
+       "w": "occupy",
+       "start": 0.924,
+       "end": 1.311
+      },
+      {
+       "w": "a",
+       "start": 1.375,
+       "end": 1.44
+      },
+      {
+       "w": "separate",
+       "start": 1.504,
+       "end": 2.02
+      },
+      {
+       "w": "region",
+       "start": 2.084,
+       "end": 2.471
+      },
+      {
+       "w": "after",
+       "start": 2.536,
+       "end": 2.858
+      },
+      {
+       "w": "core",
+       "start": 2.923,
+       "end": 3.181
+      },
+      {
+       "w": "hydrogen",
+       "start": 3.245,
+       "end": 3.761
+      },
+      {
+       "w": "is",
+       "start": 3.825,
+       "end": 3.954
+      },
+      {
+       "w": "consumed.",
+       "start": 4.019,
+       "end": 4.599
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

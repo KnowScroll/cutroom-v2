@@ -122,3 +122,28 @@ export async function validateShot(stage: Stage, shot: Shot): Promise<Result> {
   );
   return Result.parse(raw);
 }
+
+declare global {
+  interface Window {
+    validateAsset: (code: string, spec: unknown, kitCode: string, ck?: unknown) => unknown;
+  }
+}
+
+const AssetResult = z.object({ ok: z.boolean(), errors: z.array(z.string()) });
+
+// The stage's validateAsset on one asset drawing: its box, with the template's checks (ck) if any.
+export async function validateAsset(
+  stage: Stage,
+  asset: Asset & { states?: Record<string, unknown>[] },
+  kit: string = KIT,
+  ck: Record<string, unknown> = {},
+): Promise<Result> {
+  const raw: unknown = await stage.page.evaluate(
+    (code, spec, kitCode, checks) => window.validateAsset(code, spec, kitCode, checks),
+    asset.code,
+    asset,
+    kit,
+    ck,
+  );
+  return AssetResult.parse(raw);
+}
