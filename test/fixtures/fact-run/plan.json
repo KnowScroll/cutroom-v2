@@ -1,0 +1,297 @@
+{
+  "assets": [
+    {
+      "id": "h_r_diagram"
+    },
+    {
+      "id": "worked_star"
+    }
+  ],
+  "shots": [
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "An H–R chart places hotter stars toward the left and more luminous stars toward the top.",
+          "tone": "Curious and clear."
+        },
+        {
+          "who": "narrator",
+          "text": "Colour shows temperature: hotter stars sit leftward.",
+          "tone": "Matter-of-fact."
+        }
+      ],
+      "idea": "Use the field background. Draw the H–R diagram large in the centre, with the hot-left and luminous-top axes immediately legible; keep the bottom clear for captions. The header plate at top contains only H. On line 0, the H–R diagram rises with easeOut while a luminous vertical guide and a hot-side horizontal guide establish the two directions. On the word 'hotter stars toward the left' (line 1), the left side glows in data cyan and a smooth arrow points left; the upward arrow and top highlight remain visible. The H–R diagram, header, and two directional guides hold still and readable.",
+      "see": "A side-view H–R chart shows hotter stars toward the left and more luminous stars toward the top, with a header plate labeled H.",
+      "cue": {
+        "word": "hotter stars toward the left",
+        "show": "Draw a low-poly star plot on a dark grid, then reveal the H–R chart with temperature increasing rightward and luminosity increasing upward."
+      },
+      "demo": {
+        "how": "Two perpendicular chart directions let the viewer map the same plot to temperature and luminosity.",
+        "start": "The H–R diagram occupies x 70–1010 and y 300–1240, with faint grid axes and an empty header plate.",
+        "end": "The left edge is labeled HOTTER and the top edge LUMINOUS, with cyan arrows making both readings visible."
+      },
+      "carry": [
+        {
+          "thing": "h_r_diagram",
+          "x": 540,
+          "y": 790,
+          "scale": 1,
+          "look": {
+            "stage": "intro",
+            "bank": 0
+          },
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "A star that has evolved into a supergiant plots in the supergiant region."
+        }
+      ],
+      "idea": "Begin from the same H–R diagram and header H, preserving its position and size. The previous worked marker flies right over 0.4 seconds, then a faceted supergiant marker glides from the left to the upper region over 0.7 seconds. On the word 'supergiant' (line 0), the upper region and marker settle with easeBack; a primary-hue path with four nodes traces the approach, the name tag SUPERGIANT pops below, and the H header remains. The fixed card appears with exactly three real, comparable rows: TEMPERATURE 30,000 K; LUMINOSITY 100,000 L SUN; MASS 20 M SUN. All elements hold to the cut.",
+      "see": "One faceted star sits alone in the upper supergiant region beside a card labeled with three comparison rows.",
+      "cue": {
+        "word": "supergiant",
+        "show": "Place one star marker in the upper supergiant region and reveal its tag and three-row card."
+      },
+      "demo": {
+        "how": "The hot-and-luminous coordinate pair leads to one clearly isolated upper region.",
+        "start": "The unchanged H–R diagram is visible with the supergiant marker just entering at x 170, y 430.",
+        "end": "The marker rests in the upper supergiant region, the primary path is complete, the tag reads SUPERGIANT, and all three card rows are readable."
+      },
+      "carry": [
+        {
+          "thing": "h_r_diagram",
+          "x": 540,
+          "y": 790,
+          "scale": 1,
+          "look": {
+            "stage": "supergiant",
+            "bank": 0.2
+          },
+          "alpha": 1
+        },
+        {
+          "thing": "worked_star",
+          "x": 760,
+          "y": 500,
+          "scale": 1.35,
+          "look": {
+            "stage": "supergiant",
+            "size": 1.35,
+            "bank": 0.2
+          },
+          "alpha": 1
+        },
+        {
+          "label": "H",
+          "x": 540,
+          "y": 252,
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Supergiants occupy a separate region after core hydrogen is consumed."
+        }
+      ],
+      "idea": "Keep the H–R diagram, supergiant marker, tag, and H header in exactly the carried positions. Replace the three-row class card with a three-row stage card at the same fixed location, drawn only with its first row. On the word 'separate region' (line 0), illuminate the detached upper region in primary green, draw a short connector from the main-sequence band to the supergiant marker, and add one clearly drawn hydrogen-consumed marker at the band; these are simple direct-shot marks, not assets. The problem card reads STAGE LATER, CORE H2 0%, REGION SEPARATE. Hold the highlighted relationship without movement for the specified 0.5 seconds.",
+      "see": "The supergiant marker separates from the continuous main-sequence band, with a highlighted path and a card for the later stage.",
+      "cue": {
+        "word": "separate region",
+        "show": "Light the supergiant region in the primary hue, connect it to a hydrogen-consumed marker, and reveal its problem card."
+      },
+      "demo": {
+        "how": "The marker is visibly separated from the main-sequence band and linked to the exhausted-core state.",
+        "start": "The supergiant marker remains in the upper region beside the class card, with the H header unchanged.",
+        "end": "The detached region glows green, the main-sequence hydrogen-consumed marker is connected to it, and the three later-stage values hold clearly."
+      },
+      "carry": [
+        {
+          "thing": "h_r_diagram",
+          "x": 540,
+          "y": 790,
+          "scale": 1,
+          "look": {
+            "stage": "supergiant",
+            "bank": 0.2
+          },
+          "alpha": 1
+        },
+        {
+          "thing": "worked_star",
+          "x": 760,
+          "y": 500,
+          "scale": 1.35,
+          "look": {
+            "stage": "supergiant",
+            "size": 1.35,
+            "bank": 0.2
+          },
+          "alpha": 1
+        },
+        {
+          "label": "H",
+          "x": 540,
+          "y": 252,
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "A star that has evolved into a red giant plots in the red-giant region."
+        }
+      ],
+      "idea": "Continue from the highlighted supergiant comparison. The worked marker flies out right over 0.4 seconds, while the H–R diagram geometry and H header remain fixed. A cooler-stage marker glides in from the left to the upper-right red-giant region, following a low descending primary-hue curve with five nodes. On the word 'red giant' (line 0), the region brightens in secondary green, the RED GIANT tag pops, and a new card appears with three rows: TEMPERATURE 4,000 K; LUMINOSITY 100 L SUN; MASS 1.5 M SUN. These example values represent clearly separated chart positions and remain still.",
+      "see": "A cooler-coloured star sits in the red-giant region beside a separate three-row card.",
+      "cue": {
+        "word": "red giant",
+        "show": "Move the worked marker into the red-giant region and reveal a new tag and three-row card."
+      },
+      "demo": {
+        "how": "Moving the same reading method to a cooler, fainter coordinate pair lands in a different named region.",
+        "start": "The previous supergiant marker is leaving at the right edge; the H–R diagram and H header remain unchanged.",
+        "end": "The worked marker rests in the red-giant region with its path, tag, and three complete card rows visible."
+      },
+      "carry": [
+        {
+          "thing": "h_r_diagram",
+          "x": 540,
+          "y": 790,
+          "scale": 1,
+          "look": {
+            "stage": "red giant",
+            "bank": -0.2
+          },
+          "alpha": 1
+        },
+        {
+          "thing": "worked_star",
+          "x": 810,
+          "y": 610,
+          "scale": 1,
+          "look": {
+            "stage": "red giant",
+            "size": 1,
+            "bank": -0.2
+          },
+          "alpha": 1
+        },
+        {
+          "label": "H",
+          "x": 540,
+          "y": 252,
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "A star that has evolved into a white dwarf plots in the white-dwarf region.",
+          "tone": "Emphasize the turn on the final phrase."
+        }
+      ],
+      "idea": "Preserve the H–R diagram, red-giant marker, path, tag, and H header at the cut. The worked marker eases out to the right, and a smaller hot-stage marker glides in from the left to the lower-left white-dwarf region. On the word 'white dwarf' (line 0), a primary-hue path sharply curves downward into that region, the WHITE DWARF tag pops, and the card presents three rows: TEMPERATURE 25,000 K; LUMINOSITY 0.01 L SUN; MASS 0.6 M SUN. The visually low brightness makes clear that hot does not always mean luminous. Hold the marker and card until the cut.",
+      "see": "A hot-coloured but faint star occupies the white-dwarf region beside its three-row card.",
+      "cue": {
+        "word": "white dwarf",
+        "show": "Move the worked marker into the white-dwarf region and reveal its tag and three-row card."
+      },
+      "demo": {
+        "how": "A hot colour paired with very low luminosity lands low on the chart in the white-dwarf region.",
+        "start": "The red-giant marker begins moving right while the H–R diagram, path, tag, and H header retain their layout.",
+        "end": "The smaller marker sits in the lower-left white-dwarf region beside a complete three-row card."
+      },
+      "carry": [
+        {
+          "thing": "h_r_diagram",
+          "x": 540,
+          "y": 790,
+          "scale": 1,
+          "look": {
+            "stage": "white dwarf",
+            "bank": 0
+          },
+          "alpha": 1
+        },
+        {
+          "thing": "worked_star",
+          "x": 310,
+          "y": 990,
+          "scale": 0.75,
+          "look": {
+            "stage": "white dwarf",
+            "size": 0.75,
+            "bank": 0
+          },
+          "alpha": 1
+        },
+        {
+          "label": "H",
+          "x": 540,
+          "y": 252,
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "These positions reveal distinct later stages: supergiants, red giants, and white dwarfs."
+        }
+      ],
+      "idea": "Use the low background so the comparison fills the vertical frame. Keep the full header plate at the top with H only. Three comparison boxes slide in from the left one after another over 0.4-second intervals; each box contains one worked-star model on the left and the same three labeled rows on the right. SUPERGIANT shows TEMPERATURE 30,000 K, LUMINOSITY 100,000 L SUN, MASS 20 M SUN. RED GIANT shows TEMPERATURE 4,000 K, LUMINOSITY 100 L SUN, MASS 1.5 M SUN. WHITE DWARF shows TEMPERATURE 25,000 K, LUMINOSITY 0.01 L SUN, MASS 0.6 M SUN. On 'distinct later stages' (line 0), the final box settles; all three remain still and readable for 1.5 seconds.",
+      "see": "Three side-by-side boxes compare supergiants, red giants, and white dwarfs using the same three labeled rows and values.",
+      "cue": {
+        "word": "distinct later stages",
+        "show": "Arrange three labeled boxes in a row, each repeating the same three comparison rows for supergiants, red giants, and white dwarfs."
+      },
+      "demo": {
+        "how": "Repeated rows place the three worked stages side by side so temperature and brightness explain their distinct positions.",
+        "start": "The header H is visible above three empty positions, with the first box beginning to slide in from the left.",
+        "end": "Three fully populated boxes read SUPERGIANT, RED GIANT, and WHITE DWARF with matching row labels and values, held motionless."
+      },
+      "carry": [
+        {
+          "label": "H",
+          "x": 540,
+          "y": 252,
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "The H–R chart offers a practical way to read temperature and luminosity and get clues to a star’s kind and evolutionary stage."
+        }
+      ],
+      "idea": "Start from the comparison with all three boxes and the header H visible. Beside the header, draw a double-left rewind icon. On the word 'practical way' (line 0), the boxes slide out in reverse order over 1.5 seconds while the three worked markers arc back into their respective positions on a newly restored full H–R diagram. The header letters retract so only H remains. Ease the final marker and H–R diagram into the opening layout, ending with the main-sequence band, the H header, and no comparison boxes; hold the restored H–R diagram still.",
+      "see": "The three example markers rewind into one full H–R chart, restoring the opening layout and the header H.",
+      "cue": {
+        "word": "practical way",
+        "show": "Rewind the three worked markers into the opening H–R chart while the header restores H."
+      },
+      "demo": {
+        "how": "Rewinding the examples turns the comparison back into a reusable H–R diagram for reading stars.",
+        "start": "Three comparison boxes occupy the frame beneath the H header, with a double-left icon beside the header.",
+        "end": "The boxes are gone, one full H–R diagram fills the centre, and the header shows only H in the opening composition."
+      }
+    }
+  ]
+}

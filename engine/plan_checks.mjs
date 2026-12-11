@@ -150,3 +150,21 @@ export function keepRequiredPoses(plan, asset, required, poses) {
   const others = (poses || []).filter(p => !required.includes(p.name));
   return [...kept, ...others.slice(0, Math.max(0, 6 - kept.length))];
 }
+// what the shot before shows at the cut, for the next shot's coder when the shot before carries something into it (a shot is coded
+// apart and saw only its own storyboard, so a value the shot before drew was invented again: job 3, shot 7). Its planned last frame;
+// when that has no number, the sentences of its storyboard that have one. Cut at a sentence end, "…" marks the cut. The reference
+// and this shot's own notes win over it.
+export function previousShotShows(prev) {
+  if (!prev?.carry?.length) return '';
+  const last = typeof prev.demo?.end === 'string' ? prev.demo.end.trim().replace(/[.\s]+$/, '') : '';
+  const idea = typeof prev.idea === 'string' ? prev.idea.trim() : '';
+  // sentences end at '.' or ';' followed by a space (a decimal point is not an end); a sentence counts only for a value it shows,
+  // not for a line index or a time ("(line 1)", "1.5 s", "0.4-second")
+  const shows = x => /\d/.test(x.replace(/\(?line \d+\)?/gi, '').replace(/\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\s*(?:-\s*)?(?:s|sec|secs|second|seconds)\b/gi, ''));
+  const withNumbers = !/\d/.test(last) ? idea.split(/(?<=[.;])\s+/).map(x => x.trim()).filter(shows).join(' ') : '';
+  let text = [last, withNumbers].filter(Boolean).join('. ');
+  if (!text) text = idea;
+  if (!text) return '';
+  if (text.length > 600) { const cut = text.slice(0, 600), end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; ')); text = `${end > 100 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '')} …`; }
+  return `What the shot before planned to show at the cut ("…" marks where this was cut short): ${text.replace(/[.\s]+$/, '')}. Match its words and numbers where this shot shows the same thing, unless the reference or this shot's own notes say otherwise`;
+}

@@ -793,7 +793,8 @@ await test('a cut with a fact error never beats a correct cut (the Venus cut 1 v
 });
 
 await test('an approve with a fact error is not approved', async () => {
-  const facts = ['shot 2, 0.2 s: "a hundred Earths"; true: 109'];
+  // naming no shot the work plan.json has, and sharing no words with one: no shot to copy it to (#113)
+  const facts = ['"a hundred Earths"; true: 109'];
   // the re-ask approves again, with the error still listed and no notes: no valid fix
   const { run } = await job([intake, answer({ approve: true, facts })]);
   assert.equal(run.cuts[0]?.review?.approve, true);
@@ -803,6 +804,19 @@ await test('an approve with a fact error is not approved', async () => {
   );
   assert.equal(run.approved, false);
   assert.match(run.loop_end, /no valid fix after cut 1/);
+});
+
+await test('a fact error alone starts a notes round and its true value reaches that shot (#113)', async () => {
+  const fact = 'shot 2, 0.2 s: "a hundred Earths"; true: 109';
+  const { run, dir } = await job([
+    intake,
+    answer({ approve: false, facts: [fact], notes: {} }),
+    review(true),
+  ]);
+  const sent = JSON.parse(await readFile(path.join(dir, 'notes-2.json'), 'utf8')) as ReviewNotes;
+  assert.deepEqual(Object.keys(sent.shots ?? {}), ['2']);
+  assert.match(sent.shots?.['2'] ?? '', /the value is 109/);
+  assert.equal(run.rounds[0]?.kind, 'notes');
 });
 
 await test('shipped_failing counts a failing shot carried forward unchanged (the Sun cuts 2-4 shape)', async () => {

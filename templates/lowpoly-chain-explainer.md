@@ -76,6 +76,7 @@ asset text: none
 beats: hook, link, twist, payoff, loop
 required beats: hook, link, payoff, loop
 reference analysis: studio/refs/ref2
+numbers: reference
 gate balance: info
 gate alive: info
 
