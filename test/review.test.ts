@@ -283,7 +283,7 @@ await test('the packet: asset sheet, one strip per shot, every gate line, facts,
   }
   assert.match(
     text,
-    /Shot 1 \(0\.5 s, 0\.0-0\.5 s of the reel\)\. Point: The Sun is big\. Storyboard: STAGE/,
+    /Shot 1 \(0\.5 s, 0\.0-0\.5 s of the reel\)\. Point: The Sun is big\. Plan storyboard \(what the plan asked for; it may be outdated, judge the frames\): STAGE/,
   );
   assert.match(text, /narrator: "How big is it\?" \(0\.1-0\.4 s\)/);
   // the cue time is the voice's time of the word "big"; cue + 0.8 s is past the shot, so it is the shot's last frame

@@ -375,7 +375,28 @@ function readAnswer(text: string, shots: number, assetIds: readonly string[]): R
       );
     }
   }
-  return review;
+  return dropRestatedFactErrors(review);
+}
+
+const plainText = (t: string): string =>
+  t
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/**
+ * Drops a fact error whose "true" part only restates the claim (job 5 review 4: "the spoken line says X ...; true: X"):
+ * its normalised text equals the claim's or is contained in it, so it names no correction.
+ */
+export function dropRestatedFactErrors(review: Review): Review {
+  if (review.fact_errors === undefined) return review;
+  const kept = review.fact_errors.filter((e) => {
+    const at = e.search(/;\s*true\s*:/i);
+    if (at < 0) return true;
+    const truth = plainText(e.slice(at).replace(/^;\s*true\s*:/i, ''));
+    return truth === '' || !plainText(e.slice(0, at)).includes(truth);
+  });
+  return kept.length === review.fact_errors.length ? review : { ...review, fact_errors: kept };
 }
 
 function problemOf(e: unknown): string {
@@ -450,7 +471,7 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
     content.push(
       {
         type: 'text',
-        text: `Shot ${String(i + 1)} (${s.dur.toFixed(1)} s, ${s.start.toFixed(1)}-${(s.start + s.dur).toFixed(1)} s of the reel).${p.point ? ` Point: ${p.point}` : ''} Storyboard: ${p.idea}\nLines (times from the shot's start): ${lines}\nThis shot has ${cue}. ${String(frames.length)} separate vertical frames, left to right, at ${at}:`,
+        text: `Shot ${String(i + 1)} (${s.dur.toFixed(1)} s, ${s.start.toFixed(1)}-${(s.start + s.dur).toFixed(1)} s of the reel).${p.point ? ` Point: ${p.point}` : ''} Plan storyboard (what the plan asked for; it may be outdated, judge the frames): ${p.idea}\nLines (times from the shot's start): ${lines}\nThis shot has ${cue}. ${String(frames.length)} separate vertical frames, left to right, at ${at}:`,
       },
       await jpeg(file),
       {

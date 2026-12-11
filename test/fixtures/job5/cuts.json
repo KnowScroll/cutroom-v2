@@ -1,0 +1,949 @@
+[
+  {
+    "n": 1,
+    "dir": "/srv/knowscroll/cutroom-v2/var/runs/20261211-154842-why-summer-does-not-mean-nearer-to-the-s/reel-v1",
+    "template": "mirror-parable",
+    "template_sha": "e84e3943d551ac71d2e928778363bed3054c9e5297301a0cf0e17bdd211a5d78",
+    "voice_model": "gemini-tts (google/gemini-3.8-flash-tts)",
+    "film_s": 51.27,
+    "wall_s": 351,
+    "engine_cost": {
+      "story": {
+        "usd": 0.0569,
+        "tokens_in": 52535,
+        "tokens_out": 30877
+      },
+      "plan": {
+        "usd": 0.0102,
+        "tokens_in": 12965,
+        "tokens_out": 5249
+      },
+      "poses": {
+        "usd": 0.001,
+        "tokens_in": 2819,
+        "tokens_out": 114
+      },
+      "kit": {
+        "usd": 0.005,
+        "tokens_in": 5409,
+        "tokens_out": 2616
+      },
+      "assets": {
+        "usd": 0.0175,
+        "tokens_in": 21183,
+        "tokens_out": 8302
+      },
+      "sprite sheet": {
+        "usd": 0.0207,
+        "tokens_in": 31652,
+        "tokens_out": 8457
+      },
+      "shots": {
+        "usd": 0.0773,
+        "tokens_in": 98477,
+        "tokens_out": 30852
+      },
+      "voice": {
+        "usd": 0.00926,
+        "tokens_in": 0,
+        "tokens_out": 0
+      },
+      "music": {
+        "usd": 0.08,
+        "tokens_in": 0,
+        "tokens_out": 0
+      }
+    },
+    "gates": [
+      {
+        "name": "format",
+        "value": "1080x1920, 30 fps, audio, 51.27 s (timeline 51.27 s)",
+        "threshold": "1080x1920, 30 fps, audio stream, duration = timeline total +-0.1 s",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "shipped_failing",
+        "value": "shot3, shot8, shot7",
+        "threshold": "none",
+        "pass": false,
+        "mode": "block"
+      },
+      {
+        "name": "voice_pitch",
+        "value": 4.46,
+        "threshold": 4,
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "music_fit",
+        "value": false,
+        "threshold": true,
+        "pass": false,
+        "mode": "block"
+      },
+      {
+        "name": "voice_over_music",
+        "value": 12,
+        "threshold": "10-14",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "length",
+        "value": "51.27 s (file 51.27 s, film 51.27 s)",
+        "threshold": "<= 119 s",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "same_view",
+        "value": 41,
+        "threshold": "<= 14 s",
+        "pass": false,
+        "mode": "info"
+      },
+      {
+        "name": "frame0",
+        "value": 0.053,
+        "threshold": ">= 0.05",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "blank",
+        "value": 0,
+        "threshold": "none",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "balance",
+        "value": {
+          "lower_half": 0.55,
+          "centre": 0.52
+        },
+        "threshold": "lower half >= 0.33, centre 0.42-0.62",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "flat",
+        "value": 0.77,
+        "threshold": "<= 0.60",
+        "pass": false,
+        "mode": "info"
+      },
+      {
+        "name": "static_band",
+        "value": 0,
+        "threshold": "<= 14 s",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "alive",
+        "value": {
+          "gap_s": 7,
+          "still": 0.79
+        },
+        "threshold": "gap <= 3 s, still <= 0.20",
+        "pass": false,
+        "mode": "info"
+      }
+    ],
+    "review": {
+      "approve": false,
+      "summary": "The cut has a strong explanatory arc, but it cannot publish because several numerical labels contradict their columns, multiple required labels are unreadable or overlapping, the final loop does not return to the hook state, and the music-fit block gate fails.",
+      "scores": {
+        "hook": 4,
+        "clarity": 3,
+        "visual": 3,
+        "pacing": 3,
+        "audio": 2,
+        "fit": 4
+      },
+      "notes": {
+        "lines": {
+          "3": [
+            {
+              "who": "narrator",
+              "text": "Earth’s same tilted axis stays fixed."
+            },
+            {
+              "who": "narrator",
+              "text": "Sunlight shifts seasonally between hemispheres."
+            }
+          ],
+          "7": [
+            {
+              "who": "narrator",
+              "text": "Earth’s closest: ninety-one million four hundred thousand miles away."
+            },
+            {
+              "who": "narrator",
+              "text": "Farthest: ninety-four million five hundred thousand miles away."
+            }
+          ],
+          "9": [
+            {
+              "who": "narrator",
+              "text": "The axis explains it."
+            },
+            {
+              "who": "narrator",
+              "text": "Summer follows direct sunlight, not nearness."
+            }
+          ]
+        },
+        "assets": {
+          "thing": "Redraw Earth as a recognizable globe rather than a generic gridded sphere: use a circular silhouette with a visible tilted rotation axis, equator, northern and southern hemispheres, and restrained continent shapes. Keep the axis at the same fixed diagonal in every Earth shot, and make the daylight side visibly warmer only during the reveal.",
+          "small": "Make the everyday model unmistakably a miniature globe beside a flashlight: preserve the flashlight body, lens, visible beam, globe circle, equator, and tilted axis. The flashlight-facing hemisphere should brighten on “brighter,” while the opposite hemisphere stays dark; the coloured return state should reveal the axis and hidden side without changing the model’s silhouette or position."
+        },
+        "shots": {
+          "3": "0.0-6.7 s: Remove the unsupported “SMALL CASE” chip and replace it with a chip using a word spoken in this shot, such as “AXIS.” Keep the small globe and Earth fully present from frame zero, with both parallel tilted axes visibly glowing by 0.8 s. During the second line, move a clear sunlight patch onto Earth’s northern side and the corresponding small-model side rather than allowing it to remain a vague wedge.",
+          "4": "0.0-7.0 s: Keep the Sun clearly visible and separate from Earth’s pole markers so the line “North Pole tilts sunward” is visually unambiguous. Draw Earth at the June orbit position with the North Pole pointing toward the Sun, then at the December position with the South Pole pointing toward it, while the axis direction remains parallel. Remove carried “JUNE” and “DECEMBER” chips at the start of this shot; introduce each chip only on its spoken cue and avoid overlapping any other label.",
+          "5": "0.0-5.2 s: Remove the carried June and December chips before this shot begins. Show the Northern Hemisphere receiving direct rays and the Southern Hemisphere less direct light, then replace the warm northern spot with a clearly dimmer southern region on “winter.” Position “NORTH SUMMER” above the globe and “SOUTH WINTER” below it with at least 20 px between pill bounds, and do not leave an empty pill.",
+          "6": "0.0-4.3 s: On “December,” remove “NORTH SUMMER” and “SOUTH WINTER” before introducing “SOUTH SUMMER,” then on “swap” replace it with “NORTH WINTER.” The direct-light region must move from the north to the south and remain visibly brighter there; at 2.2-3.4 s show south bright and north dim with no contradictory simultaneous seasonal labels.",
+          "7": "0.0-7.0 s: Rebuild this as the number comparison rather than retaining the prior Earth graphic and seasonal labels. Use the teal 94,500,000-mile column for “FARTHEST” and the red 91,400,000-mile column for “CLOSEST,” with their heights in proportion to those values. Measure and place the two complete number-and-unit labels within x 60-1020 with no overlap, remove “NORTH WINTER” and “SOUTH SUMMER,” and keep both labels and chips readable for the full shot.",
+          "8": "0.0-8.4 s: Carry the corrected comparison from shot 7: teal 94,500,000 miles must be labeled “FARTHEST,” red 91,400,000 miles “CLOSEST.” Measure the number and “miles” separately so they cannot overlap each other or the opposite number. After the comparison, show a clean full-colour Earth at the July aphelion position with the Sun on the opposite side, keeping the July farthest point visible and holding the payoff for at least one second.",
+          "9": "0.0-6.7 s: Remove the unsupported “TILT” chip and use “AXIS,” which is spoken. During the final 0.5 seconds, remove the colour reveal, restore the hook’s monochrome small-model state, and return to the exact hook composition; the shown last frame currently remains blue, so it does not loop correctly."
+        }
+      },
+      "severity": {
+        "shot 3": "must_fix",
+        "shot 4": "must_fix",
+        "shot 5": "must_fix",
+        "shot 6": "must_fix",
+        "shot 7": "must_fix",
+        "shot 8": "must_fix",
+        "shot 9": "must_fix",
+        "lines 3": "must_fix",
+        "lines 7": "must_fix",
+        "lines 9": "must_fix",
+        "asset thing": "must_fix",
+        "asset small": "must_fix"
+      },
+      "template_patch": [],
+      "fact_errors": [
+        "shot 7, 0.1-3.3 s: The spoken claim identifies ninety-one million miles as Earth's closest distance; true: Earth's perihelion is 91,400,000 miles, so the line should say ninety-one million four hundred thousand miles.",
+        "shot 7, 3.5-6.6 s: The spoken claim identifies ninety-four million miles as Earth's farthest distance; true: Earth's aphelion is 94,500,000 miles, so the line should say ninety-four million five hundred thousand miles.",
+        "shot 7, 3.5-6.6 s: The on-screen label “CLOSEST” is placed beneath the taller 94,500,000-mile column; true: 94,500,000 miles is the farthest distance, while 91,400,000 miles is the closest.",
+        "shot 7, 3.5-6.6 s: The on-screen label “FARTHEST” is placed beneath the shorter 91,400,000-mile column; true: 91,400,000 miles is the closest distance, while 94,500,000 miles is the farthest.",
+        "shot 8, 0.1-4.2 s: The on-screen label “CLOSEST” is carried under the taller 94,500,000-mile column; true: 94,500,000 miles is the farthest distance, while 91,400,000 miles is the closest.",
+        "shot 8, 0.1-4.2 s: The on-screen label “FARTHEST” is carried under the shorter 91,400,000-mile column; true: 91,400,000 miles is the closest distance, while 94,500,000 miles is the farthest."
+      ]
+    },
+    "notes_applied": null,
+    "patch_applied": null,
+    "engine_rejections": [],
+    "shipped_failing": [
+      {
+        "step": "shot3",
+        "reason": "label \"SMALL CASE\" uses words this shot's narration never says (small, case). On-screen text only names a part, step or number that this shot's lines say, in their words; remove the label or reword it",
+        "cut": 1
+      },
+      {
+        "step": "shot8",
+        "reason": "text \"94,500,000\" overlaps text \"miles\" at lt=8.25s: give each line its own space (measure them and place them apart); text \"94,500,000\" overlaps text \"91,400,000\" at lt=8.25s: give each line its own ",
+        "cut": 1
+      },
+      {
+        "step": "shot7",
+        "reason": "text \"NORTH WINTER\" overlaps text \"94,500,000 miles\" at lt=6.85s: give each line its own space (measure them and place them apart); text \"NORTH WINTER\" overlaps text \"91,400,000 miles\" at lt=6.85s: gi",
+        "cut": 1
+      }
+    ],
+    "credits": "# Credits and posting checklist\n\n- Music: generated with Google Lyria 3 (no credit line needed)\n- Voice: synthetic (google/gemini-3.8-flash-tts): tick the AI-label toggle on Reels and TikTok.\n"
+  },
+  {
+    "n": 2,
+    "dir": "/srv/knowscroll/cutroom-v2/var/runs/20261211-154842-why-summer-does-not-mean-nearer-to-the-s/reel-v2",
+    "template": "mirror-parable",
+    "template_sha": "e84e3943d551ac71d2e928778363bed3054c9e5297301a0cf0e17bdd211a5d78",
+    "voice_model": "gemini-tts (google/gemini-3.8-flash-tts)",
+    "film_s": 53.124,
+    "wall_s": 139,
+    "engine_cost": {
+      "review round 0": {
+        "usd": 0.053,
+        "tokens_in": 40584,
+        "tokens_out": 26370
+      },
+      "voice": {
+        "usd": 0.00451,
+        "tokens_in": 0,
+        "tokens_out": 0
+      },
+      "music": {
+        "usd": 0.08,
+        "tokens_in": 0,
+        "tokens_out": 0
+      }
+    },
+    "gates": [
+      {
+        "name": "format",
+        "value": "1080x1920, 30 fps, audio, 53.12 s (timeline 53.12 s)",
+        "threshold": "1080x1920, 30 fps, audio stream, duration = timeline total +-0.1 s",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "shipped_failing",
+        "value": "shot7-rev, shot8-rev, shot3-rev",
+        "threshold": "none",
+        "pass": false,
+        "mode": "block"
+      },
+      {
+        "name": "voice_pitch",
+        "value": 4.32,
+        "threshold": 4,
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "music_fit",
+        "value": true,
+        "threshold": true,
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "voice_over_music",
+        "value": 12,
+        "threshold": "10-14",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "length",
+        "value": "53.12 s (file 53.12 s, film 53.12 s)",
+        "threshold": "<= 119 s",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "same_view",
+        "value": 53,
+        "threshold": "<= 14 s",
+        "pass": false,
+        "mode": "info"
+      },
+      {
+        "name": "frame0",
+        "value": 0.053,
+        "threshold": ">= 0.05",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "blank",
+        "value": 0,
+        "threshold": "none",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "balance",
+        "value": {
+          "lower_half": 0.58,
+          "centre": 0.52
+        },
+        "threshold": "lower half >= 0.33, centre 0.42-0.62",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "flat",
+        "value": 0.77,
+        "threshold": "<= 0.60",
+        "pass": false,
+        "mode": "info"
+      },
+      {
+        "name": "static_band",
+        "value": 0,
+        "threshold": "<= 14 s",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "alive",
+        "value": {
+          "gap_s": 8.5,
+          "still": 0.78
+        },
+        "threshold": "gap <= 3 s, still <= 0.20",
+        "pass": false,
+        "mode": "info"
+      }
+    ],
+    "review": {
+      "approve": false,
+      "summary": "The reel explains the tilted-axis reason for seasons well, but the second-number shot ships failing with swapped columns, overlapping numbers and stale labels carried over from the hemisphere shots.",
+      "scores": {
+        "hook": 3,
+        "clarity": 3,
+        "visual": 3,
+        "pacing": 3,
+        "audio": 4,
+        "fit": 4
+      },
+      "notes": {
+        "lines": {
+          "7": [
+            {
+              "who": "narrator",
+              "text": "Earth's farthest: ninety-four million five hundred thousand miles away."
+            },
+            {
+              "who": "narrator",
+              "text": "Closest: ninety-one million four hundred thousand miles away."
+            }
+          ]
+        },
+        "assets": {},
+        "shots": {
+          "7": "0.0-8.1 s: the two columns carry the wrong values against their own tags. The red column at x 380 stands under the CLOSEST chip but shows 94,500,000 miles; the teal column at x 700 stands under FARTHEST but shows 91,400,000 miles. Draw 91,400,000 miles over the CLOSEST column at x 380 (399 px tall) and 94,500,000 miles over the FARTHEST column at x 700 (420 px tall) on the shared scale, and bring the 94,500,000 number in on the word 'farthest'. Also remove the carried-over NORTH WINTER and SOUTH SUMMER chips and the Earth globe from this shot: they belong to the hemisphere shots and they overlap the numbers (NORTH WINTER overlaps '91,400,000 miles' and '94,500,000 miles' at 8.33 s). Keep each number in its own space: digits centred over its column at y 690 (column A) and y 711 (column B), the unit word 'miles' on its own line below the digits, and no other text above y 640."
+        }
+      },
+      "severity": {
+        "shot 7": "must_fix",
+        "lines 7": "must_fix"
+      },
+      "fact_errors": [
+        "shot 7, 0.1-8.1 s: the column under the CLOSEST chip shows 94,500,000 miles and the column under FARTHEST shows 91,400,000 miles; true: perihelion (closest) is 91,400,000 miles and aphelion (farthest) is 94,500,000 miles, so the on-screen values are swapped against their own labels"
+      ]
+    },
+    "notes_applied": {
+      "lines": {
+        "3": [
+          {
+            "who": "narrator",
+            "text": "Earth’s same tilted axis stays fixed."
+          },
+          {
+            "who": "narrator",
+            "text": "Sunlight shifts seasonally between hemispheres."
+          }
+        ],
+        "7": [
+          {
+            "who": "narrator",
+            "text": "Earth’s closest: ninety-one million four hundred thousand miles away."
+          },
+          {
+            "who": "narrator",
+            "text": "Farthest: ninety-four million five hundred thousand miles away."
+          }
+        ],
+        "9": [
+          {
+            "who": "narrator",
+            "text": "The axis explains it."
+          },
+          {
+            "who": "narrator",
+            "text": "Summer follows direct sunlight, not nearness."
+          }
+        ]
+      },
+      "assets": {
+        "thing": "Redraw Earth as a recognizable globe rather than a generic gridded sphere: use a circular silhouette with a visible tilted rotation axis, equator, northern and southern hemispheres, and restrained continent shapes. Keep the axis at the same fixed diagonal in every Earth shot, and make the daylight side visibly warmer only during the reveal.",
+        "small": "Make the everyday model unmistakably a miniature globe beside a flashlight: preserve the flashlight body, lens, visible beam, globe circle, equator, and tilted axis. The flashlight-facing hemisphere should brighten on “brighter,” while the opposite hemisphere stays dark; the coloured return state should reveal the axis and hidden side without changing the model’s silhouette or position."
+      },
+      "shots": {
+        "3": "0.0-6.7 s: Remove the unsupported “SMALL CASE” chip and replace it with a chip using a word spoken in this shot, such as “AXIS.” Keep the small globe and Earth fully present from frame zero, with both parallel tilted axes visibly glowing by 0.8 s. During the second line, move a clear sunlight patch onto Earth’s northern side and the corresponding small-model side rather than allowing it to remain a vague wedge.",
+        "4": "0.0-7.0 s: Keep the Sun clearly visible and separate from Earth’s pole markers so the line “North Pole tilts sunward” is visually unambiguous. Draw Earth at the June orbit position with the North Pole pointing toward the Sun, then at the December position with the South Pole pointing toward it, while the axis direction remains parallel. Remove carried “JUNE” and “DECEMBER” chips at the start of this shot; introduce each chip only on its spoken cue and avoid overlapping any other label.",
+        "5": "0.0-5.2 s: Remove the carried June and December chips before this shot begins. Show the Northern Hemisphere receiving direct rays and the Southern Hemisphere less direct light, then replace the warm northern spot with a clearly dimmer southern region on “winter.” Position “NORTH SUMMER” above the globe and “SOUTH WINTER” below it with at least 20 px between pill bounds, and do not leave an empty pill.",
+        "6": "0.0-4.3 s: On “December,” remove “NORTH SUMMER” and “SOUTH WINTER” before introducing “SOUTH SUMMER,” then on “swap” replace it with “NORTH WINTER.” The direct-light region must move from the north to the south and remain visibly brighter there; at 2.2-3.4 s show south bright and north dim with no contradictory simultaneous seasonal labels.",
+        "7": "0.0-7.0 s: Rebuild this as the number comparison rather than retaining the prior Earth graphic and seasonal labels. Use the teal 94,500,000-mile column for “FARTHEST” and the red 91,400,000-mile column for “CLOSEST,” with their heights in proportion to those values. Measure and place the two complete number-and-unit labels within x 60-1020 with no overlap, remove “NORTH WINTER” and “SOUTH SUMMER,” and keep both labels and chips readable for the full shot.\nThe review says this is wrong: shot 7, 0.1-3.3 s: The spoken claim identifies ninety-one million miles as Earth's closest distance; it says the value is Earth's perihelion is 91,400,000 miles, so the line should say ninety-one million four hundred thousand miles..\nThe review says this is wrong: shot 7, 3.5-6.6 s: The spoken claim identifies ninety-four million miles as Earth's farthest distance; it says the value is Earth's aphelion is 94,500,000 miles, so the line should say ninety-four million five hundred thousand miles..\nThe review says this is wrong: shot 7, 3.5-6.6 s: The on-screen label “CLOSEST” is placed beneath the taller 94,500,000-mile column; it says the value is 94,500,000 miles is the farthest distance, while 91,400,000 miles is the closest..\nThe review says this is wrong: shot 7, 3.5-6.6 s: The on-screen label “FARTHEST” is placed beneath the shorter 91,400,000-mile column; it says the value is 91,400,000 miles is the closest distance, while 94,500,000 miles is the farthest..",
+        "8": "0.0-8.4 s: Carry the corrected comparison from shot 7: teal 94,500,000 miles must be labeled “FARTHEST,” red 91,400,000 miles “CLOSEST.” Measure the number and “miles” separately so they cannot overlap each other or the opposite number. After the comparison, show a clean full-colour Earth at the July aphelion position with the Sun on the opposite side, keeping the July farthest point visible and holding the payoff for at least one second.\nThe review says this is wrong: shot 8, 0.1-4.2 s: The on-screen label “CLOSEST” is carried under the taller 94,500,000-mile column; it says the value is 94,500,000 miles is the farthest distance, while 91,400,000 miles is the closest..\nThe review says this is wrong: shot 8, 0.1-4.2 s: The on-screen label “FARTHEST” is carried under the shorter 91,400,000-mile column; it says the value is 91,400,000 miles is the closest distance, while 94,500,000 miles is the farthest..",
+        "9": "0.0-6.7 s: Remove the unsupported “TILT” chip and use “AXIS,” which is spoken. During the final 0.5 seconds, remove the colour reveal, restore the hook’s monochrome small-model state, and return to the exact hook composition; the shown last frame currently remains blue, so it does not loop correctly."
+      }
+    },
+    "patch_applied": null,
+    "engine_rejections": [],
+    "shipped_failing": [
+      {
+        "step": "shot7-rev",
+        "reason": "text \"NORTH WINTER\" overlaps text \"91,400,000 miles\" at lt=8.33s: give each line its own space (measure them and place them apart); text \"NORTH WINTER\" overlaps text \"94,500,000 miles\" at lt=8.33s: gi; the previous code fails too: text \"NORTH WINTER\" overlaps text \"94,500,000 miles\" at lt=8.33s: give each line its own space (measure them and place them apart); text \"NORTH WINTER\" overlaps text \"91,400,000 miles\" at lt=8.33s: gi",
+        "cut": 2
+      },
+      {
+        "step": "shot8-rev",
+        "reason": "text \"94,500,000\" overlaps text \"91,400,000\" at lt=4.62s: give each line its own space (measure them and place them apart); the label \"94,500,000 miles\" is carried across the cut at x 380, y 690 (the ; the previous code fails too: text \"94,500,000\" overlaps text \"miles\" at lt=8.25s: give each line its own space (measure them and place them apart); text \"94,500,000\" overlaps text \"91,400,000\" at lt=8.25s: give each line its own ",
+        "cut": 2
+      },
+      {
+        "step": "shot3-rev",
+        "reason": "\"small\" (x 116 to 355, y 964 to 1241) covers 41% of \"figure\" (x 298 to 369, y 1094 to 1240) at lt=2.16s, so it hides it: give each thing its own place (scale them together and move them apart). If one; the previous code fails too: label \"SMALL CASE\" uses words this shot's narration never says (small, case). On-screen text only names a part, step or number that this shot's lines say, in their words; remove the label or reword it",
+        "cut": 2
+      }
+    ],
+    "credits": "# Credits and posting checklist\n\n- Music: generated with Google Lyria 3 (no credit line needed)\n- Voice: synthetic (google/gemini-3.8-flash-tts): tick the AI-label toggle on Reels and TikTok.\n"
+  },
+  {
+    "n": 3,
+    "dir": "/srv/knowscroll/cutroom-v2/var/runs/20261211-154842-why-summer-does-not-mean-nearer-to-the-s/reel-v3",
+    "template": "mirror-parable",
+    "template_sha": "e84e3943d551ac71d2e928778363bed3054c9e5297301a0cf0e17bdd211a5d78",
+    "voice_model": "gemini-tts (google/gemini-3.8-flash-tts)",
+    "film_s": 53.704,
+    "wall_s": 77,
+    "engine_cost": {
+      "review round 0": {
+        "usd": 0.0087,
+        "tokens_in": 4138,
+        "tokens_out": 4598
+      },
+      "voice": {
+        "usd": 0.00211,
+        "tokens_in": 0,
+        "tokens_out": 0
+      },
+      "music": {
+        "usd": 0,
+        "tokens_in": 0,
+        "tokens_out": 0
+      }
+    },
+    "gates": [
+      {
+        "name": "format",
+        "value": "1080x1920, 30 fps, audio, 53.70 s (timeline 53.70 s)",
+        "threshold": "1080x1920, 30 fps, audio stream, duration = timeline total +-0.1 s",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "shipped_failing",
+        "value": "shot7-rev, shot8-rev (from cut 2), shot3-rev (from cut 2)",
+        "threshold": "none",
+        "pass": false,
+        "mode": "block"
+      },
+      {
+        "name": "voice_pitch",
+        "value": 4.34,
+        "threshold": 4,
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "music_fit",
+        "value": true,
+        "threshold": true,
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "voice_over_music",
+        "value": 12,
+        "threshold": "10-14",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "length",
+        "value": "53.70 s (file 53.70 s, film 53.70 s)",
+        "threshold": "<= 119 s",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "same_view",
+        "value": 54,
+        "threshold": "<= 14 s",
+        "pass": false,
+        "mode": "info"
+      },
+      {
+        "name": "frame0",
+        "value": 0.053,
+        "threshold": ">= 0.05",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "blank",
+        "value": 0,
+        "threshold": "none",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "balance",
+        "value": {
+          "lower_half": 0.58,
+          "centre": 0.53
+        },
+        "threshold": "lower half >= 0.33, centre 0.42-0.62",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "flat",
+        "value": 0.77,
+        "threshold": "<= 0.60",
+        "pass": false,
+        "mode": "info"
+      },
+      {
+        "name": "static_band",
+        "value": 0,
+        "threshold": "<= 14 s",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "alive",
+        "value": {
+          "gap_s": 6.6,
+          "still": 0.78
+        },
+        "threshold": "gap <= 3 s, still <= 0.20",
+        "pass": false,
+        "mode": "info"
+      }
+    ],
+    "review": {
+      "approve": false,
+      "summary": "The scientific premise is clear, but the cut is not publishable because the number sequence swaps the nearest and farthest columns and their labels, and several shipped-failing overlap and carry-across defects remain visible.",
+      "scores": {
+        "hook": 3,
+        "clarity": 3,
+        "visual": 3,
+        "pacing": 3,
+        "audio": 4,
+        "fit": 3
+      },
+      "notes": {
+        "lines": {
+          "7": [
+            {
+              "who": "narrator",
+              "text": "Earth's farthest: ninety-four million five hundred thousand miles away."
+            },
+            {
+              "who": "narrator",
+              "text": "Closest: ninety-one million four hundred thousand miles away."
+            }
+          ],
+          "8": [
+            {
+              "who": "narrator",
+              "text": "Earth is farthest in July; Northern Hemisphere summer continues."
+            },
+            {
+              "who": "narrator",
+              "text": "Distance cannot cause seasons."
+            }
+          ]
+        },
+        "assets": {
+          "thing": "Redraw the globe so the visible seasonal illumination is a true surface-aligned hemisphere rather than a floating olive circle: the sunward half should be filled with the reveal glow while the opposite hemisphere stays dark, and the tilted axis must terminate exactly at the north and south pole points. Keep the equatorial and longitude lines subordinate to the surface boundary.",
+          "small": "Make the flashlight-facing hemisphere visibly brighter as a shape-hugging near-white region beginning at the flashlight-facing limb, while the far side remains dark; in the colour return state, apply the blue-teal reveal only to the hidden or non-sunward half and preserve the same globe, axis angle, base, and proportions used in the hook and split."
+        },
+        "shots": {
+          "3": "0.0-7.2 s: Move the small model farther left and slightly up so it no longer overlaps the glowing figure; put the figure around x 285, y 1165 and the small globe around x 245, y 1030, or reduce both to preserve separation. Replace the SMALL CASE tag with a tag whose words occur in this shot's narration, such as EARTH'S AXIS, or remove it. Keep the two models' axes parallel and clearly corresponding.",
+          "4": "0.0-7.0 s: Keep Earth fully inside x 80-1000 throughout the orbital move; in the later frames the globe is clipped by the right frame edge. Scale or translate the December Earth left so the complete sphere, both poles, and the axis remain visible. Make the Sun and the relevant pole visibly face each other in June, then the opposite pole in December, rather than merely glowing a point.",
+          "5": "0.0-5.2 s: Replace the floating olive oval with a hemisphere-shaped illumination bounded by Earth's surface and equator. Place NORTH SUMMER above the globe without touching it, and SOUTH WINTER below or to the side of the southern hemisphere. The stronger northern light must begin on the word summer and remain visibly opposite the dimmer south.",
+          "6": "0.0-4.3 s: Move the southward sunlight onto the southern hemisphere by the December cue and make it visibly stronger there; the cue-plus-0.8-second frame still looks nearly uniformly dim except for the SOUTH SUMMER tag. Place NORTH WINTER and SOUTH SUMMER apart from the globe and from each other, and keep both for the final hold.",
+          "7": "0.0-9.1 s: Rebuild the number shot from a clean first frame with only the plate and column A. On the farthest cue, make the taller 420 px column at x 380 rise with the full readable label 94,500,000 miles and the FARTHEST tag; on the closest cue, add the shorter 399 px column at x 700 with 91,400,000 miles and the CLOSEST tag. Remove all carried NORTH WINTER and SOUTH SUMMER labels from the number scene, keep the two numeric labels horizontally separated, and hold both complete columns and tags through the final frame.",
+          "8": "0.0-8.4 s: Replace the overlapping carried number stack with two separated columns and labels: 94,500,000 miles centered above the taller FARTHEST column at x 380, and 91,400,000 miles centered above the shorter CLOSEST column at x 700, each with its unit on a separate line. Do not overprint the unit words. Then reveal Earth only after the comparison is complete, with the July aphelion point visibly opposite the January perihelion point and a clear July tag beside the farthest point; hold that composition through the end."
+        }
+      },
+      "severity": {
+        "shot 3": "must_fix",
+        "shot 4": "must_fix",
+        "shot 5": "must_fix",
+        "shot 6": "must_fix",
+        "shot 7": "must_fix",
+        "shot 8": "must_fix",
+        "lines 7": "must_fix",
+        "lines 8": "must_fix",
+        "asset thing": "must_fix",
+        "asset small": "must_fix"
+      },
+      "template_patch": [],
+      "fact_errors": [
+        "shot 7, 0.1-8.7 s: The first line says Earth's farthest distance is ninety-four million five hundred thousand miles while the visible column and tag identify 94,500,000 miles as farthest, but the storyboard places that same value in column A; the later line says the closest distance is ninety-one million four hundred thousand miles while column B visibly shows 91,400,000 miles, yet the storyboard assigns the 399 px column to 91,400,000 and labels it farthest; true: 94,500,000 miles is the farthest distance (aphelion), 91,400,000 miles is the closest distance (perihelion), and the taller column must correspond to 94,500,000 miles.",
+        "shot 7, 0.1-8.7 s: The visible labels say FARTHEST under the taller 94,500,000-mile column and CLOSEST under the shorter 91,400,000-mile column, but the shot's storyboard assigns the first column to farthest while also placing 91,400,000 miles in the shorter farthest-labelled column; true: the 420 px column should be labeled FARTHEST with 94,500,000 miles and the 399 px column should be labeled CLOSEST with 91,400,000 miles."
+      ]
+    },
+    "notes_applied": {
+      "lines": {
+        "7": [
+          {
+            "who": "narrator",
+            "text": "Earth's farthest: ninety-four million five hundred thousand miles away."
+          },
+          {
+            "who": "narrator",
+            "text": "Closest: ninety-one million four hundred thousand miles away."
+          }
+        ]
+      },
+      "assets": {},
+      "shots": {
+        "7": "0.0-8.1 s: the two columns carry the wrong values against their own tags. The red column at x 380 stands under the CLOSEST chip but shows 94,500,000 miles; the teal column at x 700 stands under FARTHEST but shows 91,400,000 miles. Draw 91,400,000 miles over the CLOSEST column at x 380 (399 px tall) and 94,500,000 miles over the FARTHEST column at x 700 (420 px tall) on the shared scale, and bring the 94,500,000 number in on the word 'farthest'. Also remove the carried-over NORTH WINTER and SOUTH SUMMER chips and the Earth globe from this shot: they belong to the hemisphere shots and they overlap the numbers (NORTH WINTER overlaps '91,400,000 miles' and '94,500,000 miles' at 8.33 s). Keep each number in its own space: digits centred over its column at y 690 (column A) and y 711 (column B), the unit word 'miles' on its own line below the digits, and no other text above y 640.\nThe review says this is wrong: shot 7, 0.1-8.1 s: the column under the CLOSEST chip shows 94,500,000 miles and the column under FARTHEST shows 91,400,000 miles; it says the value is perihelion (closest) is 91,400,000 miles and aphelion (farthest) is 94,500,000 miles, so the on-screen values are swapped against their own labels."
+      }
+    },
+    "patch_applied": null,
+    "engine_rejections": [],
+    "shipped_failing": [
+      {
+        "step": "shot7-rev",
+        "reason": "text \"NORTH WINTER\" overlaps text \"94,500,000 miles\" at lt=8.91s: give each line its own space (measure them and place them apart); text \"NORTH WINTER\" overlaps text \"91,400,000 miles\" at lt=8.91s: gi; the previous code fails too: text \"NORTH WINTER\" overlaps text \"94,500,000 miles\" at lt=8.91s: give each line its own space (measure them and place them apart); text \"NORTH WINTER\" overlaps text \"91,400,000 miles\" at lt=8.91s: gi",
+        "cut": 3
+      },
+      {
+        "step": "shot8-rev",
+        "reason": "text \"94,500,000\" overlaps text \"91,400,000\" at lt=4.62s: give each line its own space (measure them and place them apart); the label \"94,500,000 miles\" is carried across the cut at x 380, y 690 (the ; the previous code fails too: text \"94,500,000\" overlaps text \"miles\" at lt=8.25s: give each line its own space (measure them and place them apart); text \"94,500,000\" overlaps text \"91,400,000\" at lt=8.25s: give each line its own ",
+        "cut": 2
+      },
+      {
+        "step": "shot3-rev",
+        "reason": "\"small\" (x 116 to 355, y 964 to 1241) covers 41% of \"figure\" (x 298 to 369, y 1094 to 1240) at lt=2.16s, so it hides it: give each thing its own place (scale them together and move them apart). If one; the previous code fails too: label \"SMALL CASE\" uses words this shot's narration never says (small, case). On-screen text only names a part, step or number that this shot's lines say, in their words; remove the label or reword it",
+        "cut": 2
+      }
+    ],
+    "credits": "# Credits and posting checklist\n\n- Music: generated with Google Lyria 3 (no credit line needed)\n- Voice: synthetic (google/gemini-3.8-flash-tts): tick the AI-label toggle on Reels and TikTok.\n"
+  },
+  {
+    "n": 4,
+    "dir": "/srv/knowscroll/cutroom-v2/var/runs/20261211-154842-why-summer-does-not-mean-nearer-to-the-s/reel-v4",
+    "template": "mirror-parable",
+    "template_sha": "e84e3943d551ac71d2e928778363bed3054c9e5297301a0cf0e17bdd211a5d78",
+    "voice_model": "gemini-tts (google/gemini-3.8-flash-tts)",
+    "film_s": 53.598,
+    "wall_s": 91,
+    "engine_cost": {
+      "review round 0": {
+        "usd": 0.0564,
+        "tokens_in": 62680,
+        "tokens_out": 25615
+      },
+      "voice": {
+        "usd": 0.0015,
+        "tokens_in": 0,
+        "tokens_out": 0
+      },
+      "music": {
+        "usd": 0,
+        "tokens_in": 0,
+        "tokens_out": 0
+      }
+    },
+    "gates": [
+      {
+        "name": "format",
+        "value": "1080x1920, 30 fps, audio, 53.60 s (timeline 53.60 s)",
+        "threshold": "1080x1920, 30 fps, audio stream, duration = timeline total +-0.1 s",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "shipped_failing",
+        "value": "shot7-rev, shot3-rev, shot8-rev",
+        "threshold": "none",
+        "pass": false,
+        "mode": "block"
+      },
+      {
+        "name": "voice_pitch",
+        "value": 4.33,
+        "threshold": 4,
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "music_fit",
+        "value": true,
+        "threshold": true,
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "voice_over_music",
+        "value": 12,
+        "threshold": "10-14",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "length",
+        "value": "53.60 s (file 53.60 s, film 53.60 s)",
+        "threshold": "<= 119 s",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "same_view",
+        "value": 23,
+        "threshold": "<= 14 s",
+        "pass": false,
+        "mode": "info"
+      },
+      {
+        "name": "frame0",
+        "value": 0.053,
+        "threshold": ">= 0.05",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "blank",
+        "value": 0,
+        "threshold": "none",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "balance",
+        "value": {
+          "lower_half": 0.54,
+          "centre": 0.52
+        },
+        "threshold": "lower half >= 0.33, centre 0.42-0.62",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "flat",
+        "value": 0.8,
+        "threshold": "<= 0.60",
+        "pass": false,
+        "mode": "info"
+      },
+      {
+        "name": "static_band",
+        "value": 0,
+        "threshold": "<= 14 s",
+        "pass": true,
+        "mode": "block"
+      },
+      {
+        "name": "alive",
+        "value": {
+          "gap_s": 8.4,
+          "still": 0.78
+        },
+        "threshold": "gap <= 3 s, still <= 0.20",
+        "pass": false,
+        "mode": "info"
+      }
+    ],
+    "review": {
+      "approve": false,
+      "summary": "The science is mostly sound, but the cut is not publishable because several numeric comparisons and the June-to-December orbit are visibly wrong, while blocking overlap and continuity failures remain in shots 3, 7, and 8.",
+      "scores": {
+        "hook": 3,
+        "clarity": 3,
+        "visual": 3,
+        "pacing": 3,
+        "audio": 4,
+        "fit": 4
+      },
+      "notes": {
+        "lines": {
+          "7": [
+            {
+              "who": "narrator",
+              "text": "Earth's farthest: ninety-four million five hundred thousand miles away."
+            },
+            {
+              "who": "narrator",
+              "text": "Closest: ninety-one million four hundred thousand miles away."
+            }
+          ]
+        },
+        "assets": {
+          "thing": "Redraw Earth as a clearly recognizable globe with a thin tilted axis through both poles, an equator boundary, and a smaller inset Sun or light source. In shots 4-6, show the North Pole and South Pole as distinct endpoints so the pole that tilts sunward is readable without relying on the chip."
+        },
+        "shots": {
+          "3": "At 0.0-6.9 s, stop the small globe from covering the figure: move the small case fully into the left half, centered near x 230 and no farther right than x 300, and move the figure to x 350 or remove it from the split. Keep the small globe, Earth, axes, and matching labels fully separated; the current small globe overlaps about 41 percent of the figure.",
+          "4": "At 0.1-6.7 s, rebuild the orbital diagram so the Sun is clearly visible at the left, Earth begins at a June position below-left of the Sun with the North Pole tilted toward it, then travels to a December position above-right with the South Pole tilted toward the Sun. The current frames show Earth filling the orbital path and the pole-to-Sun relationship is not readable.",
+          "5": "At 2.40-4.8 s, show the equatorial division and direct-light relationship without covering the globe: keep NORTH SUMMER above the globe and move SOUTH WINTER to the lower-right outside the globe outline. The full-size frame places NORTH SUMMER across the top of Earth and SOUTH WINTER directly on its lower-right edge.",
+          "7": "At 0.1-8.7 s, remove the large Earth/orbit behind the distance columns so the comparison reads as distance bars rather than bars laid over a globe. Put 94,500,000 miles over the taller left column with FARTHEST beneath it, and 91,400,000 miles over the shorter right column with CLOSEST beneath it. Keep both number strings fully inside x 80-1000 and separate them by at least 40 px.",
+          "8": "At 0.1-4.7 s, carry the corrected column identities and positions from shot 7 exactly: taller left column is 94,500,000 miles and FARTHEST, shorter right column is 91,400,000 miles and CLOSEST. Move the two number strings apart so they never overlap, and preserve each chip through the cut. At about 1.6 s, show the July Earth/orbit payoff with the JULY label visible immediately on the spoken cue; the current label appears about four seconds late."
+        }
+      },
+      "severity": {
+        "shot 3": "must_fix",
+        "shot 4": "must_fix",
+        "shot 5": "must_fix",
+        "shot 7": "must_fix",
+        "shot 8": "must_fix",
+        "lines 7": "must_fix",
+        "asset thing": "must_fix"
+      },
+      "template_patch": [],
+      "fact_errors": [
+        "shot 7, 0.1-8.7 s: the visual assigns 94,500,000 miles to the column labeled FARTHEST and 91,400,000 miles to the column labeled CLOSEST, but the storyboard also assigns the 94,500,000-mile FARTHEST value to column A while labeling that column CLOSEST; true: 94,500,000 miles is the farthest distance and 91,400,000 miles is the closest distance",
+        "shot 7, 0.1-8.7 s: the spoken line says Earth's farthest distance is ninety-four million five hundred thousand miles, while the reference gives 94,500,000 miles; true: ninety-four million five hundred thousand miles",
+        "shot 8, 0.1-4.7 s: the carried comparison labels 91,400,000 miles as CLOSEST and 94,500,000 miles as FARTHEST, but the displayed number positions are crossed and overlap; true: the taller left column is 94,500,000 miles and FARTHEST, and the shorter right column is 91,400,000 miles and CLOSEST"
+      ]
+    },
+    "notes_applied": {
+      "lines": {
+        "7": [
+          {
+            "who": "narrator",
+            "text": "Earth's farthest: ninety-four million five hundred thousand miles away."
+          },
+          {
+            "who": "narrator",
+            "text": "Closest: ninety-one million four hundred thousand miles away."
+          }
+        ],
+        "8": [
+          {
+            "who": "narrator",
+            "text": "Earth is farthest in July; Northern Hemisphere summer continues."
+          },
+          {
+            "who": "narrator",
+            "text": "Distance cannot cause seasons."
+          }
+        ]
+      },
+      "assets": {
+        "thing": "Redraw the globe so the visible seasonal illumination is a true surface-aligned hemisphere rather than a floating olive circle: the sunward half should be filled with the reveal glow while the opposite hemisphere stays dark, and the tilted axis must terminate exactly at the north and south pole points. Keep the equatorial and longitude lines subordinate to the surface boundary.",
+        "small": "Make the flashlight-facing hemisphere visibly brighter as a shape-hugging near-white region beginning at the flashlight-facing limb, while the far side remains dark; in the colour return state, apply the blue-teal reveal only to the hidden or non-sunward half and preserve the same globe, axis angle, base, and proportions used in the hook and split."
+      },
+      "shots": {
+        "3": "0.0-7.2 s: Move the small model farther left and slightly up so it no longer overlaps the glowing figure; put the figure around x 285, y 1165 and the small globe around x 245, y 1030, or reduce both to preserve separation. Replace the SMALL CASE tag with a tag whose words occur in this shot's narration, such as EARTH'S AXIS, or remove it. Keep the two models' axes parallel and clearly corresponding.",
+        "4": "0.0-7.0 s: Keep Earth fully inside x 80-1000 throughout the orbital move; in the later frames the globe is clipped by the right frame edge. Scale or translate the December Earth left so the complete sphere, both poles, and the axis remain visible. Make the Sun and the relevant pole visibly face each other in June, then the opposite pole in December, rather than merely glowing a point.",
+        "5": "0.0-5.2 s: Replace the floating olive oval with a hemisphere-shaped illumination bounded by Earth's surface and equator. Place NORTH SUMMER above the globe without touching it, and SOUTH WINTER below or to the side of the southern hemisphere. The stronger northern light must begin on the word summer and remain visibly opposite the dimmer south.",
+        "6": "0.0-4.3 s: Move the southward sunlight onto the southern hemisphere by the December cue and make it visibly stronger there; the cue-plus-0.8-second frame still looks nearly uniformly dim except for the SOUTH SUMMER tag. Place NORTH WINTER and SOUTH SUMMER apart from the globe and from each other, and keep both for the final hold.",
+        "7": "0.0-9.1 s: Rebuild the number shot from a clean first frame with only the plate and column A. On the farthest cue, make the taller 420 px column at x 380 rise with the full readable label 94,500,000 miles and the FARTHEST tag; on the closest cue, add the shorter 399 px column at x 700 with 91,400,000 miles and the CLOSEST tag. Remove all carried NORTH WINTER and SOUTH SUMMER labels from the number scene, keep the two numeric labels horizontally separated, and hold both complete columns and tags through the final frame.\nThe review says this is wrong: shot 7, 0.1-8.7 s: The first line says Earth's farthest distance is ninety-four million five hundred thousand miles while the visible column and tag identify 94,500,000 miles as farthest, but the storyboard places that same value in column A; the later line says the closest distance is ninety-one million four hundred thousand miles while column B visibly shows 91,400,000 miles, yet the storyboard assigns the 399 px column to 91,400,000 and labels it farthest; it says the value is 94,500,000 miles is the farthest distance (aphelion), 91,400,000 miles is the closest distance (perihelion), and the taller column must correspond to 94,500,000 miles..\nThe review says this is wrong: shot 7, 0.1-8.7 s: The visible labels say FARTHEST under the taller 94,500,000-mile column and CLOSEST under the shorter 91,400,000-mile column, but the shot's storyboard assigns the first column to farthest while also placing 91,400,000 miles in the shorter farthest-labelled column; it says the value is the 420 px column should be labeled FARTHEST with 94,500,000 miles and the 399 px column should be labeled CLOSEST with 91,400,000 miles.. Show only numbers the reference states, or leave the number out (not in the reference: 420, 399).",
+        "8": "0.0-8.4 s: Replace the overlapping carried number stack with two separated columns and labels: 94,500,000 miles centered above the taller FARTHEST column at x 380, and 91,400,000 miles centered above the shorter CLOSEST column at x 700, each with its unit on a separate line. Do not overprint the unit words. Then reveal Earth only after the comparison is complete, with the July aphelion point visibly opposite the January perihelion point and a clear July tag beside the farthest point; hold that composition through the end."
+      }
+    },
+    "patch_applied": null,
+    "engine_rejections": [],
+    "shipped_failing": [
+      {
+        "step": "shot7-rev",
+        "reason": "the label \"CLOSEST\" is carried across the cut at x 380, y 1296 (the next shot starts with it so), but your last frame (lt=9.01s) does not show it in full: keep it exactly so through the last frame; th; the previous code fails too: text \"NORTH WINTER\" overlaps text \"94,500,000 miles\" at lt=8.91s: give each line its own space (measure them and place them apart); text \"NORTH WINTER\" overlaps text \"91,400,000 miles\" at lt=8.91s: gi",
+        "cut": 4
+      },
+      {
+        "step": "shot3-rev",
+        "reason": "\"small\" (x 116 to 355, y 964 to 1241) covers 41% of \"figure\" (x 298 to 369, y 1094 to 1240) at lt=2.16s, so it hides it: give each thing its own place (scale them together and move them apart). If one; the previous code fails too: \"small\" (x 116 to 355, y 964 to 1241) covers 41% of \"figure\" (x 298 to 369, y 1094 to 1240) at lt=2.16s, so it hides it: give each thing its own place (scale them together and move them apart). If one",
+        "cut": 4
+      },
+      {
+        "step": "shot8-rev",
+        "reason": "text \"94,500,000\" overlaps text \"91,400,000\" at lt=4.56s: give each line its own space (measure them and place them apart); the label \"JULY\" appears at lt=5.7s, 4.1 s after the voice starts saying \"ju; the previous code fails too: text \"94,500,000\" overlaps text \"91,400,000\" at lt=4.56s: give each line its own space (measure them and place them apart); the label \"94,500,000 miles\" is carried across the cut at x 380, y 690 (the ",
+        "cut": 4
+      }
+    ],
+    "credits": "# Credits and posting checklist\n\n- Music: generated with Google Lyria 3 (no credit line needed)\n- Voice: synthetic (google/gemini-3.8-flash-tts): tick the AI-label toggle on Reels and TikTok.\n"
+  }
+]
