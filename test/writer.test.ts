@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { test } from 'node:test';
 import {
   createWriter,
   factErrors,
   keepSupplied,
+  lineNoteErrors,
   numbersNotInSource,
   padding,
   pinSupplied,
@@ -2419,4 +2422,46 @@ await test('long ids: facts-answer adds a supplied fact by its alias', async () 
   assert.equal(story.facts.filter((x) => x.id === hair.id).length, 1);
   assert.equal(story.facts.find((x) => x.id === hair.id)?.text, hair.text);
   assert.ok(!story.facts.some((x) => /^s\d$/.test(x.id)));
+});
+
+// Issue 114: job 4's review took the script from 91 budgeted words to 136, one shot at a time, with only a soft warning each time.
+// plan.json is the cut the review was applied to (13, 12 and 26 words in shots 5 to 7), notes-3.json the review's new lines.
+await test('review lines more than 15% past the word budget are refused; within-budget ones are accepted', async () => {
+  const dir = path.join(import.meta.dirname, 'fixtures', 'haemoglobin');
+  const plan = JSON.parse(await readFile(path.join(dir, 'plan.json'), 'utf8')) as Plan;
+  const notes = JSON.parse(await readFile(path.join(dir, 'notes-3.json'), 'utf8')) as {
+    lines: Record<string, Line[]>;
+  };
+  const budget = 91; // the run's own "over its budget of about 91"
+  type Err = string & { soft?: true }; // errors are strings, soft ones String objects with soft: true
+  type Line = { who: string; text: string };
+  type Plan = {
+    brief: string;
+    story: { facts: { id: string; text: string }[] };
+    shots: { cue: { word: string }; lines: Line[] }[];
+  };
+  const over = (k: number, lines: Line[]) =>
+    (
+      lineNoteErrors(plan.shots, k - 1, lines, plan.story.facts, budget, plan.brief) as Err[]
+    ).filter((e) => e.includes('budget'));
+  for (const k of [5, 6, 7]) {
+    const errs = over(k, notes.lines[String(k)] as Line[]);
+    assert.equal(errs.length, 1, `shot ${String(k)}`);
+    assert.equal(errs[0]?.soft, undefined, `shot ${String(k)} is refused`);
+  }
+  // the lines the shot already has are accepted
+  for (const k of [5, 6, 7])
+    assert.deepEqual(over(k, (plan.shots[k - 1] as Plan['shots'][number]).lines), []);
+  // the script is 103 words; one more is 104, inside 91 x 1.15 = 104.65: at most a soft warning
+  const old = (plan.shots[4] as Plan['shots'][number]).lines;
+  const first = old[0] as Line;
+  const wordy = [{ ...first, text: `${first.text} too` }, ...old.slice(1)];
+  const soft = over(5, wordy);
+  assert.equal(soft.length, 1, 'one soft warning in the 5 to 15% band');
+  assert.equal(soft[0]?.soft, true);
+  // the refusal names the limit for the shot, so the next round can write to it
+  assert.match(
+    String(over(5, notes.lines['5'] as Line[])[0] ?? ''),
+    /keep this shot's lines to at most \d+ words/,
+  );
 });
