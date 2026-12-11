@@ -119,13 +119,18 @@ function sha256(data: string | Buffer): string {
  * cut 2, with 1), then within the length cap (a cut over it never beats one within it), then fewest blocking FAILs, then
  * fewest must-fix notes, then the highest score sum (an unreviewed cut has none).
  */
-function compareCuts(a: CutRecord, b: CutRecord): number {
+function compareCuts(a: CutRecord, b: CutRecord, ignoreTemplatePatch = false): number {
+  // a template patch counts as a must-fix note; grading a patch (design §5.3) must not count the patch it asked for
+  const mustFix = (c: CutRecord): number =>
+    c.review === null
+      ? 0
+      : mustFixNotes(c.review).filter((k) => !ignoreTemplatePatch || k !== 'template patch').length;
   const keys = (c: CutRecord): number[] => [
     isApproved(c) ? 0 : 1,
     factErrors(c).length,
     c.gates.some((g) => g.name === 'length' && !g.pass) ? 1 : 0,
     blockingFails(c),
-    c.review === null ? 0 : mustFixNotes(c.review).length,
+    mustFix(c),
     -(scoreSum(c) ?? 0),
   ];
   const ka = keys(a);
@@ -1131,6 +1136,13 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
           scores: review.scores,
           summary: review.summary,
         });
+        if (reviewed.restated.length > 0) {
+          await event('review', 'review.fact_error_restated', {
+            cut: n,
+            errors: reviewed.restated,
+            why: 'the true part restated the claim; the review was asked once more and its second answer kept',
+          });
+        }
         log(`review ${String(n)}: ${review.approve ? 'approve' : 'fixes wanted'}`);
       }
       // recordNextCut rewrites the entry's `next`, so a resume may repeat it
@@ -1144,7 +1156,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
         });
         // design §5.3: a patch stays only if the cut it made ranks better than the cut that asked for it; one that
         // does not is undone when the job ends (revertUnkept), since this job's later cuts resume from its checkpoints
-        patched.kept = compareCuts(record, asked) < 0;
+        patched.kept = compareCuts(record, asked, true) < 0;
         await event('round', 'patch.graded', {
           k: patched.k,
           cut: n,

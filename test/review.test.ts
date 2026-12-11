@@ -600,3 +600,27 @@ await test('rereviewCut reviews a recorded cut again into review-<n>-rerun.json 
     await fake.close();
   }
 });
+
+await test('a fact error whose true part restates the claim is asked once more; the second answer is kept as given (#122)', async () => {
+  const infoOnly = gates.filter((g) => g.name !== 'shipped_failing');
+  const restating = {
+    ...valid,
+    fact_errors: [
+      "shot 2, 0.1-3.3 s: the line says Earth's farthest distance is 94,500,000 miles; true: 94,500,000 miles",
+    ],
+  };
+  const same = await review([answer(restating), answer(restating)], infoOnly);
+  const r = ok(same.result);
+  assert.equal(same.bodies.length, 2, 'asked once, never twice');
+  assert.deepEqual(r.restated, restating.fact_errors);
+  assert.deepEqual(r.review.fact_errors, restating.fact_errors, 'never dropped in code');
+  const [, again] = same.bodies;
+  assert.ok(again !== undefined);
+  assert.match(lastUser(again), /fact error 1: shot 2, 0\.1-3\.3 s/);
+  assert.match(lastUser(again), /restates the claim/);
+
+  const real = { ...valid, fact_errors: ['shot 2, 0.1 s: the frame shows 1.17 m; true: 11.7 m'] };
+  const fine = await review([answer(real)], infoOnly);
+  assert.equal(fine.bodies.length, 1);
+  assert.deepEqual(ok(fine.result).restated, []);
+});

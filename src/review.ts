@@ -124,6 +124,8 @@ export interface ReviewResult {
   file: string;
   /** An approve while a blocking gate FAILs was asked once more (design §6.1). */
   reasked: boolean;
+  /** The fact errors whose true part restated the claim in the first answer: the review was asked once more, and the second answer was kept as it came. */
+  restated: string[];
   calls: HarnessCall[];
   usd: number;
 }
@@ -375,28 +377,35 @@ function readAnswer(text: string, shots: number, assetIds: readonly string[]): R
       );
     }
   }
-  return dropRestatedFactErrors(review);
+  return review;
 }
 
-const plainText = (t: string): string =>
+const restateKey = (t: string): string =>
   t
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/[“”"'’‘`]/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[\s.,;:]+$/, '')
     .trim();
 
 /**
- * Drops a fact error whose "true" part only restates the claim (job 5 review 4: "the spoken line says X ...; true: X"):
- * its normalised text equals the claim's or is contained in it, so it names no correction.
+ * The fact errors whose "true" part only restates the claim (job 5 review 4: "the spoken line says X ...; true: X"): after
+ * the "shot n, t:" prefix, the true part equals the claim or sits in it as whole words. Case, quotes and spacing are
+ * ignored; "." "-" and "−" are kept, so "1.17 m" is not "11.7 m" and "-5 °C" is not "5 °C".
  */
-export function dropRestatedFactErrors(review: Review): Review {
-  if (review.fact_errors === undefined) return review;
-  const kept = review.fact_errors.filter((e) => {
+export function restatingFactErrors(errors: readonly string[]): string[] {
+  return errors.filter((e) => {
     const at = e.search(/;\s*true\s*:/i);
-    if (at < 0) return true;
-    const truth = plainText(e.slice(at).replace(/^;\s*true\s*:/i, ''));
-    return truth === '' || !plainText(e.slice(0, at)).includes(truth);
+    if (at < 0) return false;
+    const claim = restateKey(e.slice(0, at).replace(/^\s*shots?\s+[^:]*:\s*/i, ''));
+    const truth = restateKey(e.slice(at).replace(/^;\s*true\s*:/i, ''));
+    if (truth === '') return false;
+    const escaped = truth.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(
+      `(?<![\\p{L}\\p{N}.\\-\u2212,])${escaped}(?![\\p{L}\\p{N}.\\-\u2212])`,
+      'u',
+    ).test(claim);
   });
-  return kept.length === review.fact_errors.length ? review : { ...review, fact_errors: kept };
 }
 
 function problemOf(e: unknown): string {
@@ -517,6 +526,8 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
   const calls: HarnessCall[] = [];
   let retried = false;
   let reasked = false;
+  let restated: string[] = [];
+  let restatedAsked = false;
   for (;;) {
     const res = await input.m3({ step: name, system, messages });
     calls.push({
@@ -541,6 +552,24 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       continue;
     }
     const wrong = review.fact_errors ?? [];
+    if (restated.length === 0 && !restatedAsked) {
+      const same = restatingFactErrors(wrong);
+      if (same.length > 0) {
+        restatedAsked = true;
+        restated = same;
+        const list = same
+          .map((e) => `- fact error ${String(wrong.indexOf(e) + 1)}: ${e}`)
+          .join('\n');
+        messages.push(
+          { role: 'assistant', content: res.text },
+          {
+            role: 'user',
+            content: `Your true part restates the claim in:\n${list}\nFor each: state what is wrong on screen or in the lines and the correct value, or remove it. Return the JSON object again.`,
+          },
+        );
+        continue;
+      }
+    }
     if (
       !review.approve &&
       blocking.length === 0 &&
@@ -583,6 +612,6 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
     const file = path.join(input.outDir, `${name}.json`);
     await writeFile(`${file}.tmp`, `${JSON.stringify(review, null, 2)}\n`);
     await rename(`${file}.tmp`, file);
-    return { review, file, reasked, calls, usd: calls.reduce((a, c) => a + c.usd, 0) };
+    return { review, file, reasked, restated, calls, usd: calls.reduce((a, c) => a + c.usd, 0) };
   }
 }

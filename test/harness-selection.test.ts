@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { addBlockingShots, bestCut, checkNotes } from '../src/job.ts';
-import { dropRestatedFactErrors } from '../src/review.ts';
+import { restatingFactErrors } from '../src/review.ts';
 import { CutRecord } from '../src/record.ts';
 import { z } from 'zod';
 
@@ -71,11 +71,30 @@ await test('line notes that repeat the current lines are dropped', () => {
   assert.ok(changed.notes.lines?.['8'] !== undefined);
 });
 
-await test('a fact error whose true part restates the claim is dropped; the others stay', () => {
-  const kept = dropRestatedFactErrors(review(4)).fact_errors ?? [];
-  assert.equal(kept.length, 2);
-  assert.ok(!kept.some((e) => /while the reference gives/.test(e)));
-  assert.deepEqual(dropRestatedFactErrors(review(3)).fact_errors, review(3).fact_errors);
+await test('only a fact error whose true part restates its claim is flagged (review 4, error 2); real ones never are', () => {
+  assert.deepEqual(restatingFactErrors(review(4).fact_errors ?? []).length, 1);
+  assert.match(
+    restatingFactErrors(review(4).fact_errors ?? [])[0] ?? '',
+    /while the reference gives/,
+  );
+  assert.deepEqual(restatingFactErrors(review(3).fact_errors ?? []), []);
+  assert.deepEqual(restatingFactErrors(review(2).fact_errors ?? []), []);
+  // the true value differs in one character, sign or unit digit: a real error
+  for (const e of [
+    'shot 2, 0.1 s: the frame shows 1.17 m; true: 11.7 m',
+    'shot 2, 0.1 s: the frame shows -5 °C; true: 5 °C',
+    'shot 3, 1.5-2.5 s: the tag says 91.4 million miles; true: 94.5 million miles',
+    'shot 3, 1.5-2.5 s: the card reads 3.5; true: 3.5-4',
+    'shot 4, 0.1-8.7 s: the frame shows 8.7 s; true: shot 4',
+    'a hundred Earths; true: 109',
+  ]) {
+    assert.deepEqual(restatingFactErrors([e]), [], e);
+  }
+  // restated: same text, case, spacing, quotes
+  assert.equal(
+    restatingFactErrors(['shot 2, 1 s: The tag says "FARTHEST"; true: farthest']).length,
+    1,
+  );
 });
 
 await test('more fact errors lose to fewer when everything else ties, even against a later cut', () => {
