@@ -54,6 +54,7 @@ import {
   type TemplatePatch,
   type VoiceSwitch,
 } from './record.ts';
+import { checkReviewLines } from './linecheck.ts';
 import { reviewCut } from './review.ts';
 import { readLoop, writeLoop, type LoopState } from './loop.ts';
 import {
@@ -378,6 +379,8 @@ interface RoundInput {
   /** Notes rounds since the last template round: a template round's rerun drops their changes. */
   notesRounds: readonly number[];
   event: (stage: string, name: string, data: unknown) => Promise<void>;
+  /** The counted M3 client (the fact check of the review's new lines is one call). */
+  m3: (req: M3Request) => Promise<M3Result>;
 }
 
 const isPatchable = (s: string): s is PatchableSection =>
@@ -564,6 +567,16 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
   }
 
   const checked = checkNotes(i.review.notes, await readWorkPlan(i.workDir));
+  // D26: lines the review wrote are fact-checked like the writer's own before they are applied
+  const lineChecked = await checkReviewLines({
+    workDir: i.workDir,
+    brief: await readFile(path.join(i.runDir, 'brief.txt'), 'utf8'),
+    notes: checked.notes,
+    step: `review-lines-${String(i.n)}`,
+    m3: i.m3,
+  });
+  checked.notes = lineChecked.notes;
+  checked.ignored.push(...lineChecked.ignored);
   record.ignored_notes = checked.ignored;
   if (checked.ignored.length > 0) {
     await i.event('round', 'notes.ignored', { round: i.n, notes: checked.ignored });
@@ -966,7 +979,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
       }
 
       if (isApproved(record)) {
-        loopEnd = `cut ${String(n)} approved by the review with no blocking gate FAIL`;
+        loopEnd = `cut ${String(n)} approved (the review says approve; no must-fix note, no fact error, no blocking gate FAIL)`;
         break;
       }
       if (n > MAX_FIX_ROUNDS) {
@@ -997,6 +1010,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
         workDir,
         cut: record,
         review,
+        m3: counted,
         voice: pitchFails && next !== undefined ? { from: voiceKey, to: next } : null,
         fit: cutIntake.fit,
         notesRounds,
@@ -1022,7 +1036,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
             })
           : await planRound(roundInput);
       if ('none' in planned) {
-        loopEnd = `no valid fix after cut ${String(n)} (${planned.none})${reasked ? '; the review was asked again after approving with a blocking gate FAIL' : ''}`;
+        loopEnd = `no valid fix after cut ${String(n)} (${planned.none})${reasked ? '; the review was asked again (it approved against a blocking gate FAIL or a fact error, or said no with no must-fix note)' : ''}`;
         await event('round', 'round.none', { cut: n, why: planned.none });
         break;
       }
@@ -1109,7 +1123,8 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
 }
 
 function selectionWhy(chosen: CutRecord, cuts: number, approved: boolean): string {
-  if (approved) return 'approved by the review with no blocking gate FAIL';
+  if (approved)
+    return 'approved (the review says approve; no must-fix note, no fact error, no blocking gate FAIL)';
   const fails = blockingFails(chosen);
   const wrong = factErrors(chosen).length;
   const sum = scoreSum(chosen);
@@ -1117,7 +1132,7 @@ function selectionWhy(chosen: CutRecord, cuts: number, approved: boolean): strin
     chosen.review === null
       ? 'not reviewed'
       : chosen.review.approve
-        ? 'review approve overruled by the gates or its fact errors'
+        ? 'review approve overruled by the gates, its fact errors or its must-fix notes'
         : 'review wants fixes';
   return `best of ${String(cuts)} cut(s) by no fact error, then fewest blocking gate FAILs, then highest score sum, then the later cut: ${String(wrong)} fact error(s), ${String(fails)} blocking gate FAIL(s), score sum ${sum === null ? 'none' : String(sum)}, ${review}`;
 }

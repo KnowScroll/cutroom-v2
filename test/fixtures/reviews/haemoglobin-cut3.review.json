@@ -1,0 +1,59 @@
+{
+  "approve": false,
+  "summary": "The cut is visually coherent and scientifically sound overall, but it is not publishable because it exceeds the blocking length limit, fails the blocking music-fit gate, and contains several continuity, labeling, and graphic-priority defects.",
+  "scores": {
+    "hook": 3,
+    "clarity": 4,
+    "visual": 3,
+    "pacing": 2,
+    "audio": 2,
+    "fit": 3
+  },
+  "notes": {
+    "lines": {
+      "3": [
+        {
+          "who": "narrator",
+          "text": "This haemoglobin model and real haemoglobin each carry four oxygen molecules."
+        }
+      ],
+      "7": [
+        {
+          "who": "narrator",
+          "text": "High lung oxygen pressure favors loading; low tissue pressure favors release."
+        },
+        {
+          "who": "narrator",
+          "text": "More carbon dioxide, higher temperature, more hydrogen ions, and more 2,3-BPG shift the curve right."
+        },
+        {
+          "who": "narrator",
+          "text": "Lower affinity. More release."
+        }
+      ]
+    },
+    "assets": {
+      "thing": "Redraw the real haemoglobin as the recognizable four-subunit haemoglobin molecule: four similarly sized rounded globin lobes arranged as a compact roughly square cluster, with one small circular haem pocket in each lobe and only a small central cavity. Avoid a large horizontal oval with four detached oval chains, which reads like a different structure. Keep the hidden region as a clearly bounded region inside the molecule and preserve the same silhouette in shots 3, 4, 6, and 7.",
+      "small": "Use the same four-lobed haemoglobin model in every small-case appearance, with four corresponding haem pockets. In the colour state, tint all four binding pockets and attach four clearly recognizable oxygen markers rather than mixing teal ring markers with empty white slots; by the end of shot 8, all four sites must visibly read as occupied."
+    },
+    "shots": {
+      "1": "0.0-5.7 s: keep the figure in exactly the same supported pose through the cut boundary; the current final frame changes pose and causes a visible pop. Make the first oxygen approach from outside the upper-left pocket and visibly seat in that pocket at 2.55 s, then ease the four lobes outward without introducing extra floating oxygen-like circles.",
+      "2": "0.0-3.8 s: match shot 1's final figure pose exactly at the first frame, then use one continuous movement. The current close view enlarges the plinth awkwardly and makes the EASIER chip sit on the cylinder rim; keep the chip fully above the molecule with clear separation, and brighten or rotate the three still-empty pockets without changing their number.",
+      "3": "0.0-3.8 s: replace both unsupported HAEMOGLOBIN chips with one left chip reading HAEMOGLOBIN and one right chip reading REAL HAEMOGLOBIN only after adding the words real and model to the narration. Remove the figure from this shot entirely so it does not overlap the left model. Keep the two models in separate halves with no objects crossing the divider; the current right model overlaps the divider and the left cylinder.",
+      "4": "0.0-5.0 s: make the red blood cell unmistakably a red blood cell rather than a set of abstract concentric ovals: draw one biconcave disc with a continuous outer membrane and central depression, enclosing the haemoglobin model with clear space. Keep the molecule at least 30 percent opacity and large enough to identify rather than reducing it to a faint miniature.",
+      "5": "6.0-13.4 s: place the 26.6 and P50 labels in separate positions with no collision: keep 26.6 directly below the mint midpoint and P50 below that, while OXYGEN PRESSURE stays centered under the horizontal axis. The current late-frame stack is cramped, and the graph changes too little during much of the long shot.",
+      "6": "0.0-12.2 s: make the shifted midpoint visibly farther right than the original and label both points unambiguously. The current red dashed midpoint has no shifted P50 value, while the original 26.6 marker remains beside the white curve. Add a restrained shifted-midpoint label without inventing a numeric value, and animate the curve in step with the narration rather than showing the shift already complete at the cue frame.",
+      "7": "0.0-17.9 s: replace the abstract lung disc and tissue circles with readable silhouettes: a lung section with branching bronchi and alveolar sacs on the left, and clustered active cells on the right, connected by a vessel. Keep the small dissociation curve visibly beside the molecule and animate it rightward on the cue 'shift'; the current frames do not show that curve, so the spoken right-shift is not legible with sound off. Reserve the reveal colours for the hidden binding region rather than teal shapes that look detached from it."
+    }
+  },
+  "template_patch": [
+    {
+      "section": "motion",
+      "op": "replace",
+      "old": "Anything that is the SAME in two shots (the small case in the hook, the split and the return) is drawn with the same numbers: same position, same size, same timing.",
+      "text": "Anything that is the SAME in two shots (the small case in the hook, the split and the return) is drawn with the same numbers: same position, same size, same timing. A character carried across a shot boundary must use exactly the same supported pose, position, scale, facing, and alpha in the outgoing final frame and the incoming first frame; change the pose only after the cut.",
+      "reason": "The figure currently pops between incompatible poses at three shot boundaries, causing both visual discontinuity and repeated validator rejection."
+    }
+  ],
+  "fact_errors": []
+}

@@ -113,11 +113,23 @@ export type ReviewNotes = z.infer<typeof ReviewNotes>;
 // text means absent, never a verdict.
 const isBlank = (v: unknown): boolean => v === null || (typeof v === 'string' && v.trim() === '');
 
+/**
+ * How much a note matters (design D26): `must_fix` is a wrong fact, unreadable, clipped or overlapping text a viewer
+ * notices, a broken, blank or frozen shot, an audio problem or a length over the cap; everything else is `polish`.
+ */
+export const NoteSeverity = z.enum(['must_fix', 'polish']);
+export type NoteSeverity = z.infer<typeof NoteSeverity>;
+
 export const Review = z.strictObject({
   approve: z.boolean(),
   summary: z.string(),
   scores: ReviewScores,
   notes: ReviewNotes,
+  /**
+   * The severity of each note, keyed `shot <n>`, `lines <n>` or `asset <id>`. A note with no entry (every review written
+   * before severities existed) is `must_fix`, so an old review never becomes approved by accident.
+   */
+  severity: z.record(z.string(), NoteSeverity).optional(),
   template_patch: z.array(TemplatePatch).optional(),
   /** Claims the cut says or shows that are false (design §6.5: a cut with one ranks after every cut without). */
   fact_errors: z.preprocess(
@@ -452,9 +464,57 @@ export function factErrors(cut: CutRecord): readonly string[] {
   return cut.review?.fact_errors ?? [];
 }
 
-/** Approved means the review approved, no blocking gate FAILs and no fact error (design §6.5); a re-asked approve is not enough. */
+/** The keys the severity map uses for each note of a review: `shot <n>`, `lines <n>`, `asset <id>`. */
+export function noteKeys(notes: ReviewNotes): string[] {
+  return [
+    ...Object.keys(notes.shots ?? {}).map((k) => `shot ${k}`),
+    ...Object.keys(notes.lines ?? {}).map((k) => `lines ${k}`),
+    ...Object.keys(notes.assets ?? {}).map((k) => `asset ${k}`),
+  ];
+}
+
+/** Words that name a defect only a must-fix note names (D26); word-bounded, so "eclipse" and "blanket" do not match. */
+const BLOCKING_WORDS =
+  /\b(clipped|clipping|cut off|overlapping|overlaps|unreadable|illegible|frozen|blank)\b|\bwrong (fact|number|label|place)\b/i;
+
+/** The text a note carries, by its key (`shot <n>`, `asset <id>`); line notes are always must-fix and have no text here. */
+function noteText(notes: ReviewNotes, key: string): string {
+  const [kind, ...rest] = key.split(' ');
+  const id = rest.join(' ');
+  if (kind === 'shot') return notes.shots?.[id] ?? '';
+  if (kind === 'asset') return notes.assets?.[id] ?? '';
+  return '';
+}
+
+/**
+ * The notes the cut cannot be published with (D26). Must-fix are: every `lines <n>` note (the prompt allows a line
+ * change only for a wrong fact or a line the picture contradicts, so it is never polish whatever the map says); every
+ * note the severity map does not mark `polish` (none recorded counts as must-fix); every note marked `polish` whose text
+ * has a blocking word (clipped, cut off, overlapping, unreadable, illegible, frozen, blank, wrong fact, number, label or
+ * place); and a template patch (a review that carries one is not approved). A failing blocking gate blocks in isApproved.
+ */
+export function mustFixNotes(review: Review): string[] {
+  const keys = noteKeys(review.notes).filter(
+    (k) =>
+      k.startsWith('lines ') ||
+      review.severity?.[k] !== 'polish' ||
+      BLOCKING_WORDS.test(noteText(review.notes, k)),
+  );
+  return (review.template_patch?.length ?? 0) > 0 ? [...keys, 'template patch'] : keys;
+}
+
+/**
+ * Approved (design §6.5, D26): the review itself says approve, no blocking gate FAIL, no fact error, no must-fix note
+ * (see mustFixNotes) and the review does not call the template wrong. A review that says no is never approved, even
+ * when it lists only polish notes: review.ts asks once more and a contradiction that remains is not approved.
+ * Polish notes do not block; the fix rounds still use them while rounds remain. Recomputed whenever a result is read;
+ * every condition is the old rule's or stricter, so a job read again can only go from approved to not approved.
+ */
 export function isApproved(cut: CutRecord): boolean {
-  return cut.review?.approve === true && blockingFails(cut) === 0 && factErrors(cut).length === 0;
+  const review = cut.review;
+  if (review === null || !review.approve) return false;
+  if (blockingFails(cut) > 0 || factErrors(cut).length > 0) return false;
+  return review.wrong_template === undefined && mustFixNotes(review).length === 0;
 }
 
 export function scoreSum(cut: CutRecord): number | null {
@@ -618,13 +678,24 @@ export function renderReport(run: RunRecord): string {
       const since = s.cut === selected.n ? '' : ` (unchanged since cut ${String(s.cut)})`;
       wrong.push(`shipped failing: ${s.step}: ${s.reason}${since}`);
     }
-    if (selected.review !== null && !run.approved) {
-      const n = selected.review.notes;
-      for (const [shot, text] of Object.entries(n.shots ?? {})) wrong.push(`shot ${shot}: ${text}`);
-      for (const [id, text] of Object.entries(n.assets ?? {})) wrong.push(`asset ${id}: ${text}`);
-      for (const shot of Object.keys(n.lines ?? {})) wrong.push(`shot ${shot}: lines to change`);
-      for (const p of selected.review.template_patch ?? []) {
-        wrong.push(`template ${p.section} (${p.op}): ${p.reason}`);
+    if (selected.review !== null) {
+      const review = selected.review;
+      const n = review.notes;
+      const blocking = mustFixNotes(review);
+      const tag = (key: string): string =>
+        review.severity?.[key] === 'polish' && !blocking.includes(key)
+          ? ' (polish, not blocking)'
+          : '';
+      for (const [shot, text] of Object.entries(n.shots ?? {}))
+        wrong.push(`shot ${shot}${tag(`shot ${shot}`)}: ${text}`);
+      for (const [id, text] of Object.entries(n.assets ?? {}))
+        wrong.push(`asset ${id}${tag(`asset ${id}`)}: ${text}`);
+      for (const shot of Object.keys(n.lines ?? {}))
+        wrong.push(`shot ${shot}${tag(`lines ${shot}`)}: lines to change`);
+      if (!run.approved) {
+        for (const p of review.template_patch ?? []) {
+          wrong.push(`template ${p.section} (${p.op}): ${p.reason}`);
+        }
       }
     }
   }

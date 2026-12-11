@@ -73,7 +73,7 @@ export const ReelResult = z.strictObject({
   id: z.string(),
   request_id: z.string().nullable(),
   status: z.enum(['done', 'failed']),
-  /** The job's own approved for the selected cut (design §6.5): review approved, no blocking FAIL, no fact error. */
+  /** The job's own approved for the selected cut (design §6.5, D26): the review says approve, no blocking gate FAIL, no fact error, no must-fix note, no wrong_template, no template patch. Recomputed when the result is read. */
   approved: z.boolean(),
   selected_cut: z.number().int().positive(),
   template: z.string(),

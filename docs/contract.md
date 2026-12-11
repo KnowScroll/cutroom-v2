@@ -41,7 +41,7 @@ Answers what `GET /reels/<id>` answers for the job made for that `request_id`; 4
 | `id`             | string           | job id                                                                                                 |
 | `request_id`     | string or null   | the POST's `request_id`                                                                                |
 | `status`         | `done`, `failed` | the job's status                                                                                       |
-| `approved`       | boolean          | the job's own verdict for the selected cut (design 6.5): review approved, no blocking gate FAIL, no fact error |
+| `approved`       | boolean          | the job's own verdict for the selected cut (design 6.5): the review says approve, no blocking gate FAIL, no fact error, no `must_fix` note, no `wrong_template` (D26) |
 | `selected_cut`   | integer          | the cut `reel.mp4` serves; a cut over `max_seconds` is never chosen over one within it                 |
 | `template`       | string           | the cut's template                                                                                     |
 | `voice_model`    | string           | the voice model the cut was made with                                                                  |
@@ -54,5 +54,7 @@ Answers what `GET /reels/<id>` answers for the job made for that `request_id`; 4
 | `credits`        | string           | the cut's `CREDITS.md`                                                                                 |
 | `review`         | object or null   | `{summary, scores}` of the cut's review; null if the cut was never reviewed                            |
 | `blocking_fails` | array of string  | names of the gates that failed in `block` mode                                                         |
+
+2026-12-11 (#109, D26): `approved` means the selected cut's review says approve, no blocking gate FAILs, there is no fact error, no `must_fix` note and no `wrong_template`, and the review carries no template patch. KnowScroll publishes only approved cuts, so every doubt counts as not approved. `approved` is recomputed from the recorded cut each time the result is read, not copied from `run.json`. Every condition is the old rule's or stricter (the old rule: the review says approve, no blocking FAIL, no fact error), so a job read again can only go from approved to not approved, never the other way. A review recorded before severities existed counts every note as `must_fix`.
 
 Why `plan.json` of the cut and not `reel-work/script.json`: a notes round changes lines and facts in the work files, so `reel-work/script.json` holds the last cut's script. Each `reel-v<n>/plan.json` is what the engine shipped for that cut, and its lines equal those in `timeline.json`.

@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { runCut, type CutResult } from '../src/engine.ts';
 import { createM3 } from '../src/minimax.ts';
 import type { Gate, ShippedStep } from '../src/record.ts';
+import { rereviewCut } from '../src/rereview.ts';
 import { reviewCut, type ReviewResult } from '../src/review.ts';
 import { startFakeMiniMax, type Step } from './fixtures/fake-minimax.ts';
 
@@ -461,4 +462,141 @@ await test('fact errors and a wrong_template verdict are read; an approve that l
   const ask = lastUser(again);
   assert.match(ask, /approve is not allowed: you listed fact errors:\n- shot 2, 0\.1 s/);
   assert.ok(!ask.includes('[block] gates FAIL'), 'no blocking gate FAILs here');
+});
+
+await test('severity is read; a severity key that names no note is an unusable answer, asked once more', async () => {
+  const withSeverity = {
+    ...valid,
+    severity: { 'lines 1': 'must_fix', 'asset earth': 'polish', 'shot 2': 'polish' },
+  };
+  const good = await review([answer(withSeverity)]);
+  assert.deepEqual(ok(good.result).review.severity, withSeverity.severity);
+
+  const bad = { ...valid, severity: { 'shot 7': 'polish' } };
+  const retried = await review([answer(bad), answer(withSeverity)]);
+  assert.equal(retried.bodies.length, 2);
+  const [, again] = retried.bodies;
+  assert.ok(again !== undefined);
+  assert.match(lastUser(again), /severity names "shot 7", which is not a note/);
+  assert.deepEqual(ok(retried.result).review.severity, withSeverity.severity);
+});
+
+await test('severity keys are read case-insensitively, with shots and shot_ variants (e)', async () => {
+  const loose = {
+    ...valid,
+    severity: { 'LINES 1': 'Must_Fix', 'Asset Earth': ' polish ', shots_2: 'POLISH' },
+  };
+  const r = await review([answer(loose)]);
+  assert.equal(r.bodies.length, 1, 'no retry');
+  assert.deepEqual(ok(r.result).review.severity, {
+    'lines 1': 'must_fix',
+    'asset earth': 'polish',
+    'shot 2': 'polish',
+  });
+});
+
+await test('two severity keys that collapse to one: must_fix wins', async () => {
+  for (const order of [
+    { 'Shot 2': 'must_fix', shot_2: 'polish' },
+    { shot_2: 'polish', 'Shot 2': 'must_fix' },
+  ]) {
+    const r = await review([answer({ ...valid, severity: order })]);
+    assert.equal(ok(r.result).review.severity?.['shot 2'], 'must_fix');
+  }
+});
+
+await test('approve false with no must_fix note is asked once more; a contradiction that remains is kept (B1)', async () => {
+  const contradiction = {
+    ...valid,
+    notes: { shots: { '2': 'a nicer composition' } },
+    template_patch: undefined,
+    severity: { 'shot 2': 'polish' },
+  };
+  const fixed = { ...contradiction, severity: { 'shot 2': 'must_fix' } };
+  const r = await review([answer(contradiction), answer(fixed)], []);
+  assert.equal(r.bodies.length, 2);
+  const [, again] = r.bodies;
+  assert.ok(again !== undefined);
+  assert.match(
+    lastUser(again),
+    /Mark the note that blocks publication must_fix, or set approve true/,
+  );
+  assert.equal(ok(r.result).reasked, true);
+  assert.deepEqual(ok(r.result).review.severity, { 'shot 2': 'must_fix' });
+
+  const stubborn = await review([answer(contradiction), answer(contradiction)], []);
+  assert.equal(stubborn.bodies.length, 2, 'asked once only');
+  assert.equal(ok(stubborn.result).review.approve, false);
+});
+
+await test('rereviewCut reviews a recorded cut again into review-<n>-rerun.json and never overwrites', async () => {
+  const runDir = path.dirname(cut.dir);
+  const record = {
+    n: 1,
+    dir: cut.dir,
+    template: 'alpha',
+    template_sha: 'abc',
+    voice_model: 'heygen',
+    film_s: 1,
+    wall_s: 1,
+    engine_cost: {},
+    gates,
+    review: valid,
+    notes_applied: null,
+    patch_applied: null,
+    engine_rejections: ['shot 1: a validator rejected it'],
+    credits: '',
+  };
+  await writeFile(
+    path.join(runDir, 'run.json'),
+    JSON.stringify({
+      id: 'job1',
+      request: { request: 'how big is the Sun' },
+      intake: null,
+      git_commit: 'abc',
+      sync_conflicts: [],
+      cuts: [record],
+      voice_switches: [],
+      harness_calls: [],
+      selected: { cut: 1, why: 'x' },
+      status: 'done',
+      error: null,
+      approved: false,
+      totals: { usd: 0, wall_s: 0, cuts: 1, harness_calls: 0 },
+      started: '2026-12-11T10:00:00Z',
+      finished: '2026-12-11T10:10:00Z',
+    }),
+  );
+  const polish = {
+    ...valid,
+    approve: true,
+    severity: { 'lines 1': 'polish', 'asset earth': 'polish', 'shot 2': 'polish' },
+  };
+  const fake = await startFakeMiniMax([answer(polish)]);
+  try {
+    const m3 = createM3({ apiKey: 'k', endpoint: fake.url, retryWaitsMs: [5] });
+    const done = await rereviewCut({ runDir, cut: 1, templatesDir, m3 });
+    assert.equal(done.file, path.join(runDir, 'review-1-rerun.json'));
+    assert.equal(done.blockingFails, 1, 'the recorded shipped_failing still blocks');
+    assert.equal(done.approved, false);
+    assert.deepEqual(
+      done.mustFix,
+      ['lines 1', 'template patch'],
+      'lines are always must_fix; a patch blocks',
+    );
+    assert.ok(existsSync(path.join(runDir, 'review-1-rerun', 'shot1.jpg')), 'frames from the reel');
+    assert.ok(!existsSync(path.join(runDir, 'review-1.json')), 'no original review was touched');
+    const [body] = fake.requests.map((r) => Body.parse(r.body));
+    assert.ok(body !== undefined);
+    const text = packet(body)
+      .map((b) => b.text ?? '')
+      .join('\n');
+    assert.match(text, /- shot 1: a validator rejected it/);
+    assert.match(text, /FAIL shipped_failing \[block\]/);
+
+    await assert.rejects(rereviewCut({ runDir, cut: 1, templatesDir, m3 }), /never overwritten/);
+    await assert.rejects(rereviewCut({ runDir, cut: 9, templatesDir, m3 }), /has no cut 9/);
+  } finally {
+    await fake.close();
+  }
 });

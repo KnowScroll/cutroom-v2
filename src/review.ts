@@ -4,7 +4,15 @@ import path from 'node:path';
 import { z } from 'zod';
 import type { CutResult } from './engine.ts';
 import type { ContentBlock, M3Request, M3Result, Message } from './minimax.ts';
-import { gateValue, Review, type Gate, type HarnessCall, type ShippedStep } from './record.ts';
+import {
+  gateValue,
+  mustFixNotes,
+  noteKeys,
+  Review,
+  type Gate,
+  type HarnessCall,
+  type ShippedStep,
+} from './record.ts';
 import { sectionsOf } from './templates.ts';
 
 const PROMPT_FILE = new URL('./prompts/review.txt', import.meta.url);
@@ -105,6 +113,8 @@ export interface ReviewInput {
   template: string;
   /** The run folder: `review-<n>.json` and the strips (`review-<n>/shot<i>.jpg`) are written here. */
   outDir: string;
+  /** The file stem of the output (default `review-<n>`); a re-review of a recorded cut uses `review-<n>-rerun`. */
+  name?: string;
   m3: (req: M3Request) => Promise<M3Result>;
 }
 
@@ -136,7 +146,7 @@ async function templateGuide(dir: string, name: string): Promise<string> {
 }
 
 /** The engine's refBlock(): the Wikipedia reference the reel was written from, if it has one. */
-async function referenceBlock(workDir: string): Promise<string> {
+export async function referenceBlock(workDir: string): Promise<string> {
   let ref: string;
   try {
     ref = (await readFile(path.join(workDir, 'reference.txt'), 'utf8')).trim();
@@ -307,9 +317,45 @@ function parseJson(text: string): unknown {
   }
 }
 
+/**
+ * M3 writes the severity keys loosely ("Shot 2", "shots 2", "shot_2", "LINES 1", "Asset Earth") and the values in any
+ * case. Both are read as what they mean; a key that still names no note is refused later, as before.
+ */
+function normaliseSeverity(raw: unknown): unknown {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const obj = raw as Record<string, unknown>;
+  const sev = obj.severity;
+  if (sev === null || typeof sev !== 'object' || Array.isArray(sev)) return raw;
+  const notes = (obj.notes ?? {}) as Record<string, unknown>;
+  const assetIds = Object.keys(notes.assets ?? {});
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(sev)) {
+    const m = /^\s*(shots?|lines?|assets?)[\s_:-]*(.+?)\s*$/i.exec(key);
+    let name = key;
+    if (m !== null) {
+      const kind = (m[1] ?? '').toLowerCase().replace(/s$/, '');
+      const rest = m[2] ?? '';
+      name =
+        kind === 'asset'
+          ? `asset ${assetIds.find((id) => id.toLowerCase() === rest.toLowerCase()) ?? rest}`
+          : `${kind === 'line' ? 'lines' : kind} ${rest}`;
+    }
+    const level: unknown =
+      typeof value === 'string'
+        ? value
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, '_')
+        : value;
+    // Two raw keys that collapse to one: must_fix wins.
+    out[name] = out[name] === 'must_fix' || level === 'must_fix' ? 'must_fix' : level;
+  }
+  return { ...obj, severity: out };
+}
+
 /** The answer as a Review, with every note on a shot and asset of this cut. */
 function readAnswer(text: string, shots: number, assetIds: readonly string[]): Review {
-  const review = Review.parse(parseJson(text));
+  const review = Review.parse(normaliseSeverity(parseJson(text)));
   const { lines = {}, shots: shotNotes = {}, assets = {} } = review.notes;
   for (const k of [...Object.keys(lines), ...Object.keys(shotNotes)]) {
     if (!/^\d+$/.test(k) || Number(k) < 1 || Number(k) > shots) {
@@ -319,6 +365,14 @@ function readAnswer(text: string, shots: number, assetIds: readonly string[]): R
   for (const id of Object.keys(assets)) {
     if (!assetIds.includes(id)) {
       throw new Error(`notes name asset "${id}", but the assets are: ${assetIds.join(', ')}`);
+    }
+  }
+  const keys = noteKeys(review.notes);
+  for (const k of Object.keys(review.severity ?? {})) {
+    if (!keys.includes(k)) {
+      throw new Error(
+        `severity names "${k}", which is not a note; the notes are: ${keys.join(', ') || 'none'}`,
+      );
     }
   }
   return review;
@@ -369,7 +423,8 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
     });
   }
 
-  const stripDir = path.join(input.outDir, `review-${n}`);
+  const name = input.name ?? `review-${n}`;
+  const stripDir = path.join(input.outDir, name);
   await mkdir(stripDir, { recursive: true });
   for (const [i, s] of tl.shots.entries()) {
     const p = plan.shots[i];
@@ -442,9 +497,9 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
   let retried = false;
   let reasked = false;
   for (;;) {
-    const res = await input.m3({ step: `review-${n}`, system, messages });
+    const res = await input.m3({ step: name, system, messages });
     calls.push({
-      step: `review-${n}`,
+      step: name,
       tokens_in: res.usage.input + res.usage.cached,
       tokens_out: res.usage.output,
       usd: res.usd,
@@ -465,6 +520,26 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       continue;
     }
     const wrong = review.fact_errors ?? [];
+    if (
+      !review.approve &&
+      blocking.length === 0 &&
+      wrong.length === 0 &&
+      review.wrong_template === undefined &&
+      mustFixNotes(review).length === 0 &&
+      !reasked
+    ) {
+      // Says "no" but marks nothing that blocks publication: a contradiction, asked once (D26). Still so: not approved.
+      reasked = true;
+      messages.push(
+        { role: 'assistant', content: res.text },
+        {
+          role: 'user',
+          content:
+            'approve is false but no note is must_fix, there is no fact error and no [block] gate FAILs. Mark the note that blocks publication must_fix, or set approve true. Return the JSON object again.',
+        },
+      );
+      continue;
+    }
     if (review.approve && (blocking.length > 0 || wrong.length > 0) && !reasked) {
       reasked = true;
       const why = [
@@ -484,7 +559,7 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       );
       continue;
     }
-    const file = path.join(input.outDir, `review-${n}.json`);
+    const file = path.join(input.outDir, `${name}.json`);
     await writeFile(`${file}.tmp`, `${JSON.stringify(review, null, 2)}\n`);
     await rename(`${file}.tmp`, file);
     return { review, file, reasked, calls, usd: calls.reduce((a, c) => a + c.usd, 0) };

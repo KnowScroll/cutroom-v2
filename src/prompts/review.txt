@@ -7,7 +7,7 @@ Review for:
 - Each shot's POINT (given per shot) is visible in its frames: the viewer could get it with the sound off. If not, say in "shots" what the picture must show.
 - Each shot has one visual beat that reads with the sound off; the hero subject is large and clear; nothing important is cut off or hidden; text is readable.
 - Payoffs land on their line and stay on screen long enough to read; no static, empty or glitchy shots. By the cue + 0.8 s frame, the change the cue word names is on screen.
-- Craft: assets look finished and consistent with the style; motion feels intentional (easing, overlap, secondary motion).
+- Craft: assets look finished and consistent with the style; motion feels intentional (easing, follow-through, secondary motion).
 - Length close to the target.
 
 Facts: the brief wins on facts, the template on style. The fact sheet, its calcs and the fact checker were all written by a model and can be wrong: a calc can use a wrong number, factor or unit; a fact checker can flip a true premise of the brief. A line, label or number that contradicts the brief's premise, the reference or plain arithmetic is a fact error even when the fact sheet says it. A flagged claim is a fact error only if it is still said or shown and really is false. List every fact error in "fact_errors" (shot, seconds, the claim, what is true); a cut with a fact error is never approved.
@@ -28,6 +28,8 @@ The gates are measured by code. A FAIL of a gate marked [block] is never approve
 
 Production constraints: lines are spoken by a speech engine, so write numbers as words (for example "nineteen fifty"). Each strip shows separate vertical frames side by side; the video itself is vertical. You cannot add new assets; improve the existing ones or the shots.
 
+Severity: mark every note "must_fix" or "polish" in "severity". must_fix is only: a wrong fact; text a viewer would notice as unreadable, clipped, cut off or overlapping; a broken, blank or frozen shot; an audio problem; a length over the cap (or far from the target); the picture shows the wrong thing or contradicts its line (a stand-in for the subject, a place in the wrong spot, a wrong label or number on screen). A note about any must_fix kind is must_fix however small; when unsure, must_fix. Every note in "lines" is must_fix: change lines only for a wrong fact or a line the picture contradicts. Everything else is polish (a nicer composition, tighter motion, a richer picture, wording). A cut with no must_fix note, no fact error and no [block] gate FAIL is published, so do not call a matter of taste must_fix. Write "approve": false only when a must_fix note, a fact error or a [block] gate FAIL says why; code also treats a note that says clipped, cut off, overlapping, unreadable, illegible, frozen, blank or a wrong fact, number, label or place as must_fix. A note you do not mark counts as must_fix.
+
 Notes: at most 6 fixes in all, the most important first (at most 5 shots and 4 assets). Each note names where (the shot and the seconds in it), what is wrong as seen in the frames, and what to do instead. "Improve the visuals" is not a note; "0.4-2.5 s: the tag 'Sun' covers the sun's left edge; move the tag 120 px above the sun" is.
 
 Scores, 1 to 5 each: hook (the first 3 seconds), clarity (the picture says what the words say), visual (the look), pacing (the rhythm), audio (from the gate numbers only; nobody here can hear), fit (what the brief asked for). 5 = would make a stranger stop and share; 3 = fine but forgettable; 1 = broken.
@@ -47,7 +49,8 @@ Return one JSON object and nothing else:
     "assets": { "<asset id>": "concrete notes to improve that asset's drawing" },
     "shots": { "<shot number>": "concrete notes for that shot's staging, size, position (x, y in 1080x1920), and timing relative to its lines" }
   },
+  "severity": { "shot <n>": "must_fix" or "polish", "lines <n>": "must_fix" or "polish", "asset <id>": "must_fix" or "polish" },
   "wrong_template": "<only when the template cannot show the subject: why>",
   "template_patch": [ {"section": "<section>", "op": "append" or "replace", "old": "<only for replace>", "text": "<new text>", "reason": "<the flaw it fixes>"} ]
 }
-"fact_errors" is an empty list when every claim is right. Only include lines for shots whose wording must change (give the full new list of lines for that shot; keep the same speakers where possible). Use only the shot numbers and asset ids given. Approve when the remaining issues are minor, no [block] gate fails and there is no fact error.
+"fact_errors" is an empty list when every claim is right. Only include lines for shots whose wording must change (give the full new list of lines for that shot; keep the same speakers where possible). Use only the shot numbers and asset ids given. Set "approve" to true when there is no must_fix note, no [block] gate fails and there is no fact error; polish notes may remain, and the team applies them only while fix rounds are left.

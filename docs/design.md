@@ -36,6 +36,7 @@ Motto: **Lightweight. Fast. Simple.**
 | D23 | Frame-gate calibration is decided by a fixed rule, not by the user (user, 2026-11-27): for each template and each frame gate, if more than half of that template's existing fastreel reels (every `reel.mp4` cut on disk) fail the gate at cutroom's threshold, the gate is `info` for that template (a `gate <name>: info` line in its `## checks`); otherwise the gate is `block` at cutroom's threshold. A template with no reel on disk gets cutroom's thresholds. The orchestrator applies it and posts the table for the user to look at later. |
 | D25 | (2026-12-10, owner): API for KnowScroll: request id, lookup, result contract. `POST /reels` takes an optional `request_id` (a repeat returns the first job), `GET /reels/by-request/<request_id>` finds a job, `GET /reels/:id/result` returns the publish-ready result `cutroom-v2.reel-result.v1` (`docs/contract.md`). Additions only; the job flow and the old routes are unchanged. 2026-12-10 (#94): `POST /reels` also takes `facts`, `research` and `max_seconds` (§6.2, §6.3). 2026-12-11 (owner, KnowScroll D-477): max_seconds up to 120. |
 | D24 | (2026-11-27, user): reel-quality repairs are made in cutroom-v2: engine code, prompts, stage, templates and harness. fastreel is frozen as a read-only baseline. An engine change needs run evidence of the failure in its issue, keeps the §4.1 contract and checkpoints, and is verified by a test, a re-render or a real run. Amends D1, D9, §2 Out, §3 and §4.2. |
+| D26 | (2026-12-11, owner, #109) A review note is `must_fix` or `polish`, and approved means the review says approve, no blocking gate FAIL, no fact error, no `must_fix` note, no `wrong_template` and no template patch (§6.4, §6.5). Fail closed: KnowScroll publishes only approved cuts. Before this, 0 of 45 reviews ever approved. |
 
 2026-12-10 (user, #95): music order changes to Lyria 3 first, every Lyria track saved to a music library, then the library, then the synth (§6.7). It replaces the old line "music needs no change".
 
@@ -127,7 +128,7 @@ The harness deletes the checkpoints from the earliest step that reads the patche
 
 ```
 sync templates -> intake (M3) -> cut 1 (engine) -> gates -> review (M3)
-  -> approved and no blocking FAIL: done
+  -> approved (no blocking FAIL, no fact error, no must_fix note): done
   -> else, rounds < 3: fix round (notes -> --apply-notes, or template patch -> invalidate + rerun) -> cut n -> gates -> review -> ...
   -> select best cut -> report -> done
 ```
@@ -162,16 +163,19 @@ One M3 vision call per cut, separate from every maker call (it sees only the pac
 { approve: boolean, summary: string,
   scores: { hook, clarity, visual, pacing, audio, fit },          // 1-5
   notes: { lines?: { [shot]: { who, text, tone? }[] }, assets?: { [id]: string }, shots?: { [shot]: string } },
+  severity?: { [key: "shot <n>" | "lines <n>" | "asset <id>"]: "must_fix" | "polish" },   // D26
   template_patch?: { section, op: "append" | "replace", old?: string, text: string, reason: string }[] }
 ```
 `notes` is exactly fastreel's director schema, so `--apply-notes` takes it unchanged. The prompt asks for a template patch only for a flaw the template's directions cause (it would come back on any topic); reel notes otherwise.
 
 2026-11-27 (#54): each shot's strip adds a frame at its cue word (the stage's `h.cue` timing from timeline.json) and one 0.8 s later, and a full-size frame per shot (at cue + 0.8 s, else 55%) is sent for small text; the fact sheet shows each `calc` (an opaque string) and the packet lists the claims the writer's last fact check flagged (work `script.json`). The prompt says the brief wins on facts and the template on style, adds identity and occlusion checks, and says captions are the engine's. The answer adds `fact_errors?: string[]` and `wrong_template?: string` (§6.1); a null or blank value (M3 sends empty fields rather than leaving them out) is absent, and so is a blank fact error.
 
+2026-12-11 (#109, D26): every note has a severity, `must_fix` or `polish`, in the review's `severity` map (keys `shot <n>`, `lines <n>`, `asset <id>`; an unknown key is an unusable answer). `must_fix` is only: a wrong fact; unreadable, clipped or overlapping text a viewer notices; a broken, blank or frozen shot; an audio problem; a length over the cap. A note without an entry is `must_fix`, so a review recorded before D26 never approves by accident. A cut is approved only when the review says `approve: true`, no blocking gate FAILs, there is no fact error, no note counts as `must_fix` and the review says no `wrong_template` and carries no `template_patch` (a patch counts as a `must_fix` note). `approve: false` is never approved, even with only polish notes; when the review says no but marks nothing that blocks, it is asked once more ("mark the note that blocks publication must_fix, or set approve true"), and a contradiction that remains is not approved. What counts as `must_fix`: a note the map does not mark `polish`; every `lines <n>` note whatever the map says (the prompt allows line changes only for a wrong fact or a line the picture contradicts); a note marked `polish` whose text has a defect word (word-bounded: clipped, clipping, cut off, overlapping, overlaps, unreadable, illegible, frozen, blank, wrong fact, number, label or place); a failing blocking gate blocks on its own. When two severity keys collapse to one, `must_fix` wins. Severity keys are read case-insensitively and with `shots`/`shot_`/`lines`/`line` variants; a key that still names no note is an unusable answer. Old reviews: `approved` is recomputed on read and the rule is stricter than the old one, so a recorded job can only go from approved to not approved. Polish notes of an unapproved cut go to the next fix round with the must-fix ones; an approved cut ends the job. Lines the review writes are checked by the writer's fact check (`engine/prompts/factcheck.txt`, one M3 call per notes round with line notes, step `review-lines-<n>`) before `notes-<n>.json` is written: a shot whose new lines have a wrong or unsupported claim keeps its old lines, and an unusable answer, an M3 error, or a problem naming no readable shot drops every line note (a shot key such as `SHOT 2` or `shot_2` is read as its digits). `cutroom review <run-folder> --cut <n>` reviews a recorded cut again with the same code and writes `review-<n>-rerun.json` and `review-<n>-rerun/` beside the originals (it never overwrites or deletes).
+
 ### 6.5 Best cut
 
 Order: fewest blocking FAILs, then highest score sum, then the later cut. Approved with no blocking FAIL ends the job early with that cut.
-2026-11-27 (#54): a fact error blocks: approved means no blocking FAIL and no `fact_errors`, and the order is approved, then no fact error, then fewest blocking FAILs, then highest score sum, then the later cut (a factually wrong cut never beats a correct one).
+2026-11-27 (#54): a fact error blocks: approved means no blocking FAIL and no `fact_errors` (and, since D26, no `must_fix` note), and the order is approved, then no fact error, then fewest blocking FAILs, then highest score sum, then the later cut (a factually wrong cut never beats a correct one).
 2026-12-10 (#94): a cut that fails the `length` gate ranks after every cut that does not, ahead of the blocking-FAIL count, so a cut within the cap is always chosen over one over it.
 
 ### 6.6 MiniMax client
