@@ -52,6 +52,12 @@ export function labelNamed(label: string, note: string | undefined): boolean;
 // the labels carried out of shot i (0-based) that its lines and the labels carried in never say
 export function unsaidCarryLabels(shots: CarryShot[], i: number): string[];
 // drops the label entries drop(label) accepts from the carries on shot k's (0-based) boundaries, in place; redraw: the 1-based shots that started with a dropped label
+// the redrawn shots' (1-based) carried-out labels that are no longer said are dropped too, down the chain; onDrop(shot, result) per shot that lost labels
+export function settleCarries(
+  shots: CarryShot[],
+  redraw: number[],
+  onDrop: (shot: number, result: { dropped: string[]; redraw: number[] }) => void,
+): void;
 export function dropLabelCarries(
   shots: CarryShot[],
   k: number,

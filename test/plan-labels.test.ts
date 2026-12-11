@@ -6,6 +6,7 @@ import {
   carryLabelErrors,
   dropLabelCarries,
   labelNamed,
+  settleCarries,
   notesChangeLabels,
   unsaidCarryLabels,
 } from '../engine/plan_checks.mjs';
@@ -101,7 +102,7 @@ await test('a note drops only the carried labels it names: job 5 notes 2 to 4', 
       for (const label of dropsOf(round, shot)) {
         const text = notes[round]?.[shot] ?? '';
         assert.ok(
-          text.includes(label) || /\d/.test(label),
+          text.toLowerCase().includes(label.toLowerCase()) || /\d/.test(label),
           `note ${round} shot ${shot} dropped "${label}" without naming it`,
         );
       }
@@ -119,8 +120,6 @@ await test('a note drops only the carried labels it names: job 5 notes 2 to 4', 
   assert.deepEqual(dropsOf('2', '9'), []);
   assert.deepEqual(dropsOf('4', '4'), []);
   assert.deepEqual(dropsOf('4', '5'), []);
-  // a word that only resembles a label does not name it: "Earth" is not the label EARTH
-  assert.ok(!labelNamed('EARTH', 'Redraw the chip so the Earth globe is whole'));
   assert.ok(labelNamed('94,500,000 miles', 'show the 94,500,000-mile column'));
 });
 
@@ -138,6 +137,42 @@ await test('a lines change drops only the carried labels the new lines no longer
     shots[2]?.carry?.map((c) => (c as { label?: string }).label ?? 'thing'),
     ['thing', 'thing', 'EARTH'],
   );
+});
+
+await test('a label carried across two cuts and dropped from the first goes from the second too, down the chain', () => {
+  const L = (text: string) => [{ text }];
+  const shots = [
+    { lines: L('The left column is column alpha.'), carry: [{ label: 'ALPHA' }] },
+    { lines: L('Now look right.'), carry: [{ label: 'ALPHA' }, { label: 'RIGHT' }] },
+    { lines: L('Still on the right.'), carry: [{ label: 'ALPHA' }] },
+    { lines: L('End.') },
+    { lines: L('x') },
+  ];
+  assert.deepEqual(carryLabelErrors(shots), [], 'legal as planned: carried in counts as said');
+  shots[0].lines = L('The left column grows.');
+  const bad = new Set(unsaidCarryLabels(shots, 0));
+  const first = dropLabelCarries(shots, 0, (l) => bad.has(l), ['out']);
+  assert.deepEqual(first, { dropped: ['ALPHA'], redraw: [2] });
+  assert.equal(carryLabelErrors(shots).length, 1, 'shot 2 would now fail every redraw');
+  const seen: [number, string[]][] = [];
+  settleCarries(shots, first.redraw, (j, r) => seen.push([j, r.dropped]));
+  assert.deepEqual(seen, [
+    [2, ['ALPHA']],
+    [3, ['ALPHA']],
+  ]);
+  assert.deepEqual(carryLabelErrors(shots), []);
+  assert.deepEqual(shots[1]?.carry, [{ label: 'RIGHT' }]);
+});
+
+await test('a label is named in any case as whole words, and a digit of a time or decimal does not name a number label', () => {
+  assert.ok(labelNamed('CLOSEST', 'the closest chip is wrong'));
+  assert.ok(labelNamed('SMALL CASE', 'Replace the small  case tag'));
+  assert.ok(!labelNamed('CLOSE', 'the closest chip'));
+  assert.ok(!labelNamed('1', 'tag: 1.2-4.1 s timing'));
+  assert.ok(!labelNamed('4', 'tag: 1.2-4.1 s timing'));
+  assert.ok(labelNamed('1', 'tag 1 is wrong'));
+  assert.ok(labelNamed('94,500,000 miles', 'show the 94,500,000-mile column'));
+  assert.ok(!labelNamed('EARTH', 'Redraw the chip so the planet is whole'));
 });
 
 await test("a carry that is not a list is the carry check's message, not a throw", () => {

@@ -202,12 +202,15 @@ export function carryLabelErrors(shots) {
 // that also names a label the plan carried across the shot's cuts (its words, or its number) means that label is stale
 export const notesChangeLabels = note => /\b(labels?|numbers?|values?|chips?|tags?|captions?|digits?|swapp?ed|mismatch\w*|crossed)\b|\d{1,3}(?:,\d{3})+/i.test(String(note || ''));
 const numbersIn = t => String(t).match(/\d[\d,]*\d|\d/g) || [];
-// whether the note names the label: it holds the label's number text (94,500,000), or the label as written (CLOSEST); a word of the
-// note that only resembles it (the planet "Earth" for the label EARTH) does not count
+const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// whether the note names the label: it holds the label's number text (94,500,000) as a whole figure, or the label's words in any case
+// ("closest" names CLOSEST), whole words only
 export function labelNamed(label, note) {
   const text = String(note || ''), nums = numbersIn(label);
-  if (nums.length) return nums.some(n => numbersIn(text).includes(n));
-  return text.includes(String(label).trim());
+  // a number is a whole figure: not a digit of a decimal or a range, so the label "1" is not named by a time such as "1.2-4.1 s"
+  if (nums.length) return nums.some(n => new RegExp(`(?<![\\d.,-])${esc(n)}(?!\\d|[.,]\\d|\\s*-\\s*\\d)`).test(text));
+  const words = String(label).trim().split(/\s+/).map(esc).join('\\s+');
+  return !!words && new RegExp(`(?<![A-Za-z0-9])${words}(?![A-Za-z0-9])`, 'i').test(text);
 }
 // Drops the label entries the test names from the carry on shot k's boundaries (0-based; thing carries stay), in place. sides: which cuts
 // ('in' is the shot before's carry, 'out' its own). Returns the dropped labels and the 1-based shots to redraw: the neighbour after,
@@ -221,4 +224,16 @@ export function dropLabelCarries(shots, k, drop = () => true, sides = ['in', 'ou
     if (out && shots[j + 1]) redraw.push(j + 2);
   }
   return { dropped, redraw };
+}
+// A redrawn shot's carried-out labels that are no longer said (the label was legal only as carried in, and the drop removed that) go too,
+// and so on down the chain, until nothing changes (labels are only removed, so it ends). redraw: 1-based shots; onDrop(j, result) is
+// called for each shot that lost labels and returns nothing
+export function settleCarries(shots, redraw, onDrop) {
+  const queue = [...redraw];
+  while (queue.length) {
+    const j = queue.shift(), bad = new Set(unsaidCarryLabels(shots, j - 1));
+    if (!bad.size) continue;
+    const r = dropLabelCarries(shots, j - 1, label => bad.has(label), ['out']);
+    onDrop(j, r); queue.push(...r.redraw);
+  }
 }

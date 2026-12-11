@@ -17,7 +17,7 @@ import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, vo
 import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, rateMoved, lineNoteErrors } from './writer.mjs';
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
-import { placeErrors, subjectErrors, carryLabelErrors, notesChangeLabels, labelNamed, unsaidCarryLabels, dropLabelCarries, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows } from './plan_checks.mjs';
+import { placeErrors, subjectErrors, carryLabelErrors, notesChangeLabels, labelNamed, unsaidCarryLabels, dropLabelCarries, settleCarries, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows } from './plan_checks.mjs';
 
 const MODEL = 'MiniMax-M3', PRICE = { in: 0.30, cached: 0.06, out: 1.20 };
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
@@ -750,13 +750,17 @@ async function applyNotes(plan, stage, notes, dir) {
   // with a dropped carry-out label is redrawn. plan.json is saved after the shots are (below), so a crashed run repeats this on a rerun
   const recarried = new Set(); // 0-based shots whose carry changed
   const redrawAfter = (k, { dropped, redraw }, why) => {
-    if (!dropped.length) return;
+    if (!dropped.length) return [];
     log(`shot ${k}: ${why}, so the carried label${dropped.length > 1 ? 's' : ''} ${dropped.map(d => `"${d}"`).join(', ')} ${dropped.length > 1 ? 'are' : 'is'} no longer carried across its cuts`);
     recarried.add(k - 1).add(k - 2);
     for (const j of redraw) if (plan.shots[j - 1].code) notes.shots[j] = `${notes.shots[j] ? `${notes.shots[j]}\n` : ''}The shot before was redrawn and no longer carries ${dropped.map(d => `"${d}"`).join(', ')} across the cut. Start from this shot's own storyboard, lines and facts; draw no label there that the lines do not call for.`;
+    return redraw;
   };
-  for (const [k, n] of Object.entries(notes.shots)) if (plan.shots[+k - 1] && notesChangeLabels(n)) redrawAfter(+k, dropLabelCarries(plan.shots, +k - 1, label => labelNamed(label, n)), 'its note names carried labels');
-  for (const k of relined) { const bad = new Set(unsaidCarryLabels(plan.shots, k - 1)); if (bad.size) redrawAfter(k, dropLabelCarries(plan.shots, k - 1, label => bad.has(label), ['out']), 'its new lines no longer say them'); }
+  const first = [];
+  for (const [k, n] of Object.entries(notes.shots)) if (plan.shots[+k - 1] && notesChangeLabels(n)) first.push(...redrawAfter(+k, dropLabelCarries(plan.shots, +k - 1, label => labelNamed(label, n)), 'its note names carried labels'));
+  for (const k of relined) { const bad = new Set(unsaidCarryLabels(plan.shots, k - 1)); if (bad.size) first.push(...redrawAfter(k, dropLabelCarries(plan.shots, k - 1, label => bad.has(label), ['out']), 'its new lines no longer say them')); }
+  // a label legal in a redrawn shot only because it was carried in is no longer said there: it stops carrying on too, down the chain
+  settleCarries(plan.shots, first, (j, r) => redrawAfter(j, r, 'the label was carried in and its lines do not say it'));
   if (!NOASSETS) await pool(Object.entries(notes.assets || {}).map(([id, n]) => () => { const a = plan.assets.find(x => x.id === id); if (a && D3MODE() && a.kind === 'character') { log(`director note on 3D character ${id} not applied (the engine builds it from look3d): ${String(n).slice(0, 120)}`); return null; } return a ? (D3MODE() ? makeProp3d(plan, stage, a, n, true) : makeAsset(plan, stage, a, n, true)) : null; }), 8);
   const tl = timeline(plan);
   await pool(Object.entries(notes.shots || {}).map(([k, n]) => () => (plan.shots[+k - 1] ? makeShot(plan, stage, tl, +k - 1, n, recheck.has(+k)).then(() => { if (plan.shots[+k - 1].code) ckSave(`shot_${k}.js`, plan.shots[+k - 1].code); }) : null)), 10);
