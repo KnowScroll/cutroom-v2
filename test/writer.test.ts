@@ -2433,7 +2433,7 @@ await test('review lines more than 15% past the word budget are refused; within-
     lines: Record<string, Line[]>;
   };
   const budget = 91; // the run's own "over its budget of about 91"
-  type Err = { soft?: true };
+  type Err = string & { soft?: true }; // errors are strings, soft ones String objects with soft: true
   type Line = { who: string; text: string };
   type Plan = {
     brief: string;
@@ -2443,7 +2443,7 @@ await test('review lines more than 15% past the word budget are refused; within-
   const over = (k: number, lines: Line[]) =>
     (
       lineNoteErrors(plan.shots, k - 1, lines, plan.story.facts, budget, plan.brief) as Err[]
-    ).filter((e) => (e as unknown as string).includes('budget'));
+    ).filter((e) => e.includes('budget'));
   for (const k of [5, 6, 7]) {
     const errs = over(k, notes.lines[String(k)] as Line[]);
     assert.equal(errs.length, 1, `shot ${String(k)}`);
@@ -2456,5 +2456,12 @@ await test('review lines more than 15% past the word budget are refused; within-
   const old = (plan.shots[4] as Plan['shots'][number]).lines;
   const first = old[0] as Line;
   const wordy = [{ ...first, text: `${first.text} too` }, ...old.slice(1)];
-  assert.ok(over(5, wordy).every((e) => e.soft === true));
+  const soft = over(5, wordy);
+  assert.equal(soft.length, 1, 'one soft warning in the 5 to 15% band');
+  assert.equal(soft[0]?.soft, true);
+  // the refusal names the limit for the shot, so the next round can write to it
+  assert.match(
+    String(over(5, notes.lines['5'] as Line[])[0] ?? ''),
+    /keep this shot's lines to at most \d+ words/,
+  );
 });

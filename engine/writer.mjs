@@ -364,7 +364,7 @@ export function lineNoteErrors(shots, i, lines, facts, budget, brief = '') {
   // growth past the budget: 5% over is a soft warning (the speech rate is an estimate); past 15% it is refused, so the old lines stay.
   // 15% sits between the 5% above and the 20% at which fitWords cuts a whole draft a second time. A review once took a 91-word budget
   // to 136 words one shot at a time (soft only) and the reel ran 73 s for 45
-  if (budget > 0 && after > before && after > budget * OVER_MARGIN) Er.push(`the script grows to ${after} words, over its budget of about ${budget} by more than ${Math.round((OVER_MARGIN - 1) * 100)}%: say the same in fewer words (this shot's lines were ${count([shots[i]])} words)`);
+  if (budget > 0 && after > before && after > budget * OVER_MARGIN) Er.push(`the script grows to ${after} words, over its budget of about ${budget} by more than ${Math.round((OVER_MARGIN - 1) * 100)}%: say the same in fewer words: keep this shot's lines to at most ${Math.max(count([shots[i]]), Math.floor(budget * OVER_MARGIN) - (before - count([shots[i]])))} words (they were ${count([shots[i]])})`);
   else if (budget > 0 && after > before && after > budget * 1.05) Er.push(soft(`the script grows to ${after} words, over its budget of about ${budget}: the reel runs long`));
   if (budget > 0 && after < before && after < budget * 0.8) Er.push(soft(`the script shrinks to ${after} words, under 80% of its budget of about ${budget}: the reel runs short`));
   return Er;
