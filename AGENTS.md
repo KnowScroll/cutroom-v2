@@ -49,7 +49,7 @@ Tests check behaviour (what the harness does with real files, processes and HTTP
 
 ## Git and GitHub
 
-- One issue, one branch `claude/<issue>-<short-slug>` from the latest `origin/main`, one PR to `main`. Squash merge; the branch is deleted. The only direct push to `main`: the orchestrator committing PROGRESS.md.
+- One issue, one branch `claude/<issue>-<short-slug>` from the latest `origin/dev`, one PR to `dev`. Squash merge on green; the branch is deleted. `dev` is what KnowScroll deploys: its server runs the exact `dev` commit pinned in KnowScroll's `ks_cutroom_v2_commit`. The owner promotes `dev` to `main` with a PR when they choose; agents never merge into `main`. The only direct push to `main`: the orchestrator committing PROGRESS.md.
 - Commit subject: a plain-English outcome ("Add the template sync with conflict flags"). Commits end with the attribution lines the session gives you.
 - PR body:
   ```
