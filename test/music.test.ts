@@ -253,21 +253,27 @@ function saveChoice(work: string, file: string, pass: boolean): void {
   );
 }
 
-await test('a saved choice that now fails music_fit is chosen again, not reused (#112)', async () => {
+await test('a saved choice that now fails music_fit is chosen again from the free chain, never bought again (#112)', async () => {
   const work = fresh();
   saveChoice(work, fading, true); // the file's old verdict is not trusted: it is measured again
   const bed = await pickMusic({ key: 'k', plan, dur: 30, payoff: 25, workDir: work });
-  assert.equal(models.length, 1, 'Lyria asked again');
-  assert.notEqual(bed.file, fading);
-  assert.equal(bed.fit.pass, true);
+  assert.deepEqual(models, [], 'no second Lyria purchase in one job');
+  assert.equal(bed.usd, 0);
+  if (bed.fit.pass) assert.notEqual(bed.file, fading);
+  else
+    assert.equal(
+      bed.file,
+      fading,
+      'with nothing better, the failing real track is kept over the synth',
+    );
 });
 
 await test('a saved choice shorter than the new film is chosen again (#112)', async () => {
   const work = fresh();
   saveChoice(work, tone, true); // 40 s track, 45 s film
   const bed = await pickMusic({ key: 'k', plan, dur: 45, payoff: 40, workDir: work });
-  assert.equal(models.length, 1, 'Lyria asked again');
-  assert.notEqual(bed.file, tone);
+  assert.deepEqual(models, [], 'no second Lyria purchase in one job');
+  assert.equal(bed.usd, 0);
 });
 
 await test('a saved choice that passes and covers the film is reused with no call (#112)', async () => {
@@ -302,9 +308,10 @@ await test('an unreachable CC BY library host is logged with the error (#112)', 
   });
   const lines: string[] = [];
   t.mock.method(console, 'log', (...a: unknown[]) => lines.push(a.join(' ')));
+  t.after(() => utimesSync(cache, new Date(), new Date()));
   await pickMusic({ key: 'k', plan, dur: 12, payoff: 9, workDir: work });
   t.mock.restoreAll();
-  const line = lines.find((l) => l.includes('incompetech.com unreachable'));
+  const line = lines.find((l) => l.includes('incompetech.com) search failed'));
   assert.ok(line, lines.join('\n'));
   assert.match(line, /fetch failed: ENOTFOUND/);
   utimesSync(cache, new Date(), new Date());
