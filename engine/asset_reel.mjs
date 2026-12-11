@@ -17,7 +17,7 @@ import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, vo
 import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, rateMoved, lineNoteErrors } from './writer.mjs';
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
-import { placeErrors, subjectErrors, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows } from './plan_checks.mjs';
+import { placeErrors, subjectErrors, carryLabelErrors, notesChangeLabels, dropLabelCarries, fewerErrors, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows } from './plan_checks.mjs';
 
 const MODEL = 'MiniMax-M3', PRICE = { in: 0.30, cached: 0.06, out: 1.20 };
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
@@ -202,6 +202,8 @@ function checkProduction(p, story) {
     if (!['how', 'start', 'end'].every(k => typeof s?.demo?.[k] === 'string' && s.demo[k].trim())) E.push(`shot ${i + 1} needs "demo": {"how", "start", "end"}: how its picture shows its point, its first frame and its last frame`);
     if (!D3MODE() && i < p.shots.length - 1) E.push(...carryErrors(s?.carry, i, ids));
   });
+  // a carried label is on screen at the cut, so the shot's lines must say it ("labels: from narration" decides the same in the shot step)
+  if (!D3MODE() && checks().labels === 'from narration') E.push(...carryLabelErrors(p.shots.map((q, i) => ({ lines: story.shots[i]?.lines, carry: q?.carry }))));
   for (const [id, c] of Object.entries(p.cast || {})) if (c?.asset && !ids.has(c.asset)) E.push(`cast "${id}" is shown by unknown asset "${c.asset}"`);
   E.push(...subjectErrors(p, brief, { d3: D3MODE(), supplied: SUPPLIED && !SUPPLIED.research ? SUPPLIED.facts : null }));
   if (PHOTOMODE()) E.push(...evidenceErrors(p, story));
@@ -332,14 +334,14 @@ const LOOK_NOTE = 'Reference frames from the reel whose LOOK to match: drawing s
 async function make(label, system, firstUser, validate, craftAsk, prevCode = null) {
   const look = LOOK_IMAGES.length && /^(kit|asset:|shot\d)/.test(label) && !label.endsWith('-rev');
   const messages = [{ role: 'user', content: look ? [{ type: 'text', text: firstUser }, { type: 'text', text: LOOK_NOTE }, ...LOOK_IMAGES] : firstUser }];
-  let code = null, res = null, lastRunnable = null;
+  let code = null, res = null, lastRunnable = null; // lastRunnable: the failing attempt that runs with the fewest errors (a tie: the newest)
   for (let a = 1; a <= 3; a++) {
     const text = await m3(`${label}#${a}`, system, messages);
     const c = extractCode(text), bad = bannedIn(c);
     res = bad ? { ok: false, errors: [`uses the forbidden browser global "${bad}" in code (comments and strings are fine; the page has no ${bad} for you)`] } : await validate(c);
     log(`${label} attempt ${a}: ${res.ok ? 'valid' : 'rejected: ' + res.errors.slice(0, 3).join('; ')}`);
     if (res.ok) { code = c; messages.push({ role: 'assistant', content: text }); break; }
-    if (c && !res.errors.some(e => /SyntaxError|runtime error|crashed|not defined|is not a function|nearly blank|forbidden browser global/i.test(e))) lastRunnable = { code: c, errors: res.errors };
+    if (c && !res.errors.some(e => /SyntaxError|runtime error|crashed|not defined|is not a function|nearly blank|forbidden browser global/i.test(e))) lastRunnable = fewerErrors(lastRunnable, { code: c, errors: res.errors });
     messages.push({ role: 'assistant', content: text || '(empty)' }, { role: 'user', content: `The validator rejected it:\n- ${res.errors.join('\n- ')}\nReturn the complete corrected code.` });
   }
   if (!code && !prevCode && lastRunnable) log(`${label}: no attempt passed every check; using the last one that runs (it failed: ${lastRunnable.errors.slice(0, 2).join('; ').slice(0, 200)})`);
@@ -742,6 +744,19 @@ async function applyNotes(plan, stage, notes, dir) {
   // word no longer said, a label now late) it is redrawn with this note, and a redraw that fails too ships failing (make)
   const recheck = new Set();
   for (const k of relined) { const s = plan.shots[k - 1]; if (s.code && !notes.shots[k]) { notes.shots[k] = `The lines of this shot changed to: ${s.lines.map(l => `"${l.text}"`).join(' ')}. Keep the staging; time every h.cue(...) to a word the new lines say.`; recheck.add(k); } }
+  // a note that changes a shot's labels or numbers overrides the label carries on both of its cuts: the plan's old words would fail a
+  // correct redraw (job 5: shot 7's CLOSEST carry made the right picture fail, and shot 8 kept the swap). The neighbour that started
+  // with a dropped label is redrawn too. Thing carries stay; plan.json keeps its shape, with those label entries gone
+  const recarried = new Set(); // 0-based shots whose carry changed
+  for (const [k, n] of Object.entries(notes.shots)) {
+    if (!plan.shots[+k - 1] || !notesChangeLabels(n)) continue;
+    const { dropped, redraw } = dropLabelCarries(plan.shots, +k - 1);
+    if (!dropped.length) continue;
+    log(`shot ${k}: the note changes its labels or numbers, so the carried label${dropped.length > 1 ? 's' : ''} ${dropped.map(d => `"${d}"`).join(', ')} no longer carr${dropped.length > 1 ? 'y' : 'ies'} across its cuts`);
+    recarried.add(+k - 1).add(+k - 2);
+    for (const j of redraw) if (plan.shots[j - 1].code) notes.shots[j] = `${notes.shots[j] ? `${notes.shots[j]}\n` : ''}The shot before was redrawn and no longer carries ${dropped.map(d => `"${d}"`).join(', ')} across the cut. Start from this shot's own storyboard, lines and facts; draw no label there that the lines do not call for.`;
+  }
+  if (recarried.size) { const keep = JSON.parse(ckLoad('plan.json')); for (const j of recarried) if (keep.shots[j]) { if (plan.shots[j]?.carry?.length) keep.shots[j].carry = plan.shots[j].carry; else delete keep.shots[j].carry; } ckSave('plan.json', keep); }
   if (!NOASSETS) await pool(Object.entries(notes.assets || {}).map(([id, n]) => () => { const a = plan.assets.find(x => x.id === id); if (a && D3MODE() && a.kind === 'character') { log(`director note on 3D character ${id} not applied (the engine builds it from look3d): ${String(n).slice(0, 120)}`); return null; } return a ? (D3MODE() ? makeProp3d(plan, stage, a, n, true) : makeAsset(plan, stage, a, n, true)) : null; }), 8);
   const tl = timeline(plan);
   await pool(Object.entries(notes.shots || {}).map(([k, n]) => () => (plan.shots[+k - 1] ? makeShot(plan, stage, tl, +k - 1, n, recheck.has(+k)).then(() => { if (plan.shots[+k - 1].code) ckSave(`shot_${k}.js`, plan.shots[+k - 1].code); }) : null)), 10);

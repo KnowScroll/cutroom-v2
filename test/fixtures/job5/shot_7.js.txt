@@ -1,0 +1,190 @@
+function draw(ctx, lt, sh, h, kit) {
+  const P = kit.palette;
+  kit.bg(ctx, lt, 'dim');
+
+  const backY = 1100;
+  const frontY = 1240;
+  const baseY = 1170;
+  const halfW = 75;
+  const depthX = 30;
+  const depthY = 18;
+
+  function drawPlate() {
+    ctx.save();
+    ctx.beginPath();
+    h.poly([[220, backY], [860, backY], [940, frontY], [140, frontY]]);
+    ctx.fillStyle = P.fill;
+    ctx.globalAlpha = 0.6;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = P.detail;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.beginPath();
+    h.poly([[220, backY], [860, backY], [940, frontY], [140, frontY]]);
+    ctx.clip();
+
+    ctx.strokeStyle = P.detail;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.15;
+
+    for (let i = 1; i <= 6; i++) {
+      const t = i / 7;
+      const y = backY + (frontY - backY) * t;
+      const x1 = 220 + (140 - 220) * t;
+      const x2 = 860 + (940 - 860) * t;
+      ctx.beginPath();
+      ctx.moveTo(x1, y);
+      ctx.lineTo(x2, y);
+      ctx.stroke();
+    }
+
+    for (let i = 1; i <= 3; i++) {
+      const t = i / 4;
+      const x = 220 + (860 - 220) * t;
+      ctx.beginPath();
+      ctx.moveTo(x, backY);
+      ctx.lineTo(x + 80, frontY);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function drawColumn(cx, height, colour, alpha) {
+    if (height <= 0) return;
+
+    const topY = baseY - height;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    function face(points, fillAlpha) {
+      ctx.beginPath();
+      h.poly(points);
+      ctx.fillStyle = colour;
+      ctx.globalAlpha = alpha * fillAlpha;
+      ctx.fill();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.shadowColor = colour;
+    ctx.shadowBlur = 16;
+    face([
+      [cx - halfW, baseY], [cx + halfW, baseY],
+      [cx + halfW, topY], [cx - halfW, topY]
+    ], 0.18);
+    ctx.restore();
+
+    face([
+      [cx - halfW, baseY], [cx + halfW, baseY],
+      [cx + halfW + depthX, baseY - depthY],
+      [cx - halfW + depthX, baseY - depthY]
+    ], 0.12);
+
+    face([
+      [cx + halfW, baseY], [cx + halfW + depthX, baseY - depthY],
+      [cx + halfW + depthX, topY - depthY], [cx + halfW, topY]
+    ], 0.10);
+
+    ctx.restore();
+  }
+
+  function chip(text, cx, top, k) {
+    if (k < 0) return;
+
+    ctx.font = kit.font(38, 700);
+    const width = ctx.measureText(text).width + 56;
+    const pop = k < 0.25 ? h.easeBack(k / 0.25) : 1;
+
+    ctx.save();
+    ctx.translate(cx, top + 36);
+    ctx.scale(pop, pop);
+    ctx.translate(-cx, -(top + 36));
+
+    kit.panel(ctx, cx - width / 2, top, width, 72, {style: 'tag'});
+    kit.title(ctx, text, cx, top + 36, {
+      size: 38,
+      color: P.chipText,
+      k
+    });
+
+    ctx.restore();
+  }
+
+  function numberLabel(text, cx, cy, colour, k) {
+    if (k < 0) return;
+
+    const pop = k < 0.25 ? h.easeBack(k / 0.25) : 1;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(pop, pop);
+    ctx.translate(-cx, -cy);
+
+    kit.title(ctx, text, cx, cy, {
+      size: 48,
+      color: colour,
+      k
+    });
+
+    ctx.restore();
+  }
+
+  // Match the previous cut exactly in the opening frame.
+  h.asset('thing', 540, 1000, 1, {colour: 0});
+
+  const farthestStart = h.cue('farthest');
+  const closestStart = h.cue('closest');
+  const farthestK = lt - farthestStart;
+  const closestK = lt - closestStart;
+
+  const farthestRise = h.clamp(farthestK / 0.8, 0, 1);
+  const closestRise = h.clamp(closestK / 0.8, 0, 1);
+
+  const farthestHeight = 420 * h.easeOut(farthestRise);
+  const closestHeight = 399 * h.easeOut(closestRise);
+  const farthestAlpha = h.clamp(farthestK / 0.25, 0, 1);
+  const closestAlpha = h.clamp(closestK / 0.25, 0, 1);
+
+  // Preserve the carried labels only until the comparison begins.
+  if (lt < farthestStart) {
+    kit.title(ctx, 'SOUTH SUMMER', 540, 1360, {
+      size: 40,
+      color: P.text
+    });
+    kit.title(ctx, 'NORTH WINTER', 540, 676, {
+      size: 40,
+      color: P.text
+    });
+  }
+
+  drawPlate();
+
+  if (farthestRise > 0) {
+    drawColumn(380, farthestHeight, P.first, farthestAlpha);
+  }
+
+  if (closestRise > 0) {
+    drawColumn(700, closestHeight, P.second, closestAlpha);
+  }
+
+  if (farthestRise >= 1) {
+    const labelK = farthestK - 0.8;
+    numberLabel('94,500,000 miles', 380, 690, P.first, labelK);
+    chip('FARTHEST', 380, 1260, labelK);
+  }
+
+  if (closestRise >= 1) {
+    const labelK = closestK - 0.8;
+    numberLabel('91,400,000 miles', 700, 711, P.second, labelK);
+    chip('CLOSEST', 700, 1260, labelK);
+  }
+}

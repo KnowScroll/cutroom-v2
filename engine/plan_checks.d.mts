@@ -38,3 +38,16 @@ export function droppedPoseErrors(id: string, required: string[], poses: { name?
 export function keepRequiredPoses(plan: PosePlan, asset: PlanAsset, required: string[], poses: PoseEntry[] | undefined): PoseEntry[];
 // what the shot before planned to show at the cut, only when it carries something into this shot; '' otherwise
 export function previousShotShows(prev: { idea?: string; demo?: { end?: string }; carry?: unknown[] } | undefined): string;
+
+export interface CarryShot {
+  lines?: { text: string }[];
+  carry?: { label?: string | null | undefined }[] | undefined;
+}
+// one message per carried-out label whose words the shot's lines (and the labels carried in) never say; the last shot is not checked
+export function carryLabelErrors(shots: CarryShot[]): string[];
+// whether a fix note changes a shot's labels or numbers
+export function notesChangeLabels(note: string | undefined): boolean;
+// drops the label entries of the carries on shot k's (0-based) two boundaries, in place; redraw: the 1-based shots that started with a dropped label
+export function dropLabelCarries(shots: CarryShot[], k: number): { dropped: string[]; redraw: number[] };
+// of two failing attempts the one with fewer errors, a tie to the newer
+export function fewerErrors<T extends { errors: string[] }>(kept: T | null, next: T): T;

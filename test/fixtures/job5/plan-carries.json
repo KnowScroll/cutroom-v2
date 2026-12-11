@@ -1,0 +1,291 @@
+{
+  "shots": [
+    {
+      "lines": [
+        {
+          "text": "Tilted flashlight: one side brighter."
+        }
+      ],
+      "carry": [
+        {
+          "thing": "small",
+          "x": 600,
+          "y": 960,
+          "scale": 1,
+          "look": {
+            "colour": 0,
+            "phase": 1
+          },
+          "alpha": 1
+        },
+        {
+          "thing": "figure",
+          "x": 330,
+          "y": 1165,
+          "scale": 1,
+          "look": {
+            "pose": "reach",
+            "flip": false,
+            "alpha": 1
+          },
+          "alpha": 1
+        },
+        {
+          "label": "TILTED FLASHLIGHT",
+          "x": 600,
+          "y": 650,
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "text": "Earth’s tilted axis directs the light."
+        }
+      ],
+      "carry": [
+        {
+          "thing": "small",
+          "x": 600,
+          "y": 960,
+          "scale": 1.15,
+          "look": {
+            "colour": 0,
+            "phase": 1
+          },
+          "alpha": 1
+        },
+        {
+          "thing": "figure",
+          "x": 330,
+          "y": 1165,
+          "scale": 1,
+          "look": {
+            "pose": "reach",
+            "flip": false,
+            "alpha": 1
+          },
+          "alpha": 1
+        },
+        {
+          "label": "AXIS",
+          "x": 600,
+          "y": 660,
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "text": "Earth’s same tilted axis stays fixed."
+        },
+        {
+          "text": "Sunlight shifts seasonally between hemispheres."
+        }
+      ],
+      "carry": [
+        {
+          "thing": "small",
+          "x": 270,
+          "y": 1100,
+          "scale": 0.5,
+          "look": {
+            "colour": 0,
+            "phase": 1
+          },
+          "alpha": 1
+        },
+        {
+          "thing": "thing",
+          "x": 810,
+          "y": 1040,
+          "scale": 0.42,
+          "look": {
+            "colour": 0
+          },
+          "alpha": 1
+        },
+        {
+          "label": "SMALL CASE",
+          "x": 270,
+          "y": 736,
+          "alpha": 1
+        },
+        {
+          "label": "EARTH",
+          "x": 810,
+          "y": 736,
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "text": "June: Earth’s North Pole tilts sunward."
+        },
+        {
+          "text": "December: Earth’s South Pole tilts sunward."
+        }
+      ],
+      "carry": [
+        {
+          "thing": "thing",
+          "x": 810,
+          "y": 820,
+          "scale": 1,
+          "look": {
+            "colour": 0
+          },
+          "alpha": 1
+        },
+        {
+          "label": "JUNE",
+          "x": 540,
+          "y": 676,
+          "alpha": 1
+        },
+        {
+          "label": "DECEMBER",
+          "x": 810,
+          "y": 676,
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "text": "North gets direct sunlight: summer."
+        },
+        {
+          "text": "South has winter."
+        }
+      ],
+      "carry": [
+        {
+          "thing": "thing",
+          "x": 540,
+          "y": 1000,
+          "scale": 1,
+          "look": {
+            "colour": 0
+          },
+          "alpha": 1
+        },
+        {
+          "label": "NORTH SUMMER",
+          "x": 540,
+          "y": 676,
+          "alpha": 1
+        },
+        {
+          "label": "SOUTH WINTER",
+          "x": 540,
+          "y": 1360,
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "text": "December sunlight shifts."
+        },
+        {
+          "text": "Seasons swap."
+        }
+      ],
+      "carry": [
+        {
+          "thing": "thing",
+          "x": 540,
+          "y": 1000,
+          "scale": 1,
+          "look": {
+            "colour": 0
+          },
+          "alpha": 1
+        },
+        {
+          "label": "SOUTH SUMMER",
+          "x": 540,
+          "y": 1360,
+          "alpha": 1
+        },
+        {
+          "label": "NORTH WINTER",
+          "x": 540,
+          "y": 676,
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "text": "Earth's farthest: ninety-four million five hundred thousand miles away."
+        },
+        {
+          "text": "Closest: ninety-one million four hundred thousand miles away."
+        }
+      ],
+      "carry": [
+        {
+          "label": "94,500,000 miles",
+          "x": 380,
+          "y": 690,
+          "alpha": 1
+        },
+        {
+          "label": "91,400,000 miles",
+          "x": 700,
+          "y": 711,
+          "alpha": 1
+        },
+        {
+          "label": "CLOSEST",
+          "x": 380,
+          "y": 1296,
+          "alpha": 1
+        },
+        {
+          "label": "FARTHEST",
+          "x": 700,
+          "y": 1296,
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "text": "Earth is farthest in July; Northern Hemisphere summer continues."
+        },
+        {
+          "text": "Distance cannot cause seasons."
+        }
+      ]
+    },
+    {
+      "lines": [
+        {
+          "text": "The axis explains it."
+        },
+        {
+          "text": "Summer follows direct sunlight, not nearness."
+        }
+      ]
+    }
+  ],
+  "thing": {
+    "w": 900,
+    "h": 760
+  },
+  "notes": {
+    "7": "0.0-9.1 s: Rebuild the number shot from a clean first frame with only the plate and column A. On the farthest cue, make the taller 420 px column at x 380 rise with the full readable label 94,500,000 miles and the FARTHEST tag; on the closest cue, add the shorter 399 px column at x 700 with 91,400,000 miles and the CLOSEST tag. Remove all carried NORTH WINTER and SOUTH SUMMER labels from the number scene, keep the two numeric labels horizontally separated, and hold both complete columns and tags through the final frame.\nThe review says this is wrong: shot 7, 0.1-8.7 s: The first line says Earth's farthest distance is ninety-four million five hundred thousand miles while the visible column and tag identify 94,500,000 miles as farthest, but the storyboard places that same value in column A; the later line says the closest distance is ninety-one million four hundred thousand miles while column B visibly shows 91,400,000 miles, yet the storyboard assigns the 399 px column to 91,400,000 and labels it farthest; it says the value is 94,500,000 miles is the farthest distance (aphelion), 91,400,000 miles is the closest distance (perihelion), and the taller column must correspond to 94,500,000 miles..\nThe review says this is wrong: shot 7, 0.1-8.7 s: The visible labels say FARTHEST under the taller 94,500,000-mile column and CLOSEST under the shorter 91,400,000-mile column, but the shot's storyboard assigns the first column to farthest while also placing 91,400,000 miles in the shorter farthest-labelled column; it says the value is the 420 px column should be labeled FARTHEST with 94,500,000 miles and the 399 px column should be labeled CLOSEST with 91,400,000 miles.. Show only numbers the reference states, or leave the number out (not in the reference: 420, 399).",
+    "8": "0.0-8.4 s: Replace the overlapping carried number stack with two separated columns and labels: 94,500,000 miles centered above the taller FARTHEST column at x 380, and 91,400,000 miles centered above the shorter CLOSEST column at x 700, each with its unit on a separate line. Do not overprint the unit words. Then reveal Earth only after the comparison is complete, with the July aphelion point visibly opposite the January perihelion point and a clear July tag beside the farthest point; hold that composition through the end."
+  }
+}

@@ -168,3 +168,44 @@ export function previousShotShows(prev) {
   if (text.length > 600) { const cut = text.slice(0, 600), end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; ')); text = `${end > 100 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '')} …`; }
   return `What the shot before planned to show at the cut ("…" marks where this was cut short): ${text.replace(/[.\s]+$/, '')}. Match its words and numbers where this shot shows the same thing, unless the reference or this shot's own notes say otherwise`;
 }
+
+// ---------- carried labels must be said (job 5: shot 3 carried "SMALL CASE", no line says it, so no drawing could pass) ----------
+// The stage's "labels: from narration" rule (stage_asset.html validateShot) at plan time: every word of a label is a step or number word, or
+// one this shot's lines (or a label carried in from the shot before, said there) say. The same word match, so the plan and the shot checks agree.
+const LABEL_OK = /^(step|steps|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|left|right|upper|lower|top|bottom|front|back|and|the|per|mph|kph|rpm|psi)$/;
+const labelNear = (w, n) => { let k = 0; while (k < w.length && k < n.length && w[k] === n[k]) k++; return w === n || (k >= 4 && k >= 0.7 * Math.min(w.length, n.length)); };
+const labelWords = s => String(s).toLowerCase().match(/[a-z]+/g) || [];
+const carriedLabels = shot => (shot?.carry || []).filter(c => c && c.label != null).map(c => String(c.label));
+// shots: [{ lines: [{ text }], carry }]. The last shot's carry goes nowhere, so it is not checked
+export function carryLabelErrors(shots) {
+  const E = [];
+  shots.forEach((s, i) => {
+    if (i >= shots.length - 1) return;
+    const said = [...(s.lines || []).map(l => l.text), ...carriedLabels(shots[i - 1])].flatMap(labelWords);
+    for (const label of carriedLabels(s)) {
+      const bad = labelWords(label).filter(w => w.length > 2 && !LABEL_OK.test(w) && !said.some(n => labelNear(w, n)));
+      if (bad.length) E.push(`shot ${i + 1} carries the label "${label}" across the cut, but its lines never say ${bad.map(w => `"${w}"`).join(', ')}: a label on screen uses only words its shot's lines say, and the shot must still show the carried label in its last frame, so no drawing can pass. Carry only a label made of words this shot's lines say, in their words, or take it out of "carry"`);
+    }
+  });
+  return E;
+}
+
+// ---------- a fix note that changes labels or numbers overrides the label carries around its shot ----------
+// A note about a shot's labels or numbers ("labels" and "numbers" in the director's words, a chip or tag, a swap, a figure with commas
+// such as 94,500,000) means the picture at its cut changes. The words the plan carried across its two cuts are then stale.
+export const notesChangeLabels = note => /\b(labels?|numbers?|values?|chips?|tags?|captions?|digits?|swapp?ed|mismatch\w*|crossed)\b|\d{1,3}(?:,\d{3})+/i.test(String(note || ''));
+// Drops the label entries from the carry on both boundaries of shot k (0-based; thing carries stay), in place. Returns the dropped labels
+// and the 1-based shots to redraw: the neighbour after, which started with the dropped carry-out labels drawn
+export function dropLabelCarries(shots, k) {
+  const dropped = [], redraw = [];
+  for (const [j, out] of [[k - 1, false], [k, true]]) {
+    const s = shots[j]; if (!s || !Array.isArray(s.carry)) continue;
+    const gone = s.carry.filter(c => c && c.label != null); if (!gone.length) continue;
+    s.carry = s.carry.filter(c => !(c && c.label != null)); dropped.push(...gone.map(c => String(c.label)));
+    if (out && shots[j + 1]) redraw.push(j + 2);
+  }
+  return { dropped, redraw };
+}
+
+// of two failing attempts, the one with fewer errors; a tie goes to the newer (make: the shipped failing attempt)
+export const fewerErrors = (kept, next) => (!kept || next.errors.length <= kept.errors.length ? next : kept);

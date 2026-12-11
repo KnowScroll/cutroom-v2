@@ -1,0 +1,164 @@
+function drawAsset(ctx, p, h, kit) {
+  const w = 900;
+  const colour = h.clamp(p.colour ?? 0, 0, 1);
+  const cx = 0;
+  const cy = 8;
+  const r = 350;
+  const angle = 23.5 * Math.PI / 180;
+
+  const visibleFill = h.mix(kit.palette.fill, kit.palette.reveal1, colour * 0.28);
+  const visibleLine = h.mix(kit.palette.detail, kit.palette.reveal2, colour * 0.45);
+  const hiddenFill = h.mix(kit.palette.hidden, kit.palette.reveal1, colour);
+  const hiddenLine = h.mix(kit.palette.hiddenLine, kit.palette.reveal2, colour);
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // The globe silhouette is the dominant shape.
+  ctx.fillStyle = hiddenFill;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Surface-aligned illuminated hemisphere: bounded by the terminator
+  // through the centre and conforming exactly to the globe's circular edge.
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 0.56, r, 0, 0, Math.PI * 2);
+  ctx.fillStyle = visibleFill;
+  ctx.fill();
+
+  // Subordinate grid lines remain inside the visible hemisphere.
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 0.56, r, 0, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.strokeStyle = visibleLine;
+  ctx.lineWidth = 1.5;
+  ctx.globalAlpha = 0.62;
+  for (let i = -2; i <= 2; i++) {
+    const x = i * 78;
+    ctx.beginPath();
+    ctx.ellipse(x, 0, 18, r, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (let i = -2; i <= 2; i++) {
+    const y = i * 70;
+    ctx.beginPath();
+    ctx.moveTo(-r, y);
+    ctx.quadraticCurveTo(0, y + (y < 0 ? -6 : 6), r, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.restore();
+
+  // The dark opposite hemisphere is explicitly separated at the terminator.
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = hiddenFill;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 0.56, r, Math.PI, Math.PI * 2, false);
+  ctx.fill();
+
+  ctx.strokeStyle = hiddenLine;
+  ctx.lineWidth = 1.5;
+  ctx.globalAlpha = 0.72;
+  ctx.setLineDash(colour < 1 ? [6, 8] : []);
+  for (let i = 1; i <= 3; i++) {
+    ctx.beginPath();
+    ctx.ellipse(i * 48, 0, 16, r, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // A restrained terminator curve sits behind the grid and remains subordinate.
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.strokeStyle = colour > 0 ? kit.palette.reveal2 : kit.palette.detail;
+  ctx.lineWidth = 1.5;
+  ctx.globalAlpha = 0.62;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 0.56, r, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Axis endpoints are exactly the pole points on the tilted circle.
+  const north = { x: Math.sin(angle) * r, y: -Math.cos(angle) * r };
+  const south = { x: -Math.sin(angle) * r, y: Math.cos(angle) * r };
+
+  // The sun-facing pole is the only luminous focal surface.
+  ctx.save();
+  ctx.shadowColor = h.rgba(kit.palette.glowPart, 0.68);
+  ctx.shadowBlur = 24;
+  ctx.fillStyle = kit.palette.glowPart;
+  ctx.beginPath();
+  ctx.arc(north.x, north.y, 18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = kit.palette.glowPart;
+  ctx.beginPath();
+  ctx.arc(north.x, north.y, 18, 0, Math.PI * 2);
+  ctx.fill();
+
+  // One warm reveal highlight appears only in the revealed state.
+  if (colour > 0) {
+    ctx.save();
+    ctx.globalAlpha = colour;
+    ctx.shadowColor = h.rgba(kit.palette.reveal3, 0.6);
+    ctx.shadowBlur = 20;
+    ctx.fillStyle = kit.palette.reveal3;
+    ctx.beginPath();
+    ctx.arc(185, -126, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // The equatorial boundary crosses the entire frame width.
+  ctx.strokeStyle = kit.palette.outline;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-w / 2, 0);
+  ctx.lineTo(w / 2, 0);
+  ctx.stroke();
+
+  // Outer globe outline.
+  ctx.strokeStyle = kit.palette.outline;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Tilted axis terminates exactly at the north and south pole points.
+  ctx.strokeStyle = kit.palette.outline;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(north.x, north.y);
+  ctx.lineTo(south.x, south.y);
+  ctx.stroke();
+
+  ctx.strokeStyle = kit.palette.detail;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(north.x, north.y);
+  ctx.lineTo(south.x, south.y);
+  ctx.stroke();
+
+  // Small pole marker clarifies the exact endpoint.
+  ctx.fillStyle = kit.palette.fill;
+  ctx.strokeStyle = kit.palette.outline;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(south.x, south.y, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
