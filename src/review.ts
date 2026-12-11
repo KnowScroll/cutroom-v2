@@ -6,6 +6,7 @@ import type { CutResult } from './engine.ts';
 import type { ContentBlock, M3Request, M3Result, Message } from './minimax.ts';
 import {
   gateValue,
+  mustFixNotes,
   noteKeys,
   Review,
   type Gate,
@@ -316,9 +317,43 @@ function parseJson(text: string): unknown {
   }
 }
 
+/**
+ * M3 writes the severity keys loosely ("Shot 2", "shots 2", "shot_2", "LINES 1", "Asset Earth") and the values in any
+ * case. Both are read as what they mean; a key that still names no note is refused later, as before.
+ */
+function normaliseSeverity(raw: unknown): unknown {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const obj = raw as Record<string, unknown>;
+  const sev = obj.severity;
+  if (sev === null || typeof sev !== 'object' || Array.isArray(sev)) return raw;
+  const notes = (obj.notes ?? {}) as Record<string, unknown>;
+  const assetIds = Object.keys(notes.assets ?? {});
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(sev)) {
+    const m = /^\s*(shots?|lines?|assets?)[\s_:-]*(.+?)\s*$/i.exec(key);
+    let name = key;
+    if (m !== null) {
+      const kind = (m[1] ?? '').toLowerCase().replace(/s$/, '');
+      const rest = m[2] ?? '';
+      name =
+        kind === 'asset'
+          ? `asset ${assetIds.find((id) => id.toLowerCase() === rest.toLowerCase()) ?? rest}`
+          : `${kind === 'line' ? 'lines' : kind} ${rest}`;
+    }
+    out[name] =
+      typeof value === 'string'
+        ? value
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, '_')
+        : value;
+  }
+  return { ...obj, severity: out };
+}
+
 /** The answer as a Review, with every note on a shot and asset of this cut. */
 function readAnswer(text: string, shots: number, assetIds: readonly string[]): Review {
-  const review = Review.parse(parseJson(text));
+  const review = Review.parse(normaliseSeverity(parseJson(text)));
   const { lines = {}, shots: shotNotes = {}, assets = {} } = review.notes;
   for (const k of [...Object.keys(lines), ...Object.keys(shotNotes)]) {
     if (!/^\d+$/.test(k) || Number(k) < 1 || Number(k) > shots) {
@@ -483,6 +518,27 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       continue;
     }
     const wrong = review.fact_errors ?? [];
+    const gateNames = input.gates.filter((g) => g.mode === 'block').map((g) => g.name);
+    if (
+      !review.approve &&
+      blocking.length === 0 &&
+      wrong.length === 0 &&
+      review.wrong_template === undefined &&
+      mustFixNotes(review, gateNames).length === 0 &&
+      !reasked
+    ) {
+      // Says "no" but marks nothing that blocks publication: a contradiction, asked once (D26). Still so: not approved.
+      reasked = true;
+      messages.push(
+        { role: 'assistant', content: res.text },
+        {
+          role: 'user',
+          content:
+            'approve is false but no note is must_fix, there is no fact error and no [block] gate FAILs. Mark the note that blocks publication must_fix, or set approve true. Return the JSON object again.',
+        },
+      );
+      continue;
+    }
     if (review.approve && (blocking.length > 0 || wrong.length > 0) && !reasked) {
       reasked = true;
       const why = [

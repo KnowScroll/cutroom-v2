@@ -979,7 +979,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
       }
 
       if (isApproved(record)) {
-        loopEnd = `cut ${String(n)} approved by the review with no blocking gate FAIL`;
+        loopEnd = `cut ${String(n)} approved (the review says approve; no must-fix note, no fact error, no blocking gate FAIL)`;
         break;
       }
       if (n > MAX_FIX_ROUNDS) {
@@ -1123,7 +1123,8 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
 }
 
 function selectionWhy(chosen: CutRecord, cuts: number, approved: boolean): string {
-  if (approved) return 'approved by the review with no blocking gate FAIL';
+  if (approved)
+    return 'approved (the review says approve; no must-fix note, no fact error, no blocking gate FAIL)';
   const fails = blockingFails(chosen);
   const wrong = factErrors(chosen).length;
   const sum = scoreSum(chosen);

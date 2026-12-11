@@ -104,7 +104,13 @@ export async function checkReviewLines(input: {
     call: { step: input.step, tokens_in: tokensIn, tokens_out: tokensOut, usd },
   });
   for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const res = await input.m3({ step: input.step, system, messages });
+    let res: M3Result;
+    try {
+      res = await input.m3({ step: input.step, system, messages });
+    } catch (e) {
+      // The check failing is not the job failing: lines nobody checked are dropped, as for an unusable answer.
+      return everyLine(`the fact check failed (${e instanceof Error ? e.message : String(e)})`);
+    }
     usd += res.usd;
     tokensIn += res.usage.input + res.usage.cached;
     tokensOut += res.usage.output;
@@ -122,9 +128,16 @@ export async function checkReviewLines(input: {
     }
     const refused = new Map<string, string>();
     for (const p of answer.problems ?? []) {
-      const shot = String(p.shot ?? '');
-      if (p.kind === 'conflict' || !changed.includes(shot)) continue;
-      refused.set(shot, `"${p.claim ?? ''}": ${p.problem ?? 'wrong or unsupported'}`);
+      if (p.kind === 'conflict') continue;
+      const why = `"${p.claim ?? ''}": ${p.problem ?? 'wrong or unsupported'}`;
+      const digits = /\d+/.exec(String(p.shot ?? ''))?.[0];
+      if (digits === undefined) {
+        // A problem we cannot place on a shot could be about any changed line: refuse them all.
+        for (const k of changed) refused.set(k, `${why} (the problem names no readable shot)`);
+        continue;
+      }
+      const shot = String(Number(digits));
+      if (changed.includes(shot)) refused.set(shot, why);
     }
     const kept = Object.fromEntries(
       Object.entries(notes.lines ?? {}).filter(([k]) => !refused.has(k)),

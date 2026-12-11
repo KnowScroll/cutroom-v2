@@ -481,6 +481,44 @@ await test('severity is read; a severity key that names no note is an unusable a
   assert.deepEqual(ok(retried.result).review.severity, withSeverity.severity);
 });
 
+await test('severity keys are read case-insensitively, with shots and shot_ variants (e)', async () => {
+  const loose = {
+    ...valid,
+    severity: { 'LINES 1': 'Must_Fix', 'Asset Earth': ' polish ', shots_2: 'POLISH' },
+  };
+  const r = await review([answer(loose)]);
+  assert.equal(r.bodies.length, 1, 'no retry');
+  assert.deepEqual(ok(r.result).review.severity, {
+    'lines 1': 'must_fix',
+    'asset earth': 'polish',
+    'shot 2': 'polish',
+  });
+});
+
+await test('approve false with no must_fix note is asked once more; a contradiction that remains is kept (B1)', async () => {
+  const contradiction = {
+    ...valid,
+    notes: { shots: { '2': 'a nicer composition' } },
+    template_patch: undefined,
+    severity: { 'shot 2': 'polish' },
+  };
+  const fixed = { ...contradiction, severity: { 'shot 2': 'must_fix' } };
+  const r = await review([answer(contradiction), answer(fixed)], []);
+  assert.equal(r.bodies.length, 2);
+  const [, again] = r.bodies;
+  assert.ok(again !== undefined);
+  assert.match(
+    lastUser(again),
+    /Mark the note that blocks publication must_fix, or set approve true/,
+  );
+  assert.equal(ok(r.result).reasked, true);
+  assert.deepEqual(ok(r.result).review.severity, { 'shot 2': 'must_fix' });
+
+  const stubborn = await review([answer(contradiction), answer(contradiction)], []);
+  assert.equal(stubborn.bodies.length, 2, 'asked once only');
+  assert.equal(ok(stubborn.result).review.approve, false);
+});
+
 await test('rereviewCut reviews a recorded cut again into review-<n>-rerun.json and never overwrites', async () => {
   const runDir = path.dirname(cut.dir);
   const record = {
@@ -531,7 +569,11 @@ await test('rereviewCut reviews a recorded cut again into review-<n>-rerun.json 
     assert.equal(done.file, path.join(runDir, 'review-1-rerun.json'));
     assert.equal(done.blockingFails, 1, 'the recorded shipped_failing still blocks');
     assert.equal(done.approved, false);
-    assert.deepEqual(done.mustFix, []);
+    assert.deepEqual(
+      done.mustFix,
+      ['lines 1', 'template patch'],
+      'lines are always must_fix; a patch blocks',
+    );
     assert.ok(existsSync(path.join(runDir, 'review-1-rerun', 'shot1.jpg')), 'frames from the reel');
     assert.ok(!existsSync(path.join(runDir, 'review-1.json')), 'no original review was touched');
     const [body] = fake.requests.map((r) => Body.parse(r.body));

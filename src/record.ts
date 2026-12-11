@@ -473,21 +473,55 @@ export function noteKeys(notes: ReviewNotes): string[] {
   ];
 }
 
-/** The notes the cut cannot be published with: every note whose severity is not `polish` (none recorded counts as must-fix). */
-export function mustFixNotes(review: Review): string[] {
-  return noteKeys(review.notes).filter((k) => review.severity?.[k] !== 'polish');
+/** Words that name a defect only a must-fix note names (D26): clipped, overlapping, unreadable, frozen or blank, a wrong fact, number, label or place. */
+const BLOCKING_WORDS = /clip|overlap|unreadable|frozen|blank|wrong (fact|number|label|place)/i;
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** The text a note carries, by its key (`shot <n>`, `asset <id>`); line notes are always must-fix and have no text here. */
+function noteText(notes: ReviewNotes, key: string): string {
+  const [kind, ...rest] = key.split(' ');
+  const id = rest.join(' ');
+  if (kind === 'shot') return notes.shots?.[id] ?? '';
+  if (kind === 'asset') return notes.assets?.[id] ?? '';
+  return '';
 }
 
 /**
- * Approved (design §6.5, D26): no blocking gate FAIL, no fact error, no must-fix note, and the review does not call
- * the template wrong. A review that says no but lists no note at all has given nothing to judge by: not approved.
- * Polish notes do not block; the fix rounds still use them while rounds remain.
+ * The notes the cut cannot be published with (D26). Must-fix are: every `lines <n>` note (the prompt allows a line
+ * change only for a wrong fact or a line the picture contradicts, so it is never polish whatever the map says); every
+ * note the severity map does not mark `polish` (none recorded counts as must-fix); every note marked `polish` whose text
+ * names a blocking gate of the run or a blocking word (clip, overlap, unreadable, frozen, blank, wrong fact, number,
+ * label or place); and a template patch (a review that carries one is not approved).
+ */
+export function mustFixNotes(review: Review, blockingGateNames: readonly string[] = []): string[] {
+  const gateWords = blockingGateNames
+    .filter((n) => n.trim() !== '')
+    .flatMap((n) => [n, n.replace(/_/g, ' ')])
+    .map((n) => new RegExp(`\\b${escapeRegExp(n)}\\b`, 'i'));
+  const keys = noteKeys(review.notes).filter((k) => {
+    if (k.startsWith('lines ') || review.severity?.[k] !== 'polish') return true;
+    const text = noteText(review.notes, k);
+    return BLOCKING_WORDS.test(text) || gateWords.some((g) => g.test(text));
+  });
+  return (review.template_patch?.length ?? 0) > 0 ? [...keys, 'template patch'] : keys;
+}
+
+/**
+ * Approved (design §6.5, D26): the review itself says approve, no blocking gate FAIL, no fact error, no must-fix note
+ * (see mustFixNotes) and the review does not call the template wrong. A review that says no is never approved, even
+ * when it lists only polish notes: review.ts asks once more and a contradiction that remains is not approved.
+ * Polish notes do not block; the fix rounds still use them while rounds remain. Recomputed whenever a result is read;
+ * every condition is the old rule's or stricter, so a job read again can only go from approved to not approved.
  */
 export function isApproved(cut: CutRecord): boolean {
   const review = cut.review;
-  if (review === null || blockingFails(cut) > 0 || factErrors(cut).length > 0) return false;
-  if (review.wrong_template !== undefined || mustFixNotes(review).length > 0) return false;
-  return review.approve || noteKeys(review.notes).length > 0;
+  if (review === null || !review.approve) return false;
+  if (blockingFails(cut) > 0 || factErrors(cut).length > 0) return false;
+  const blockingNames = cut.gates.filter((g) => g.mode === 'block').map((g) => g.name);
+  return review.wrong_template === undefined && mustFixNotes(review, blockingNames).length === 0;
 }
 
 export function scoreSum(cut: CutRecord): number | null {

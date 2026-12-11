@@ -63,6 +63,19 @@ function withSeverity(review: Review, must: readonly string[] = []): Review {
   return { ...review, severity };
 }
 
+/** The recorded review as a clean "yes": approve true, only plain polish notes, no lines, no patch. */
+function cleanYes(review: Review, extra: Partial<Review> = {}): Review {
+  return {
+    ...review,
+    approve: true,
+    notes: { shots: { '1': 'a bigger title', '2': 'tighter motion' }, assets: { thing: 'richer' } },
+    severity: { 'shot 1': 'polish', 'shot 2': 'polish', 'asset thing': 'polish' },
+    template_patch: undefined,
+    fact_errors: [],
+    ...extra,
+  };
+}
+
 await test('recorded review without severities (written before D26) still loads and blocks, even with every gate green', async () => {
   const { review, gates } = await recorded('haemoglobin-cut3');
   assert.equal(review.severity, undefined);
@@ -71,46 +84,100 @@ await test('recorded review without severities (written before D26) still loads 
   assert.equal(isApproved(cutOf(review, passing(gates))), false);
 });
 
-await test('only polish notes, no blocking FAIL, no fact error: approved, though the reviewer said "fixes wanted"', async () => {
+await test('approve true with only polish notes, no blocking FAIL, no fact error: approved', async () => {
   const { review, gates } = await recorded('haemoglobin-cut3');
-  assert.equal(review.approve, false);
-  const polish = withSeverity(review);
+  const polish = cleanYes(review);
   assert.deepEqual(mustFixNotes(polish), []);
   assert.equal(isApproved(cutOf(polish, passing(gates))), true);
 });
 
+await test('approve false is never approved, even when every note is polish (B1)', async () => {
+  const { review, gates } = await recorded('haemoglobin-cut3');
+  const no = cleanYes(review, { approve: false });
+  assert.deepEqual(mustFixNotes(no), []);
+  assert.equal(isApproved(cutOf(no, passing(gates))), false);
+});
+
+await test('every lines note is must_fix whatever the severity map says (B2)', async () => {
+  const { review, gates } = await recorded('haemoglobin-cut3');
+  const withLines = cleanYes(review, {
+    notes: { lines: { '3': [{ who: 'narrator', text: 'x' }] }, shots: { '1': 'bigger' } },
+    severity: { 'lines 3': 'polish', 'shot 1': 'polish' },
+  });
+  assert.deepEqual(mustFixNotes(withLines), ['lines 3']);
+  assert.equal(isApproved(cutOf(withLines, passing(gates))), false);
+});
+
+await test('a polish note that names a blocking gate or a blocking word counts as must_fix (B3)', async () => {
+  const { review, gates } = await recorded('haemoglobin-cut3');
+  for (const text of [
+    'the title is clipped at the left edge',
+    'two labels Overlap',
+    'text is unreadable',
+    'the shot is frozen',
+    'a blank frame at the end',
+    'wrong number on the gauge',
+    'a wrong label under the sun',
+    'a wrong place for Spain',
+    'the music_fit is off',
+    'the length of the ending',
+  ]) {
+    const r = cleanYes(review, {
+      notes: { shots: { '1': text } },
+      severity: { 'shot 1': 'polish' },
+    });
+    assert.deepEqual(mustFixNotes(r, ['music_fit', 'length']), ['shot 1'], text);
+  }
+  const plain = cleanYes(review, {
+    notes: { shots: { '1': 'a nicer composition' } },
+    severity: { 'shot 1': 'polish' },
+  });
+  assert.deepEqual(mustFixNotes(plain, ['music_fit', 'length']), []);
+  // isApproved passes the run's blocking gate names
+  const gated = cleanYes(review, {
+    notes: { shots: { '1': 'tighten the length of the hold' } },
+    severity: { 'shot 1': 'polish' },
+  });
+  assert.equal(isApproved(cutOf(gated, passing(gates))), false);
+});
+
+await test('a review that carries a template patch is not approved (f)', async () => {
+  const { review, gates } = await recorded('haemoglobin-cut3');
+  const patch = [{ section: 'look', op: 'append' as const, text: 'x', reason: 'y' }];
+  const r = cleanYes(review, { template_patch: patch });
+  assert.deepEqual(mustFixNotes(r), ['template patch']);
+  assert.equal(isApproved(cutOf(r, passing(gates))), false);
+});
+
 await test('a blocking gate FAIL still blocks polish-only notes (the recorded shipped_failing, music_fit and length)', async () => {
   const { review, gates } = await recorded('haemoglobin-cut3');
-  assert.equal(isApproved(cutOf(withSeverity(review), gates)), false);
+  assert.equal(isApproved(cutOf(cleanYes(review), gates)), false);
   const star = await recorded('star-cut2');
   const onlyShipped = star.gates.filter((g) => g.mode === 'block' && !g.pass);
   assert.deepEqual(
     onlyShipped.map((g) => g.name),
     ['shipped_failing'],
   );
-  assert.equal(
-    isApproved(cutOf(withSeverity({ ...star.review, fact_errors: [] }), star.gates)),
-    false,
-  );
+  assert.equal(isApproved(cutOf(cleanYes(star.review), star.gates)), false);
 });
 
 await test('a fact error blocks polish-only notes', async () => {
   const { review, gates } = await recorded('star-cut2');
   assert.equal(review.fact_errors?.length, 1);
-  assert.equal(isApproved(cutOf(withSeverity(review), passing(gates))), false);
-  assert.equal(
-    isApproved(cutOf(withSeverity({ ...review, fact_errors: [] }), passing(gates))),
-    true,
-  );
+  const withError = cleanYes(review, { fact_errors: review.fact_errors ?? [] });
+  assert.equal(isApproved(cutOf(withError, passing(gates))), false);
+  assert.equal(isApproved(cutOf(cleanYes(review), passing(gates))), true);
 });
 
 await test('one must_fix note blocks; a note with no severity entry counts as must_fix', async () => {
   const { review, gates } = await recorded('haemoglobin-cut3');
-  const one = withSeverity(review, ['shot 3']);
-  assert.deepEqual(mustFixNotes(one), ['shot 3']);
+  const one = cleanYes(review, {
+    severity: { 'shot 1': 'must_fix', 'shot 2': 'polish', 'asset thing': 'polish' },
+  });
+  assert.deepEqual(mustFixNotes(one), ['shot 1']);
   assert.equal(isApproved(cutOf(one, passing(gates))), false);
 
-  const missing = withSeverity(review);
+  const missing = cleanYes(review);
   delete missing.severity?.['asset thing'];
   assert.deepEqual(mustFixNotes(missing), ['asset thing']);
   assert.equal(isApproved(cutOf(missing, passing(gates))), false);
@@ -118,12 +185,12 @@ await test('one must_fix note blocks; a note with no severity entry counts as mu
 
 await test('wrong_template blocks; a "no" with no note at all is not approved, a "yes" with none is', async () => {
   const { review, gates } = await recorded('haemoglobin-cut3');
-  const polish = withSeverity(review);
+  const polish = cleanYes(review);
   assert.equal(
     isApproved(cutOf({ ...polish, wrong_template: 'draws only maps' }, passing(gates))),
     false,
   );
-  const bare = { ...review, notes: {}, severity: undefined };
+  const bare = { ...review, notes: {}, severity: undefined, template_patch: undefined };
   assert.equal(isApproved(cutOf({ ...bare, approve: false }, passing(gates))), false);
   assert.equal(isApproved(cutOf({ ...bare, approve: true }, passing(gates))), true);
   assert.equal(isApproved(cutOf(null, passing(gates))), false);
@@ -237,6 +304,57 @@ await test('lines the review wrote are fact-checked: a shot with a wrong claim k
   assert.match(user, /f1: Haemoglobin binds oxygen in the lungs\./);
   assert.match(seen[0]?.system ?? '', /You are the fact checker/);
   assert.equal(result.call?.usd, 0.001);
+});
+
+await test('the shot key is read as its digits; a problem with no readable shot refuses every changed line (c)', async () => {
+  const seen: M3Request[] = [];
+  const spelled = await checkReviewLines({
+    workDir,
+    brief: 'b',
+    notes: lineNotes,
+    step: 'review-lines-1',
+    m3: fakeM3(
+      [JSON.stringify({ problems: [{ shot: 'SHOT 2', kind: 'wrong', claim: 'c', problem: 'p' }] })],
+      seen,
+    ),
+  });
+  assert.deepEqual(Object.keys(spelled.notes.lines ?? {}), ['1']);
+  const underscored = await checkReviewLines({
+    workDir,
+    brief: 'b',
+    notes: lineNotes,
+    step: 'review-lines-1',
+    m3: fakeM3(
+      [JSON.stringify({ problems: [{ shot: 'shot_1', kind: 'wrong', claim: 'c', problem: 'p' }] })],
+      seen,
+    ),
+  });
+  assert.deepEqual(Object.keys(underscored.notes.lines ?? {}), ['2']);
+  for (const bad of [{ kind: 'wrong' }, { shot: 'the opening', kind: 'wrong' }]) {
+    const none = await checkReviewLines({
+      workDir,
+      brief: 'b',
+      notes: lineNotes,
+      step: 'review-lines-1',
+      m3: fakeM3([JSON.stringify({ problems: [bad] })], seen),
+    });
+    assert.deepEqual(none.notes.lines, {});
+    assert.equal(none.ignored.length, 2);
+  }
+});
+
+await test('an M3 error in the line check drops the line notes and does not end the job (a)', async () => {
+  const result = await checkReviewLines({
+    workDir,
+    brief: 'b',
+    notes: lineNotes,
+    step: 'review-lines-1',
+    m3: () => Promise.reject(new Error('M3 down')),
+  });
+  assert.deepEqual(result.notes.lines, {});
+  assert.deepEqual(result.notes.shots, { '1': 'bigger' });
+  assert.equal(result.ignored.length, 2);
+  assert.match(result.ignored[0] ?? '', /the fact check failed \(M3 down\)/);
 });
 
 await test('an unusable fact-check answer twice drops every line note; no line notes means no call', async () => {
