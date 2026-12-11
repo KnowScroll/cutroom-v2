@@ -124,7 +124,7 @@ export interface ReviewResult {
   file: string;
   /** An approve while a blocking gate FAILs was asked once more (design §6.1). */
   reasked: boolean;
-  /** The fact errors whose true part restated the claim in the first answer: the review was asked once more, and the second answer was kept as it came. */
+  /** The fact errors whose true part restated the claim in the first answer: the review was asked once more, and the second answer was kept as it came (the whole first list is in `review.first_fact_errors`). */
   restated: string[];
   calls: HarnessCall[];
   usd: number;
@@ -528,6 +528,7 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
   let reasked = false;
   let restated: string[] = [];
   let restatedAsked = false;
+  let firstFactErrors: string[] | undefined;
   for (;;) {
     const res = await input.m3({ step: name, system, messages });
     calls.push({
@@ -557,6 +558,7 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       if (same.length > 0) {
         restatedAsked = true;
         restated = same;
+        firstFactErrors = [...wrong];
         const list = same
           .map((e) => `- fact error ${String(wrong.indexOf(e) + 1)}: ${e}`)
           .join('\n');
@@ -564,7 +566,7 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
           { role: 'assistant', content: res.text },
           {
             role: 'user',
-            content: `Your true part restates the claim in:\n${list}\nFor each: state what is wrong on screen or in the lines and the correct value, or remove it. Return the JSON object again.`,
+            content: `Your true part restates the claim in:\n${list}\nFor each: state what is wrong on screen or in the lines and the correct value. Remove it only if nothing shown or said is wrong. Return the JSON object again.`,
           },
         );
         continue;
@@ -609,6 +611,7 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       );
       continue;
     }
+    if (firstFactErrors !== undefined) review = { ...review, first_fact_errors: firstFactErrors };
     const file = path.join(input.outDir, `${name}.json`);
     await writeFile(`${file}.tmp`, `${JSON.stringify(review, null, 2)}\n`);
     await rename(`${file}.tmp`, file);

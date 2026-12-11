@@ -579,6 +579,7 @@ await test('rereviewCut reviews a recorded cut again into review-<n>-rerun.json 
     assert.equal(done.file, path.join(runDir, 'review-1-rerun.json'));
     assert.equal(done.blockingFails, 1, 'the recorded shipped_failing still blocks');
     assert.equal(done.approved, false);
+    assert.deepEqual(done.restated, [], 'passed through from the review');
     assert.deepEqual(
       done.mustFix,
       ['lines 1', 'template patch'],
@@ -614,13 +615,25 @@ await test('a fact error whose true part restates the claim is asked once more; 
   assert.equal(same.bodies.length, 2, 'asked once, never twice');
   assert.deepEqual(r.restated, restating.fact_errors);
   assert.deepEqual(r.review.fact_errors, restating.fact_errors, 'never dropped in code');
+  assert.deepEqual(r.review.first_fact_errors, restating.fact_errors);
+  const saved = JSON.parse(await readFile(r.file, 'utf8')) as { first_fact_errors?: string[] };
+  assert.deepEqual(saved.first_fact_errors, restating.fact_errors, 'kept in review-<n>.json');
+
+  // the second answer changes the error: the first answer's list is still in the record
+  const fixed = { ...valid, fact_errors: ['shot 2, 0.1 s: the line says 100 Earths; true: 109'] };
+  const second = await review([answer(restating), answer(fixed)], infoOnly);
+  assert.deepEqual(ok(second.result).review.fact_errors, fixed.fact_errors);
+  assert.deepEqual(ok(second.result).review.first_fact_errors, restating.fact_errors);
   const [, again] = same.bodies;
   assert.ok(again !== undefined);
   assert.match(lastUser(again), /fact error 1: shot 2, 0\.1-3\.3 s/);
   assert.match(lastUser(again), /restates the claim/);
+  assert.match(lastUser(again), /Remove it only if nothing shown or said is wrong/);
+  assert.doesNotMatch(lastUser(again), /or remove it\./);
 
   const real = { ...valid, fact_errors: ['shot 2, 0.1 s: the frame shows 1.17 m; true: 11.7 m'] };
   const fine = await review([answer(real)], infoOnly);
   assert.equal(fine.bodies.length, 1);
   assert.deepEqual(ok(fine.result).restated, []);
+  assert.equal(ok(fine.result).review.first_fact_errors, undefined, 'only kept after a re-ask');
 });
