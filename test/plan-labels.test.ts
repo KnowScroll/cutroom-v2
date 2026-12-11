@@ -149,7 +149,7 @@ await test('a label carried across two cuts and dropped from the first goes from
     { lines: L('x') },
   ];
   assert.deepEqual(carryLabelErrors(shots), [], 'legal as planned: carried in counts as said');
-  shots[0].lines = L('The left column grows.');
+  shots.splice(0, 1, { lines: L('The left column grows.'), carry: [{ label: 'ALPHA' }] });
   const bad = new Set(unsaidCarryLabels(shots, 0));
   const first = dropLabelCarries(shots, 0, (l) => bad.has(l), ['out']);
   assert.deepEqual(first, { dropped: ['ALPHA'], redraw: [2] });
