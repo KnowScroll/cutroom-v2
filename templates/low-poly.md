@@ -86,6 +86,7 @@ A PS1-era low-poly story reel: a true, emotional or strange story told by a quie
 - Motion shows something new (the camera's slow ease, a figure turning, the lamp), then holds; particles and breathing are optional ambient life; calm, never busy.
 
 ## checks
+asset text: none
 pixel grid: 360
 shots: 6-8
 beats: hook, place, bond, event, time, turn, ending

@@ -91,6 +91,7 @@ required beats: hook, step, loop
 pixel grid: 180
 reference analysis: studio/refs/ref3
 gate balance: info
+asset text: none
 gate alive: info
 
 ## director

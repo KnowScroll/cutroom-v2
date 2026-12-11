@@ -463,7 +463,8 @@ const assetCatalog = plan => plan.assets.map(a => ({ id: a.id, kind: a.kind, des
 // validate a drawing; if its ONLY fault is spilling outside its declared box, refit the box to what it really draws (+8%)
 // instead of asking for a redraw: the box is just a size label for placing it, and M3 often guesses it wrong for lying poses
 const fitValidate = (page, a, plan) => async c => {
-  const run = spec => page.evaluate((code, sp, kit) => window.validateAsset(code, sp, kit), c, spec, plan.kit);
+  // "asset text: none" (template checks): any text drawn inside an asset is rejected here, where the asset can be redrawn
+  const run = spec => page.evaluate((code, sp, kit, ck) => window.validateAsset(code, sp, kit, ck), c, spec, plan.kit, { assetText: checks()['asset text'] || null });
   const r = await run(a), outside = x => !x.ok && x.ext && x.errors.every(e => /^in state .* it draws from x/.test(e));
   if (!outside(r)) return r;
   // only a size error is refitted: a drawing whose centre lies outside its box is misplaced (drawn in frame coordinates),

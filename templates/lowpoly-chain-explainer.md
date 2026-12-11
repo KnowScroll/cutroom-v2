@@ -72,6 +72,7 @@ A calm, clean, game-like low-poly 3D explainer that builds one idea out of the p
 - The last shot's final second matches the hook's layout (first model, its card, its tag, the header showing only the first letter).
 
 ## checks
+asset text: none
 beats: hook, link, twist, payoff, loop
 required beats: hook, link, payoff, loop
 reference analysis: studio/refs/ref2

@@ -746,13 +746,14 @@ function note(lines, source) {
 // Instrumentation for craft checks: every fillText/strokeText call and every asset placement is recorded while TRACK is on.
 const _fillText = CanvasRenderingContext2D.prototype.fillText, _strokeText = CanvasRenderingContext2D.prototype.strokeText;
 function trackText(c, text, x, y, mw) {
-  if (!TRACK) return;
-  if (!Number.isFinite(+x) || !Number.isFinite(+y)) { (TRACK.nan = TRACK.nan || []).push(String(text)); return; } // drawn at NaN: never shows
+  const T = TRACK || ASSET_TRACK; // ASSET_TRACK: validateAsset collects an asset's own text while it draws the asset alone
+  if (!T) return;
+  if (!Number.isFinite(+x) || !Number.isFinite(+y)) { (T.nan = T.nan || []).push(String(text)); return; } // drawn at NaN: never shows
   const m = c.measureText(String(text)), tf = c.getTransform(), size = parseFloat((c.font.match(/(\d+(?:\.\d+)?)px/) || [0, 0])[1]) * Math.hypot(tf.a, tf.b);
   const al = c.textAlign, w = m.width, x0 = al === 'center' ? x - w / 2 : (al === 'right' || al === 'end') ? x - w : x;
   const pts = [[x0, y - size * 0.8], [x0 + w, y - size * 0.8], [x0, y + size * 0.3], [x0 + w, y + size * 0.3]].map(([px, py]) => [tf.a * px + tf.c * py + tf.e, tf.b * px + tf.d * py + tf.f]);
-  const t = { text: String(text), size, scale: Math.hypot(tf.a, tf.b), squeeze: mw > 0 && m.width > mw ? m.width / mw : 1,x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])), alpha: c.globalAlpha, inAsset: IN_ASSET > 0 };
-  TRACK.texts.push(t);
+  const t = { text: String(text), size, scale: Math.hypot(tf.a, tf.b), squeeze: mw > 0 && m.width > mw ? m.width / mw : 1,x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])), alpha: c.globalAlpha, inAsset: IN_ASSET > 0, aid: IN_ASSET > 0 ? ASSET_ID : 0 };
+  T.texts.push(t);
 }
 // rounded boxes a shot or its kit draws after the background (h.rr and kit pills use roundRect): a text inside one is a label with that box
 { const rr0 = ctx.roundRect; if (rr0) ctx.roundRect = function (x, y, w, hh, ...r) {
@@ -801,7 +802,7 @@ function placeAsset(id, x, y, s = 1, params = {}) {
     if (!IN_ASSET && ctx === CTX0 && R > 0 && R < 3.5 && RS < 10) dot = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2, col: u.col, key: `${id}|${sig}`, seen: sb };
     if (who && !AUTO[who]) AUTO[who] = [(box.x0 + box.x1) / 2, box.y0];
     if (TRACK) { const sx = Math.hypot(tf.a, tf.b), sy = Math.hypot(tf.c, tf.d); TRACK.assets.push(tr = { id, who, front: !!params.front, sig, box, dot: dot && [dot.x, dot.y], seen: dot ? { x0: dot.x - DOT_R, x1: dot.x + DOT_R, y0: dot.y - DOT_R, y1: dot.y + DOT_R } : sb, u, tf, w: spec.w * sx, h: spec.h * sy, cx: tf.e, cy: tf.f, alpha: ctx.globalAlpha, act: JSON.stringify(Object.fromEntries(Object.entries(params).filter(([k, v]) => typeof v === 'string' && k !== 'mouth' && k !== 'who'))) }); } }
-  let got; IN_ASSET++; try { got = fn(ctx, { ...params, t: CUR.lt + (params.dt || 0) }, HK, KIT); } catch (e) { if (STRICT) { ctx.restore(); throw e; } } finally { IN_ASSET--; }
+  let got; if (!IN_ASSET) ASSET_ID = ++ASSET_SEQ; IN_ASSET++; try { got = fn(ctx, { ...params, t: CUR.lt + (params.dt || 0) }, HK, KIT); } catch (e) { if (STRICT) { ctx.restore(); throw e; } } finally { IN_ASSET--; }
   ctx.restore();
   if (dot) { dot.alpha = ctx.globalAlpha; if (IN_SHOT && DOTS) DOTS.push({ ...dot, tr }); else drawDot(dot); } // in a shot, drawn when it ends (flushDots)
   // returned in the caller's coordinates: the drawn part of the box (a dot's ring), and every [x, y] point the drawing returns (head, hands)
@@ -860,7 +861,7 @@ function drawnBox(id, spec, params) {
 // a transform with NaN or Infinity is silently ignored by the canvas, so what follows is drawn at the wrong place and size (a NaN
 // camera once passed every check): an error while a shot is validated (its own code and its kit calls) and while an asset is
 // validated (validateAsset; inside a shot an asset's drawing is left out, so the error names the code that made the NaN)
-let IN_ASSET = 0, CHECK_ASSET = false;
+let IN_ASSET = 0, CHECK_ASSET = false, ASSET_SEQ = 0, ASSET_ID = 0, ASSET_TRACK = null; // ASSET_ID: which outermost asset placement is drawing, so a shot can tell two texts of one asset from two of the shot
 const NAN_CAUSES = 'look for an object read as an array (v[0] on {x, y}) or an array read as an object (v.x on [x, y]), a helper or kit value used in the wrong shape, an undefined field or param, or a division by zero';
 for (const k of ['translate', 'scale', 'rotate', 'transform', 'setTransform']) { const f0 = ctx[k]; ctx[k] = function (...a) {
   if (((STRICT && IN_SHOT && !IN_ASSET) || CHECK_ASSET) && a.some(n => typeof n !== 'object' && !Number.isFinite(+n))) throw new Error(`ctx.${k}(${a.map(n => (typeof n === 'number' ? String(n) : JSON.stringify(n) ?? String(n))).join(', ')}): a value is not a number (NaN or Infinity), so the canvas ignores this call and everything after it is drawn at the wrong place or size; ${NAN_CAUSES}`);
@@ -1095,7 +1096,7 @@ function setupCode(tl) {
   // record every panel a shot draws, so a panel left without its words can be rejected (validateShot)
   if (KIT && KIT.panel) { const p0 = KIT.panel; KIT.panel = function (c, x, y, w, hgt, o = {}, ...r) {
     if (TRACK && IN_SHOT && c && c.getTransform) { const tf = c.getTransform(), pts = [[x, y], [x + w, y], [x, y + hgt], [x + w, y + hgt]].map(([px, py]) => [tf.a * px + tf.c * py + tf.e, tf.b * px + tf.d * py + tf.f]);
-      (TRACK.panels = TRACK.panels || []).push({ x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])), q: pts, alpha: c.globalAlpha * (o && o.alpha != null ? +o.alpha : 1) }); }
+      (TRACK.panels = TRACK.panels || []).push({ x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])), q: pts, alpha: c.globalAlpha * (o && o.alpha != null ? +o.alpha : 1), aid: IN_ASSET > 0 ? ASSET_ID : 0 }); }
     return p0.call(this, c, x, y, w, hgt, o, ...r); }; }
   tl.shots.forEach((s, i) => { if (s.code) try { SHOTS[i] = compileShot(s.code); } catch { } });
 }
@@ -1152,14 +1153,20 @@ window.poseSheet = (assets, kitCode) => {
   return { sheets, tiles: tiles.map(t => t.label) };
 };
 
-window.validateAsset = (code, spec, kitCode) => {
+// ck (from the template's "## checks"): { assetText: 'none' } rejects any text drawn inside an asset
+window.validateAsset = (code, spec, kitCode, ck = {}) => {
   const errors = []; let fn, box = null, union = null;
   try { KIT = compileKit(kitCode)(HK); } catch { }
+  // kit.panel inside an asset is recorded like the shot's (above), so the asset answers for its own words spilling out of its panel
+  if (KIT && KIT.panel) { const p0 = KIT.panel; KIT.panel = function (c, x, y, w, hgt, o = {}, ...r) {
+    if (ASSET_TRACK && c && c.getTransform) { const tf = c.getTransform(), pts = [[x, y], [x + w, y], [x, y + hgt], [x + w, y + hgt]].map(([px, py]) => [tf.a * px + tf.c * py + tf.e, tf.b * px + tf.d * py + tf.f]);
+      ASSET_TRACK.panels.push({ x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])), alpha: c.globalAlpha * (o && o.alpha != null ? +o.alpha : 1) }); }
+    return p0.call(this, c, x, y, w, hgt, o, ...r); }; }
   try { fn = compileAsset(code); } catch (e) { return { ok: false, errors: [`SyntaxError: ${e.message}${dupHint(code, e.message)}`] }; }
   const s = Math.min(820 / spec.w, 820 / spec.h), states = (spec.states && spec.states.length ? spec.states : [{}]).slice(0, 10), imgs = [];
   // reset all canvas state and pass a fresh params copy each draw, so leaked ctx state or a mutated p is not mistaken for randomness
   const blank = () => { if (ctx.reset) ctx.reset(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#7f7f7f'; ctx.fillRect(0, 0, W, H); };
-  const draw = (p) => { blank(); ctx.save(); ctx.translate(540, 960); ctx.scale(s, s); SAVES = 0; CHECK_ASSET = true; try { fn(ctx, { ...p }, HK, KIT); } finally { CHECK_ASSET = false; } const ub = SAVES; ctx.restore(); if (ub) throw new Error(`drawAsset calls ctx.save() ${Math.abs(ub)} time(s) ${ub > 0 ? 'more' : 'less'} than ctx.restore(), so its canvas state leaks into whatever is drawn next: every ctx.save() needs exactly one ctx.restore() after it (count them, including inside if blocks, loops and early returns)`); };
+  const draw = (p) => { blank(); ctx.save(); ctx.translate(540, 960); ctx.scale(s, s); SAVES = 0; CHECK_ASSET = true; const own = ASSET_TRACK = { texts: [], panels: [] }; try { fn(ctx, { ...p }, HK, KIT); } finally { CHECK_ASSET = false; ASSET_TRACK = null; } const ub = SAVES; ctx.restore(); if (ub) throw new Error(`drawAsset calls ctx.save() ${Math.abs(ub)} time(s) ${ub > 0 ? 'more' : 'less'} than ctx.restore(), so its canvas state leaks into whatever is drawn next: every ctx.save() needs exactly one ctx.restore() after it (count them, including inside if blocks, loops and early returns)`); return own; };
   try {
     blank(); const empty = snap();
     const runs = states.map((st, k) => ({ ...st, t: 0.4 + k * 0.7 }));
@@ -1167,9 +1174,20 @@ window.validateAsset = (code, spec, kitCode) => {
     // bounding box of drawn pixels, at full resolution so thin or translucent strokes count
     const measure = () => { const full = ctx.getImageData(0, 0, W, H).data; let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 3) { const i = (y * W + x) * 4; if (Math.abs(full[i] - 127) + Math.abs(full[i + 1] - 127) + Math.abs(full[i + 2] - 127) > 12) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } } return { full, x0, x1, y0, y1 }; };
     const u = v => Math.round(v / s); // canvas px to the asset's own box units
-    let first = null; union = null;
+    let first = null; union = null; const etexts = new Map();
     for (const [k, p] of runs.entries()) { // every previewed state must fit the box: shots place the asset by its box
-      draw(p); imgs.push(grab(300, 533)); const m = measure(); if (!k) first = m;
+      const own = draw(p); imgs.push(grab(300, 533)); const m = measure(); if (!k) first = m;
+      // the asset's own words (in its box units): the shot cannot see or change them, so a bad asset is rejected here, not blamed on every shot
+      const { t: _t, ...st0 } = p, state = Object.keys(st0).length ? ` in state ${JSON.stringify(st0)}` : '', au = o => ({ ...o, x0: (o.x0 - cx) / s, x1: (o.x1 - cx) / s, y0: (o.y0 - cy) / s, y1: (o.y1 - cy) / s });
+      const words = own.texts.filter(x => x.alpha > 0.3 && x.text.trim()).map(au), pans = own.panels.filter(pn => pn.alpha > 0.3).map(au).filter(pn => pn.x1 - pn.x0 >= 90 && pn.y1 - pn.y0 >= 40), at4 = x => `x ${Math.round(x.x0)} to ${Math.round(x.x1)}, y ${Math.round(x.y0)} to ${Math.round(x.y1)}`;
+      if (ck.assetText === 'none') { if (words.length) etexts.set('none', `draws the text "${words[0].text}"${words.length > 1 ? ` and ${words.length - 1} more` : ''}: this template keeps all text out of assets (the shots draw every label and number), so remove every fillText and strokeText call from drawAsset`); }
+      else {
+        for (const pn of pans) for (const x of words) if ((x.x0 + x.x1) / 2 > pn.x0 && (x.x0 + x.x1) / 2 < pn.x1 && (x.y0 + x.y1) / 2 > pn.y0 && (x.y0 + x.y1) / 2 < pn.y1 && (x.x0 < pn.x0 - 4 || x.x1 > pn.x1 + 4 || x.y0 < pn.y0 - 4 || x.y1 > pn.y1 + 4))
+          etexts.set('spill:' + x.text, `its text "${x.text}" (${at4(x)})${state} spills out of its panel (${at4(pn)}): measure the text, size the panel to it plus padding, and centre it vertically (textBaseline 'middle' at the panel's centre y), or shorten the text`);
+        const ar = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)), sz = a => (a.x1 - a.x0) * (a.y1 - a.y0);
+        for (let i = 0; i < words.length; i++) for (let j = i + 1; j < words.length; j++) if (words[i].text !== words[j].text && ar(words[i], words[j]) > 0.2 * Math.min(sz(words[i]), sz(words[j])))
+          etexts.set(`over:${words[i].text}|${words[j].text}`, `its text "${words[i].text}" (${at4(words[i])}) overlaps its text "${words[j].text}" (${at4(words[j])})${state}: give each line its own space inside the drawing (measure them and place them apart); a shot cannot move text that is drawn inside an asset`);
+      }
       if (m.x1 >= 0) union = union ? { x0: Math.min(union.x0, m.x0), x1: Math.max(union.x1, m.x1), y0: Math.min(union.y0, m.y0), y1: Math.max(union.y1, m.y1) } : m;
       if (m.x1 < 0) continue;
       if (m.x0 < cx - bw * 0.62 || m.x1 > cx + bw * 0.62 || m.y0 < cy - bh * 0.62 || m.y1 > cy + bh * 0.62) {
@@ -1177,6 +1195,7 @@ window.validateAsset = (code, spec, kitCode) => {
         errors.push(`in state ${JSON.stringify(st)} it draws from x ${u(m.x0 - cx)} to ${u(m.x1 - cx)} and y ${u(m.y0 - cy)} to ${u(m.y1 - cy)}, but its box is x ${-spec.w / 2} to ${spec.w / 2} and y ${-spec.h / 2} to ${spec.h / 2}. ${tooWide || tooTall ? `That state is ${tooWide ? 'wider' : 'taller'} than the box: scale the whole figure down in that state (ctx.scale) so it fits, or change how it is arranged` : 'Move it back inside the box'}`);
       }
     }
+    for (const m of etexts.values()) errors.push(m);
     if (first.x1 < 0) errors.push('draws nothing visible');
     else {
       const { full, x0, x1, y0, y1 } = first, dw = (x1 - x0 + 1), dh = (y1 - y0 + 1);
@@ -1285,7 +1304,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
             : near.length ? ` The text "${near[0].text}" is drawn next to it (x ${Math.round(near[0].x0)} to ${Math.round(near[0].x1)}, y ${Math.round(near[0].y0)} to ${Math.round(near[0].y1)}) instead of inside it: centre the text on its panel.` : '';
           texts.set(`empty:${Math.round(pn.x0 / 40)}:${Math.round(pn.y0 / 40)}`, `${box} is visible at lt=${t.toFixed(2)}s with no text in it: a panel exists only to hold words, so draw it in the same frames as its text (or not at all), and never leave placeholder boxes.${why}`);
         }
-        for (const x of inside) if (x.x0 < pn.x0 - 4 || x.x1 > pn.x1 + 4 || x.y0 < pn.y0 - 4 || x.y1 > pn.y1 + 4) texts.set('spill:' + x.text, `text "${x.text}" (x ${Math.round(x.x0)} to ${Math.round(x.x1)}, y ${Math.round(x.y0)} to ${Math.round(x.y1)}) spills out of ${box}: measure the text, size the panel to it plus padding, and centre it vertically (textBaseline 'middle' at the panel's centre y), or shorten the text`);
+        for (const x of inside) if (!(pn.aid && x.aid === pn.aid) && (x.x0 < pn.x0 - 4 || x.x1 > pn.x1 + 4 || x.y0 < pn.y0 - 4 || x.y1 > pn.y1 + 4)) texts.set('spill:' + x.text, `text "${x.text}" (x ${Math.round(x.x0)} to ${Math.round(x.x1)}, y ${Math.round(x.y0)} to ${Math.round(x.y1)}) spills out of ${box}: measure the text, size the panel to it plus padding, and centre it vertically (textBaseline 'middle' at the panel's centre y), or shorten the text`);
       }
       // overlaps: panels drawn on top of each other, or two different texts on top of each other, are unreadable
       const area = (p, q) => Math.max(0, Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0)) * Math.max(0, Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0)), size = p => (p.x1 - p.x0) * (p.y1 - p.y0);
@@ -1293,7 +1312,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       for (let i = 0; i < pans.length; i++) for (let j = i + 1; j < pans.length; j++) if (area(pans[i], pans[j]) > 0.15 * Math.min(size(pans[i]), size(pans[j])))
         texts.set(`poverlap:${Math.round(pans[i].y0 / 40)}:${Math.round(pans[j].y0 / 40)}`, `two panels overlap at lt=${t.toFixed(2)}s (y ${Math.round(pans[i].y0)} to ${Math.round(pans[i].y1)} and y ${Math.round(pans[j].y0)} to ${Math.round(pans[j].y1)}): show one panel at a time in each place, replacing the old one, or stack them with a gap`);
       const tx = TRACK.texts.filter(x => x.alpha > 0.3 && x.text.trim() && x.scale >= 0.9);
-      for (let i = 0; i < tx.length; i++) for (let j = i + 1; j < tx.length; j++) if (tx[i].text !== tx[j].text && area(tx[i], tx[j]) > 0.2 * Math.min(size(tx[i]), size(tx[j])))
+      for (let i = 0; i < tx.length; i++) for (let j = i + 1; j < tx.length; j++) if (tx[i].text !== tx[j].text && !(tx[i].aid && tx[i].aid === tx[j].aid) && area(tx[i], tx[j]) > 0.2 * Math.min(size(tx[i]), size(tx[j])))
         texts.set(`toverlap:${tx[i].text}|${tx[j].text}`, `text "${tx[i].text}" overlaps text "${tx[j].text}" at lt=${t.toFixed(2)}s: give each line its own space (measure them and place them apart)`);
       // identity and the caption band (on the drawn part of each thing): one character drawn twice, words under the narrator caption;
       // then the overlaps. 2D reels only: 3D staging has its own checks (stage3d.js), and these were never replayed on 3D shots

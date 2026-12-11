@@ -115,6 +115,7 @@ A voxel build explainer in a blocky block-game world: the subject assembles itse
 - Every shot keeps something moving from its first frame (clouds, tufts, the camera, falling blocks, the sign of working).
 
 ## checks
+asset text: none
 shots: 7-9
 beats: hook, unit, base, part, inside, finish, stats
 required beats: hook, unit, base, part, finish

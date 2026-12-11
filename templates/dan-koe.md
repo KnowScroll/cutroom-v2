@@ -88,6 +88,7 @@ A minimal line-art idea reel: one idea, principle or mental model (a habit, a wa
 - Never use kit.panel, h.graph, h.route, h.speedlines, h.burst or h.stick in this style.
 
 ## checks
+asset text: none
 shots: 6-8
 beats: hook, belief, turn, build, proof, payoff
 required beats: hook, payoff

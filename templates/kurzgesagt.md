@@ -128,6 +128,7 @@ A flat-vector science and scale explainer in a Kurzgesagt-like look: every objec
 - Text: tags 42 px, the answer tag 60 px; measure every text and shrink (never under 36 px) until its pill fits inside x 60 to 1020. Never two tags or two texts overlapping, never a tag over another thing's disc (a horizon's own tags sit on its own surface), nothing important below y 1440 (the caption lives there).
 
 ## checks
+asset text: none
 shots: 5-10
 beats: hook, yardstick, step, turn, answer, close
 required beats: hook, answer, close

@@ -32,7 +32,7 @@ From `studio/`:
 Read `refs/<ref>/VIDEO.md`, then `video/style.md` (our style extractor: pixel grid, rendering shares, outlines, dithering, detail, held frames, colour as relations), `content.md`, `timeline.md`, `rhythm.md`, `sound.md`, `packaging.md`.
 
 ## 3. Write the template
-`templates/<kind>.md`, named by the KIND of reel, never the topic. Sections: about, look, motion, story (optional: this kind's writing rules: the reference's narration shape, line lengths, how it hooks and lands), plan, assets, shots, checks, director (see README for what each feeds). Under `## checks` add `reference analysis: studio/refs/<ref>` plus any engine keys that fit (beats, required beats, shots, hero width, pixel grid ...).
+`templates/<kind>.md`, named by the KIND of reel, never the topic. Sections: about, look, motion, story (optional: this kind's writing rules: the reference's narration shape, line lengths, how it hooks and lands), plan, assets, shots, checks, director (see README for what each feeds). Under `## checks` add `reference analysis: studio/refs/<ref>` plus any engine keys that fit (beats, required beats, shots, hero width, pixel grid, asset text: none when the template forbids text inside assets ...).
 Rules that decided quality so far:
 - Never copy the reference's topic, objects, words, numbers, handle or watermark, not even as examples: M3 copies examples literally. Use placeholders like [named thing].
 - Colour as OKLCH relations by role (ground, models, accents and their hue offsets, text), never hex; sizes and positions as px on 1080 x 1920.
