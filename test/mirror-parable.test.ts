@@ -13,13 +13,13 @@ const template = await readFile(
   'utf8',
 );
 
-// the two numbers drawn above the columns the way the template says: number 86 px above the column top, its unit 34 px above it
+// the two numbers drawn above the columns the way the template says: number 92 px above the column top, its unit 40 px above it
 const numbers = (size: number): string => `function draw(ctx, lt, sh, h, kit) {
   kit.bg(ctx, lt);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const [x, top, value] of [[380, 750, '94,500,000'], [700, 771, '91,400,000']]) {
-    ctx.font = kit.font(${String(size)}, 700); ctx.fillStyle = '#73e1d5'; ctx.fillText(value, x, top - 86);
-    ctx.font = kit.font(40, 700); ctx.fillStyle = '#7c7c7c'; ctx.fillText('miles', x, top - 34);
+    ctx.font = kit.font(${String(size)}, 700); ctx.fillStyle = '#73e1d5'; ctx.fillText(value, x, top - 92);
+    ctx.font = kit.font(40, 700); ctx.fillStyle = '#7c7c7c'; ctx.fillText('miles', x, top - 40);
     ctx.fillStyle = '#73e1d5'; ctx.fillRect(x - 75, top, 150, 420);
   }
 }`;
@@ -41,7 +41,10 @@ await test('the template pairs column A, the chip and the line, and bans templat
 
 await test('the director flags big or touching numbers, mismatched chips and jargon tags', () => {
   const flag = template.split('## director')[1] ?? '';
-  assert.match(flag, /larger than 56 px/);
+  assert.match(flag, /column number is larger than 56 px/);
+  assert.match(flag, /change or difference/);
+  assert.match(template, /size = min\(240, 240 \* 920/);
+  assert.match(template, /does the same thing as \[the small case/);
   assert.match(flag, /chip word is not the word its own line uses/);
   assert.match(flag, /"small case"/);
 });
