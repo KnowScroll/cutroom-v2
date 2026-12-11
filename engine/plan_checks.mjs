@@ -158,7 +158,10 @@ export function previousShotShows(prev) {
   if (!prev?.carry?.length) return '';
   const last = typeof prev.demo?.end === 'string' ? prev.demo.end.trim().replace(/[.\s]+$/, '') : '';
   const idea = typeof prev.idea === 'string' ? prev.idea.trim() : '';
-  const withNumbers = !/\d/.test(last) ? (idea.match(/[^.;]*\d[^.;]*[.;]?/g) || []).map(x => x.trim()).join(' ') : '';
+  // sentences end at '.' or ';' followed by a space (a decimal point is not an end); a sentence counts only for a value it shows,
+  // not for a line index or a time ("(line 1)", "1.5 s", "0.4-second")
+  const shows = x => /\d/.test(x.replace(/\(?line \d+\)?/gi, '').replace(/\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\s*(?:-\s*)?(?:s|sec|secs|second|seconds)\b/gi, ''));
+  const withNumbers = !/\d/.test(last) ? idea.split(/(?<=[.;])\s+/).map(x => x.trim()).filter(shows).join(' ') : '';
   let text = [last, withNumbers].filter(Boolean).join('. ');
   if (!text) text = idea;
   if (!text) return '';

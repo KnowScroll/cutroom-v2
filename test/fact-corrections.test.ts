@@ -91,6 +91,11 @@ await test('shot 7 is told what shot 6 shows at the cut, with its real values', 
     /SUPERGIANT shows TEMPERATURE 30,000 K, LUMINOSITY 100,000 L SUN, MASS 20 M SUN/,
   );
   assert.match(text, /WHITE DWARF shows TEMPERATURE 25,000 K/);
+  // decimals stay whole, and timing or line-index sentences are not pulled in
+  assert.match(text, /0\.01 L SUN/);
+  assert.match(text, /1\.5 M SUN/);
+  assert.doesNotMatch(text, /\d\. \d/);
+  assert.doesNotMatch(text, /\(line \d+\)/);
   assert.match(text, /Three fully populated boxes/);
   assert.match(
     text,
