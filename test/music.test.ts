@@ -308,7 +308,9 @@ await test('an unreachable CC BY library host is logged with the error (#112)', 
   });
   const lines: string[] = [];
   t.mock.method(console, 'log', (...a: unknown[]) => lines.push(a.join(' ')));
-  t.after(() => utimesSync(cache, new Date(), new Date()));
+  t.after(() => {
+    utimesSync(cache, new Date(), new Date());
+  });
   await pickMusic({ key: 'k', plan, dur: 12, payoff: 9, workDir: work });
   t.mock.restoreAll();
   const line = lines.find((l) => l.includes('incompetech.com) search failed'));
