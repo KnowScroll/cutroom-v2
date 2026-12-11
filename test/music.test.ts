@@ -9,6 +9,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -222,6 +223,91 @@ await test('a paid Lyria track that cannot be fitted falls to the synth and its 
   assert.equal(models.length, 1);
   assert.equal(bed.source, 'synth');
   assert.equal(bed.usd, 0.04);
+});
+
+// a 40 s track that is loudest at the start: it can never pass music_fit (rise far below -1 dB)
+const fading = path.join(root, 'fading.mp3');
+execFileSync('ffmpeg', [
+  '-v',
+  'error',
+  '-y',
+  '-f',
+  'lavfi',
+  '-i',
+  'sine=f=330:d=40',
+  '-af',
+  "volume='max(0.01,1-t/20)':eval=frame",
+  fading,
+]);
+
+function saveChoice(work: string, file: string, pass: boolean): void {
+  writeFileSync(
+    path.join(work, 'music.json'),
+    JSON.stringify({
+      source: 'lyria',
+      title: 'saved choice',
+      file,
+      credit: null,
+      fit: { start: 0, pass },
+    }),
+  );
+}
+
+await test('a saved choice that now fails music_fit is chosen again, not reused (#112)', async () => {
+  const work = fresh();
+  saveChoice(work, fading, true); // the file's old verdict is not trusted: it is measured again
+  const bed = await pickMusic({ key: 'k', plan, dur: 30, payoff: 25, workDir: work });
+  assert.equal(models.length, 1, 'Lyria asked again');
+  assert.notEqual(bed.file, fading);
+  assert.equal(bed.fit.pass, true);
+});
+
+await test('a saved choice shorter than the new film is chosen again (#112)', async () => {
+  const work = fresh();
+  saveChoice(work, tone, true); // 40 s track, 45 s film
+  const bed = await pickMusic({ key: 'k', plan, dur: 45, payoff: 40, workDir: work });
+  assert.equal(models.length, 1, 'Lyria asked again');
+  assert.notEqual(bed.file, tone);
+});
+
+await test('a saved choice that passes and covers the film is reused with no call (#112)', async () => {
+  const work = fresh();
+  saveChoice(work, tone, false);
+  const bed = await pickMusic({ key: 'k', plan, dur: 30, payoff: 25, workDir: work });
+  assert.deepEqual(models, []);
+  assert.equal(bed.file, tone);
+  assert.equal(bed.fit.pass, true);
+  assert.equal(bed.usd, 0);
+});
+
+await test('the synth bed states a failed music_fit with a reason, never an unknown (#112)', async () => {
+  const bed = await pickMusic({ key: undefined, plan, dur: 12, payoff: 9, workDir: fresh() });
+  assert.equal(bed.source, 'synth');
+  assert.equal(bed.fit.pass, false);
+  assert.match(String(bed.fit.reason), /not measured/);
+});
+
+await test('an unreachable CC BY library host is logged with the error (#112)', async (t) => {
+  const work = fresh();
+  status = 500;
+  const cache = path.join(varDir, 'cache', 'incompetech_pieces.json');
+  const old = new Date(Date.now() - 90 * 86400e3);
+  utimesSync(cache, old, old); // stale, so the catalogue is fetched
+  const realFetch = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : input.toString();
+    if (url.includes('incompetech.com'))
+      return Promise.reject(new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }));
+    return realFetch(input, init);
+  });
+  const lines: string[] = [];
+  t.mock.method(console, 'log', (...a: unknown[]) => lines.push(a.join(' ')));
+  await pickMusic({ key: 'k', plan, dur: 12, payoff: 9, workDir: work });
+  t.mock.restoreAll();
+  const line = lines.find((l) => l.includes('incompetech.com unreachable'));
+  assert.ok(line, lines.join('\n'));
+  assert.match(line, /fetch failed: ENOTFOUND/);
+  utimesSync(cache, new Date(), new Date());
 });
 
 server.close();

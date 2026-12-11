@@ -23,6 +23,7 @@ export function musicSpec(m: unknown): MusicSpec;
 export interface MusicFit {
   start: number;
   pass: boolean | null;
+  reason?: string;
 }
 export interface MusicBed {
   source: string;

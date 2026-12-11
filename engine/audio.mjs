@@ -468,13 +468,14 @@ export async function pickMusic({ key, plan, dur, payoff, workDir, source = 'lib
   const synth = () => {
     const n = Math.ceil(dur * SR), [L, R] = synthMusic(n, spec.synth), f = path.join(workDir, 'music_synth.wav');
     writeWavStereo(f, L, R);
-    return { source: 'synth', file: f, title: `procedural (${spec.synth})`, credit: null, fit: { start: 0, pass: null }, usd: 0 };
+    return { source: 'synth', file: f, title: `procedural (${spec.synth})`, credit: null, fit: { start: 0, pass: false, reason: 'procedural synth is not measured' }, usd: 0 };
   };
   if (source === 'synth') return synth();
   const prev = fs.existsSync(saved) ? JSON.parse(fs.readFileSync(saved, 'utf8')) : null;
-  if (prev && prev.source !== 'synth' && fs.existsSync(prev.file)) {
-    const fit = await fitTrack(prev.file, dur, payoff);
-    return { ...prev, fit, usd: 0 };
+  if (prev && prev.source !== 'synth' && fs.existsSync(prev.file)) { // reuse only a track that passes music_fit at THIS length (covers included); a failed or too-short choice is chosen again
+    let fit = null; try { fit = await fitTrack(prev.file, dur, payoff); } catch (e) { log(`music: saved choice could not be refitted (${e.message.slice(0, 60)})`); }
+    if (fit?.pass) return { ...prev, fit, usd: 0 };
+    log(`music: saved choice "${prev.title}" ${fit ? `fails music_fit at ${dur.toFixed(1)} s (covers ${fit.covers}, track ${fit.track_s} s)` : 'is unreadable'}; choosing again`);
   }
   const tried = []; let usd = 0, fresh = null;
   if (key) { // cutroom source 2: say the energy at second 1 explicitly ("soft intro" prompts gave a 16.5 s quiet intro)
@@ -491,7 +492,7 @@ export async function pickMusic({ key, plan, dur, payoff, workDir, source = 'lib
     let cands = [];
     try { cands = findSavedLyria(spec, dur, fresh?.sha256); } catch (e) { log(`music: music library search failed (${e.message.slice(0, 80)})`); }
     cands = cands.map(t => ({ ...t, saved: true }));
-    try { cands.push(...await findMusic(spec, dur + 5, 9)); } catch (e) { log(`music: library search failed (${e.message.slice(0, 80)})`); }
+    try { cands.push(...await findMusic(spec, dur + 5, 9)); } catch (e) { log(`music: CC BY library host incompetech.com unreachable or failed (${e.message}${e.cause ? `: ${e.cause.code || e.cause.message}` : ''})`); }
     if (!cands.length) log(`music: no library track for feel "${spec.feels.join(' ')}" bpm ${spec.bpm.join('-')} at least ${Math.ceil(dur + 5)} s`);
     for (let i = 0; i < cands.length && !tried.some(t => t.fit.pass); i += 3) {
       const batch = await Promise.all(cands.slice(i, i + 3).map(async t => {
