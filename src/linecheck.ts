@@ -130,6 +130,7 @@ export async function checkReviewLines(input: {
     for (const p of answer.problems ?? []) {
       if (p.kind === 'conflict') continue;
       const why = `"${p.claim ?? ''}": ${p.problem ?? 'wrong or unsupported'}`;
+      if (/^\s*(idea|takeaway)\s*$/i.test(String(p.shot ?? ''))) continue;
       const digits = /\d+/.exec(String(p.shot ?? ''))?.[0];
       if (digits === undefined) {
         // A problem we cannot place on a shot could be about any changed line: refuse them all.

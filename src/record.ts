@@ -473,12 +473,9 @@ export function noteKeys(notes: ReviewNotes): string[] {
   ];
 }
 
-/** Words that name a defect only a must-fix note names (D26): clipped, overlapping, unreadable, frozen or blank, a wrong fact, number, label or place. */
-const BLOCKING_WORDS = /clip|overlap|unreadable|frozen|blank|wrong (fact|number|label|place)/i;
-
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+/** Words that name a defect only a must-fix note names (D26); word-bounded, so "eclipse" and "blanket" do not match. */
+const BLOCKING_WORDS =
+  /\b(clipped|clipping|cut off|overlapping|overlaps|unreadable|illegible|frozen|blank)\b|\bwrong (fact|number|label|place)\b/i;
 
 /** The text a note carries, by its key (`shot <n>`, `asset <id>`); line notes are always must-fix and have no text here. */
 function noteText(notes: ReviewNotes, key: string): string {
@@ -493,19 +490,16 @@ function noteText(notes: ReviewNotes, key: string): string {
  * The notes the cut cannot be published with (D26). Must-fix are: every `lines <n>` note (the prompt allows a line
  * change only for a wrong fact or a line the picture contradicts, so it is never polish whatever the map says); every
  * note the severity map does not mark `polish` (none recorded counts as must-fix); every note marked `polish` whose text
- * names a blocking gate of the run or a blocking word (clip, overlap, unreadable, frozen, blank, wrong fact, number,
- * label or place); and a template patch (a review that carries one is not approved).
+ * has a blocking word (clipped, cut off, overlapping, unreadable, illegible, frozen, blank, wrong fact, number, label or
+ * place); and a template patch (a review that carries one is not approved). A failing blocking gate blocks in isApproved.
  */
-export function mustFixNotes(review: Review, blockingGateNames: readonly string[] = []): string[] {
-  const gateWords = blockingGateNames
-    .filter((n) => n.trim() !== '')
-    .flatMap((n) => [n, n.replace(/_/g, ' ')])
-    .map((n) => new RegExp(`\\b${escapeRegExp(n)}\\b`, 'i'));
-  const keys = noteKeys(review.notes).filter((k) => {
-    if (k.startsWith('lines ') || review.severity?.[k] !== 'polish') return true;
-    const text = noteText(review.notes, k);
-    return BLOCKING_WORDS.test(text) || gateWords.some((g) => g.test(text));
-  });
+export function mustFixNotes(review: Review): string[] {
+  const keys = noteKeys(review.notes).filter(
+    (k) =>
+      k.startsWith('lines ') ||
+      review.severity?.[k] !== 'polish' ||
+      BLOCKING_WORDS.test(noteText(review.notes, k)),
+  );
   return (review.template_patch?.length ?? 0) > 0 ? [...keys, 'template patch'] : keys;
 }
 
@@ -520,8 +514,7 @@ export function isApproved(cut: CutRecord): boolean {
   const review = cut.review;
   if (review === null || !review.approve) return false;
   if (blockingFails(cut) > 0 || factErrors(cut).length > 0) return false;
-  const blockingNames = cut.gates.filter((g) => g.mode === 'block').map((g) => g.name);
-  return review.wrong_template === undefined && mustFixNotes(review, blockingNames).length === 0;
+  return review.wrong_template === undefined && mustFixNotes(review).length === 0;
 }
 
 export function scoreSum(cut: CutRecord): number | null {
@@ -688,8 +681,11 @@ export function renderReport(run: RunRecord): string {
     if (selected.review !== null) {
       const review = selected.review;
       const n = review.notes;
+      const blocking = mustFixNotes(review);
       const tag = (key: string): string =>
-        review.severity?.[key] === 'polish' ? ' (polish, not blocking)' : '';
+        review.severity?.[key] === 'polish' && !blocking.includes(key)
+          ? ' (polish, not blocking)'
+          : '';
       for (const [shot, text] of Object.entries(n.shots ?? {}))
         wrong.push(`shot ${shot}${tag(`shot ${shot}`)}: ${text}`);
       for (const [id, text] of Object.entries(n.assets ?? {}))

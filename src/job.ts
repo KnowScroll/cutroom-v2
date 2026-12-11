@@ -1036,7 +1036,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
             })
           : await planRound(roundInput);
       if ('none' in planned) {
-        loopEnd = `no valid fix after cut ${String(n)} (${planned.none})${reasked ? '; the review was asked again after approving with a blocking gate FAIL' : ''}`;
+        loopEnd = `no valid fix after cut ${String(n)} (${planned.none})${reasked ? '; the review was asked again (it approved against a blocking gate FAIL or a fact error, or said no with no must-fix note)' : ''}`;
         await event('round', 'round.none', { cut: n, why: planned.none });
         break;
       }

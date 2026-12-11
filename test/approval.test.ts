@@ -108,37 +108,35 @@ await test('every lines note is must_fix whatever the severity map says (B2)', a
   assert.equal(isApproved(cutOf(withLines, passing(gates))), false);
 });
 
-await test('a polish note that names a blocking gate or a blocking word counts as must_fix (B3)', async () => {
+await test('a polish note with a defect word counts as must_fix; look-alike words do not (B3)', async () => {
   const { review, gates } = await recorded('haemoglobin-cut3');
+  const note = (text: string): Review =>
+    cleanYes(review, { notes: { shots: { '1': text } }, severity: { 'shot 1': 'polish' } });
   for (const text of [
     'the title is clipped at the left edge',
-    'two labels Overlap',
+    'the label clipped by the frame',
+    'text is cut off',
+    'one label Overlaps another',
+    'overlapping tags',
     'text is unreadable',
     'the shot is frozen',
     'a blank frame at the end',
     'wrong number on the gauge',
     'a wrong label under the sun',
     'a wrong place for Spain',
-    'the music_fit is off',
-    'the length of the ending',
   ]) {
-    const r = cleanYes(review, {
-      notes: { shots: { '1': text } },
-      severity: { 'shot 1': 'polish' },
-    });
-    assert.deepEqual(mustFixNotes(r, ['music_fit', 'length']), ['shot 1'], text);
+    assert.deepEqual(mustFixNotes(note(text)), ['shot 1'], text);
   }
-  const plain = cleanYes(review, {
-    notes: { shots: { '1': 'a nicer composition' } },
-    severity: { 'shot 1': 'polish' },
-  });
-  assert.deepEqual(mustFixNotes(plain, ['music_fit', 'length']), []);
-  // isApproved passes the run's blocking gate names
-  const gated = cleanYes(review, {
-    notes: { shots: { '1': 'tighten the length of the hold' } },
-    severity: { 'shot 1': 'polish' },
-  });
-  assert.equal(isApproved(cutOf(gated, passing(gates))), false);
+  for (const text of [
+    'show the eclipse larger',
+    'a blanket of stars behind',
+    'the clipboard prop is too big',
+    'add follow-through to the swing',
+    'the flat, balanced composition could be richer; tighten the length of the hold',
+  ]) {
+    assert.deepEqual(mustFixNotes(note(text)), [], text);
+    assert.equal(isApproved(cutOf(note(text), passing(gates))), true, text);
+  }
 });
 
 await test('a review that carries a template patch is not approved (f)', async () => {
@@ -341,6 +339,28 @@ await test('the shot key is read as its digits; a problem with no readable shot 
     assert.deepEqual(none.notes.lines, {});
     assert.equal(none.ignored.length, 2);
   }
+});
+
+await test('a problem about the idea or takeaway does not drop the lines', async () => {
+  const result = await checkReviewLines({
+    workDir,
+    brief: 'b',
+    notes: lineNotes,
+    step: 'review-lines-1',
+    m3: fakeM3(
+      [
+        JSON.stringify({
+          problems: [
+            { shot: 'idea', kind: 'wrong', claim: 'c', problem: 'p' },
+            { shot: 'takeaway', kind: 'wrong', claim: 'c', problem: 'p' },
+          ],
+        }),
+      ],
+      [],
+    ),
+  });
+  assert.deepEqual(Object.keys(result.notes.lines ?? {}), ['1', '2']);
+  assert.deepEqual(result.ignored, []);
 });
 
 await test('an M3 error in the line check drops the line notes and does not end the job (a)', async () => {

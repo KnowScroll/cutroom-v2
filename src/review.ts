@@ -340,13 +340,15 @@ function normaliseSeverity(raw: unknown): unknown {
           ? `asset ${assetIds.find((id) => id.toLowerCase() === rest.toLowerCase()) ?? rest}`
           : `${kind === 'line' ? 'lines' : kind} ${rest}`;
     }
-    out[name] =
+    const level: unknown =
       typeof value === 'string'
         ? value
             .trim()
             .toLowerCase()
             .replace(/[\s-]+/g, '_')
         : value;
+    // Two raw keys that collapse to one: must_fix wins.
+    out[name] = out[name] === 'must_fix' || level === 'must_fix' ? 'must_fix' : level;
   }
   return { ...obj, severity: out };
 }
@@ -518,13 +520,12 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       continue;
     }
     const wrong = review.fact_errors ?? [];
-    const gateNames = input.gates.filter((g) => g.mode === 'block').map((g) => g.name);
     if (
       !review.approve &&
       blocking.length === 0 &&
       wrong.length === 0 &&
       review.wrong_template === undefined &&
-      mustFixNotes(review, gateNames).length === 0 &&
+      mustFixNotes(review).length === 0 &&
       !reasked
     ) {
       // Says "no" but marks nothing that blocks publication: a contradiction, asked once (D26). Still so: not approved.

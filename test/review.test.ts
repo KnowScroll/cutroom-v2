@@ -495,6 +495,16 @@ await test('severity keys are read case-insensitively, with shots and shot_ vari
   });
 });
 
+await test('two severity keys that collapse to one: must_fix wins', async () => {
+  for (const order of [
+    { 'Shot 2': 'must_fix', shot_2: 'polish' },
+    { shot_2: 'polish', 'Shot 2': 'must_fix' },
+  ]) {
+    const r = await review([answer({ ...valid, severity: order })]);
+    assert.equal(ok(r.result).review.severity?.['shot 2'], 'must_fix');
+  }
+});
+
 await test('approve false with no must_fix note is asked once more; a contradiction that remains is kept (B1)', async () => {
   const contradiction = {
     ...valid,
