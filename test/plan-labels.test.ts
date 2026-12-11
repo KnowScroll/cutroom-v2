@@ -5,8 +5,9 @@ import { z } from 'zod';
 import {
   carryLabelErrors,
   dropLabelCarries,
-  fewerErrors,
+  labelNamed,
   notesChangeLabels,
+  unsaidCarryLabels,
 } from '../engine/plan_checks.mjs';
 import { body, openStage, validateShot, type Asset } from './fixtures/stage.ts';
 
@@ -67,7 +68,7 @@ await test('a note about labels or numbers is told from one about timing', () =>
 await test("dropping a shot's label carries clears both its cuts, keeps thing carries and names the shot to redraw", () => {
   const { shots } = fresh();
   const six = shots[5]?.carry?.length;
-  const { dropped, redraw } = dropLabelCarries(shots, 6); // shot 7
+  const { dropped, redraw } = dropLabelCarries(shots, 6); // shot 7, every label
   assert.deepEqual(dropped, [
     'SOUTH SUMMER', // the label entries of shot 6's carry (what shot 7 started with)
     'NORTH WINTER',
@@ -86,15 +87,68 @@ await test("dropping a shot's label carries clears both its cuts, keeps thing ca
   assert.deepEqual(dropLabelCarries(shots, 8).redraw, []); // the last shot has no shot after it
 });
 
-await test('fewerErrors keeps the attempt with fewer errors, a tie goes to the newer', () => {
-  const a = { code: 'a', errors: ['x', 'y'] };
-  const b = { code: 'b', errors: ['x'] };
-  const c = { code: 'c', errors: ['z'] };
-  const d = { code: 'd', errors: ['p', 'q', 'r'] };
-  assert.equal(fewerErrors(null, a), a);
-  assert.equal(fewerErrors(a, b), b);
-  assert.equal(fewerErrors(b, d), b);
-  assert.equal(fewerErrors(b, c), c);
+await test('a note drops only the carried labels it names: job 5 notes 2 to 4', () => {
+  const Notes = z.record(z.string(), z.record(z.string(), z.string()));
+  const notes = Notes.parse(JSON.parse(read('notes.json')));
+  const dropsOf = (round: string, shot: string): string[] => {
+    const note = notes[round]?.[shot] ?? '';
+    if (!notesChangeLabels(note)) return [];
+    return dropLabelCarries(fresh().shots, Number(shot) - 1, (label) => labelNamed(label, note))
+      .dropped;
+  };
+  for (const round of ['2', '3', '4']) {
+    for (const shot of Object.keys(notes[round] ?? {})) {
+      for (const label of dropsOf(round, shot)) {
+        const text = notes[round]?.[shot] ?? '';
+        assert.ok(
+          text.includes(label) || /\d/.test(label),
+          `note ${round} shot ${shot} dropped "${label}" without naming it`,
+        );
+      }
+    }
+  }
+  for (const round of ['2', '4']) {
+    assert.ok(dropsOf(round, '3').includes('SMALL CASE'), `note ${round} shot 3`);
+  }
+  for (const round of ['2', '3', '4']) {
+    for (const label of ['CLOSEST', 'FARTHEST', '94,500,000 miles', '91,400,000 miles']) {
+      assert.ok(dropsOf(round, '7').includes(label), `note ${round} shot 7 drops "${label}"`);
+    }
+  }
+  // notes that name no carried label, or speak of none, drop nothing
+  assert.deepEqual(dropsOf('2', '9'), []);
+  assert.deepEqual(dropsOf('4', '4'), []);
+  assert.deepEqual(dropsOf('4', '5'), []);
+  // a word that only resembles a label does not name it: "Earth" is not the label EARTH
+  assert.ok(!labelNamed('EARTH', 'Redraw the chip so the Earth globe is whole'));
+  assert.ok(labelNamed('94,500,000 miles', 'show the 94,500,000-mile column'));
+});
+
+await test('a lines change drops only the carried labels the new lines no longer say', () => {
+  const { shots } = fresh();
+  const shot3 = shots[2];
+  assert.ok(shot3);
+  shot3.lines = [{ text: 'Earth’s same tilted axis stays fixed.' }];
+  assert.deepEqual(unsaidCarryLabels(shots, 2), ['SMALL CASE']);
+  const { dropped, redraw } = dropLabelCarries(shots, 2, (l) => l === 'SMALL CASE', ['out']);
+  assert.deepEqual(dropped, ['SMALL CASE']);
+  assert.deepEqual(redraw, [4]);
+  assert.deepEqual(unsaidCarryLabels(shots, 2), []);
+  assert.deepEqual(
+    shots[2]?.carry?.map((c) => (c as { label?: string }).label ?? 'thing'),
+    ['thing', 'thing', 'EARTH'],
+  );
+});
+
+await test("a carry that is not a list is the carry check's message, not a throw", () => {
+  const shots = [
+    { lines: [{ text: 'One.' }], carry: 'the Moon' },
+    { lines: [{ text: 'Two.' }] },
+    { lines: [{ text: 'Three.' }] },
+  ];
+  assert.deepEqual(carryLabelErrors(shots), []);
+  assert.deepEqual(unsaidCarryLabels(shots, 0), []);
+  assert.deepEqual(dropLabelCarries(shots, 0).dropped, []);
 });
 
 // job 5 cut 4, shot 7, as the stage sees it: the code the coder wrote last, whose only failures were the CLOSEST and FARTHEST carry
@@ -125,7 +179,7 @@ await test("job 5 cut 4 shot 7 fails the plan's CLOSEST/FARTHEST carry and passe
     before.errors.join(' | '),
   );
   const { shots } = plan;
-  dropLabelCarries(shots, 6);
+  dropLabelCarries(shots, 6, (l) => labelNamed(l, plan.notes['7'] ?? ''));
   const after = await run(shots[5]?.carry ?? [], shots[6]?.carry ?? []);
   assert.deepEqual(
     after.errors.filter((e) => /is carried across the cut/.test(e) && /label/.test(e)),

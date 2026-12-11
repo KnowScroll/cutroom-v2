@@ -175,37 +175,50 @@ export function previousShotShows(prev) {
 const LABEL_OK = /^(step|steps|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|left|right|upper|lower|top|bottom|front|back|and|the|per|mph|kph|rpm|psi)$/;
 const labelNear = (w, n) => { let k = 0; while (k < w.length && k < n.length && w[k] === n[k]) k++; return w === n || (k >= 4 && k >= 0.7 * Math.min(w.length, n.length)); };
 const labelWords = s => String(s).toLowerCase().match(/[a-z]+/g) || [];
-const carriedLabels = shot => (shot?.carry || []).filter(c => c && c.label != null).map(c => String(c.label));
+const carriedLabels = shot => (Array.isArray(shot?.carry) ? shot.carry : []).filter(c => c && c.label != null).map(c => String(c.label));
+// the labels carried out of shot i (0-based) whose words its lines (and the labels carried in) never say
+export function unsaidCarryLabels(shots, i) {
+  const s = shots[i]; if (!s) return [];
+  const said = [...(s.lines || []).map(l => l.text), ...carriedLabels(shots[i - 1])].flatMap(labelWords);
+  return carriedLabels(s).filter(label => unsaidWords(label, said).length);
+}
+const unsaidWords = (label, said) => labelWords(label).filter(w => w.length > 2 && !LABEL_OK.test(w) && !said.some(n => labelNear(w, n)));
 // shots: [{ lines: [{ text }], carry }]. The last shot's carry goes nowhere, so it is not checked
 export function carryLabelErrors(shots) {
   const E = [];
   shots.forEach((s, i) => {
     if (i >= shots.length - 1) return;
     const said = [...(s.lines || []).map(l => l.text), ...carriedLabels(shots[i - 1])].flatMap(labelWords);
-    for (const label of carriedLabels(s)) {
-      const bad = labelWords(label).filter(w => w.length > 2 && !LABEL_OK.test(w) && !said.some(n => labelNear(w, n)));
-      if (bad.length) E.push(`shot ${i + 1} carries the label "${label}" across the cut, but its lines never say ${bad.map(w => `"${w}"`).join(', ')}: a label on screen uses only words its shot's lines say, and the shot must still show the carried label in its last frame, so no drawing can pass. Carry only a label made of words this shot's lines say, in their words, or take it out of "carry"`);
+    for (const label of unsaidCarryLabels(shots, i)) {
+      const bad = unsaidWords(label, said);
+      E.push(`shot ${i + 1} carries the label "${label}" across the cut, but its lines never say ${bad.map(w => `"${w}"`).join(', ')}: a label on screen uses only words its shot's lines say, and the shot must still show the carried label in its last frame, so no drawing can pass. Carry only a label made of words this shot's lines say, in their words, or take it out of "carry"`);
     }
   });
   return E;
 }
 
-// ---------- a fix note that changes labels or numbers overrides the label carries around its shot ----------
-// A note about a shot's labels or numbers ("labels" and "numbers" in the director's words, a chip or tag, a swap, a figure with commas
-// such as 94,500,000) means the picture at its cut changes. The words the plan carried across its two cuts are then stale.
+// ---------- a fix note that names a carried label overrides that carry ----------
+// A note about a shot's labels or numbers (a keyword such as label, number, chip, tag, or a figure with commas such as 94,500,000)
+// that also names a label the plan carried across the shot's cuts (its words, or its number) means that label is stale
 export const notesChangeLabels = note => /\b(labels?|numbers?|values?|chips?|tags?|captions?|digits?|swapp?ed|mismatch\w*|crossed)\b|\d{1,3}(?:,\d{3})+/i.test(String(note || ''));
-// Drops the label entries from the carry on both boundaries of shot k (0-based; thing carries stay), in place. Returns the dropped labels
-// and the 1-based shots to redraw: the neighbour after, which started with the dropped carry-out labels drawn
-export function dropLabelCarries(shots, k) {
+const numbersIn = t => String(t).match(/\d[\d,]*\d|\d/g) || [];
+// whether the note names the label: it holds the label's number text (94,500,000), or the label as written (CLOSEST); a word of the
+// note that only resembles it (the planet "Earth" for the label EARTH) does not count
+export function labelNamed(label, note) {
+  const text = String(note || ''), nums = numbersIn(label);
+  if (nums.length) return nums.some(n => numbersIn(text).includes(n));
+  return text.includes(String(label).trim());
+}
+// Drops the label entries the test names from the carry on shot k's boundaries (0-based; thing carries stay), in place. sides: which cuts
+// ('in' is the shot before's carry, 'out' its own). Returns the dropped labels and the 1-based shots to redraw: the neighbour after,
+// which started with a dropped carry-out label drawn
+export function dropLabelCarries(shots, k, drop = () => true, sides = ['in', 'out']) {
   const dropped = [], redraw = [];
   for (const [j, out] of [[k - 1, false], [k, true]]) {
-    const s = shots[j]; if (!s || !Array.isArray(s.carry)) continue;
-    const gone = s.carry.filter(c => c && c.label != null); if (!gone.length) continue;
-    s.carry = s.carry.filter(c => !(c && c.label != null)); dropped.push(...gone.map(c => String(c.label)));
+    const s = shots[j]; if (!s || !Array.isArray(s.carry) || !sides.includes(out ? 'out' : 'in')) continue;
+    const gone = s.carry.filter(c => c && c.label != null && drop(String(c.label))); if (!gone.length) continue;
+    s.carry = s.carry.filter(c => !gone.includes(c)); dropped.push(...gone.map(c => String(c.label)));
     if (out && shots[j + 1]) redraw.push(j + 2);
   }
   return { dropped, redraw };
 }
-
-// of two failing attempts, the one with fewer errors; a tie goes to the newer (make: the shipped failing attempt)
-export const fewerErrors = (kept, next) => (!kept || next.errors.length <= kept.errors.length ? next : kept);

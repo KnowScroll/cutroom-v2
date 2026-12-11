@@ -41,13 +41,20 @@ export function previousShotShows(prev: { idea?: string; demo?: { end?: string }
 
 export interface CarryShot {
   lines?: { text: string }[];
-  carry?: { label?: string | null | undefined }[] | undefined;
+  carry?: unknown; // a list of entries, {label} among them; anything else is the plan's mistake, reported by the carry check
 }
 // one message per carried-out label whose words the shot's lines (and the labels carried in) never say; the last shot is not checked
 export function carryLabelErrors(shots: CarryShot[]): string[];
-// whether a fix note changes a shot's labels or numbers
+// whether a fix note speaks of labels or numbers (a keyword, or a figure with commas)
 export function notesChangeLabels(note: string | undefined): boolean;
-// drops the label entries of the carries on shot k's (0-based) two boundaries, in place; redraw: the 1-based shots that started with a dropped label
-export function dropLabelCarries(shots: CarryShot[], k: number): { dropped: string[]; redraw: number[] };
-// of two failing attempts the one with fewer errors, a tie to the newer
-export function fewerErrors<T extends { errors: string[] }>(kept: T | null, next: T): T;
+// whether the note names the label: its number text, or the label as written
+export function labelNamed(label: string, note: string | undefined): boolean;
+// the labels carried out of shot i (0-based) that its lines and the labels carried in never say
+export function unsaidCarryLabels(shots: CarryShot[], i: number): string[];
+// drops the label entries drop(label) accepts from the carries on shot k's (0-based) boundaries, in place; redraw: the 1-based shots that started with a dropped label
+export function dropLabelCarries(
+  shots: CarryShot[],
+  k: number,
+  drop?: (label: string) => boolean,
+  sides?: ('in' | 'out')[],
+): { dropped: string[]; redraw: number[] };
