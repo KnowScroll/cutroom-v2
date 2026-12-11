@@ -17,7 +17,7 @@ import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, vo
 import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, rateMoved, lineNoteErrors } from './writer.mjs';
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
-import { placeErrors, subjectErrors } from './plan_checks.mjs';
+import { placeErrors, subjectErrors, requiredPoses, droppedPoseErrors, keepRequiredPoses } from './plan_checks.mjs';
 
 const MODEL = 'MiniMax-M3', PRICE = { in: 0.30, cached: 0.06, out: 1.20 };
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
@@ -491,7 +491,8 @@ function numbersNotIn(texts) { return numbersNotInSource(`${REF || ''} ${request
 async function planPoses(plan) {
   const saved = ckLoad('poses.json'); if (saved) { log('poses: restored from checkpoint'); return JSON.parse(saved); }
   const chars = plan.assets.filter(a => a.kind === 'character');
-  const user = `Characters: ${JSON.stringify(chars.map(a => ({ id: a.id, description: a.description, planned_box: `${a.w}x${a.h}` })))}\n\nShots: ${JSON.stringify(plan.shots.map((s, i) => ({ shot: i + 1, idea: s.idea, uses: s.uses, lines: s.lines.map(l => `${l.who}: ${l.text}`) })))}\n\nReturn only the JSON object.`;
+  const must = Object.fromEntries(chars.map(c => [c.id, requiredPoses(plan, c)])); // the poses the plan and its shots carry: the reply keeps them all
+  const user = `Characters: ${JSON.stringify(chars.map(a => ({ id: a.id, description: a.description, planned_box: `${a.w}x${a.h}`, ...(must[a.id].length ? { must_keep_poses: must[a.id] } : {}) })))}\n\nShots: ${JSON.stringify(plan.shots.map((s, i) => ({ shot: i + 1, idea: s.idea, uses: s.uses, lines: s.lines.map(l => `${l.who}: ${l.text}`) })))}\n\nReturn only the JSON object.`;
   const messages = [{ role: 'user', content: user }];
   for (let a = 1; a <= 3; a++) {
     const text = await m3(`poses#${a}`, prompt('poses'), messages, 8000);
@@ -504,14 +505,20 @@ async function planPoses(plan) {
         if (e.poses.length > 6) E.push(`"${c.id}" has ${e.poses.length} poses (${e.poses.map(p => p.name).join(', ')}); merge the ones whose BODY looks alike (expression, eyes and mouth are separate params, so happy and sad versions of one body are one pose; furniture is not part of a pose) to at most 6`);
         if (!(e.box?.w > 0 && e.box?.h > 0)) E.push(`"${c.id}" needs "box": {"w", "h"}`);
         e.poses.forEach(p => { if (!/^[a-z][a-z0-9_]*$/.test(p.name || '')) E.push(`pose name "${p.name}" must be short_snake_case`); });
+        E.push(...droppedPoseErrors(c.id, must[c.id], e.poses));
       }
     } catch (e) { E = [e.message]; }
     if (!E.length) { ckSave('poses.json', P); log(`poses: ${chars.map(c => `${c.id} ${P[c.id].poses.map(p => p.name).join(', ')}`).join(' | ')}`); return P; }
     log(`poses rejected: ${E.slice(0, 3).join('; ')}`);
     messages.push({ role: 'assistant', content: text || '(empty)' }, { role: 'user', content: `Fix these and return the complete JSON:\n- ${E.join('\n- ')}` });
   }
-  // still too many after 3 tries: keep the first 6 per character (listed most-used first; shots pick the closest, the stage names the available poses)
-  try { const P = extractJson(messages.at(-2).content); for (const c of chars) if (P[c.id]?.poses?.length > 6) P[c.id].poses = P[c.id].poses.slice(0, 6); if (chars.every(c => P[c.id]?.poses?.length && P[c.id].box?.w > 0)) { ckSave('poses.json', P); log('poses: kept the first 6 per character'); return P; } } catch { }
+  // still not accepted after 3 tries: keep every pose the plan needs (never fewer) and, up to 6, the reply's others (listed most-used first; shots pick the closest, the stage names the available poses)
+  try {
+    const P = extractJson(messages.at(-2).content);
+    for (const c of chars) if (P[c.id]?.poses?.length) P[c.id].poses = keepRequiredPoses(plan, c, must[c.id], P[c.id].poses);
+    else if (must[c.id].length && P[c.id]) P[c.id].poses = keepRequiredPoses(plan, c, must[c.id], []);
+    if (chars.every(c => P[c.id]?.poses?.length && P[c.id].box?.w > 0 && P[c.id].box?.h > 0)) { ckSave('poses.json', P); log('poses: kept the plan\'s poses, then the first of the others up to 6 per character'); return P; }
+  } catch { }
   log('poses: no usable list; characters keep their planned params'); return {};
 }
 // the pose list becomes the asset's "pose" param, its preview states (every pose is drawn and checked) and its box

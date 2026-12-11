@@ -78,7 +78,7 @@ A calm second-person explainer on a dark stage, built on one idea: a small every
 - Assets: exactly 3, in this order:
   1. "thing" (scenery): the real subject at its true scale.
   2. "small" (prop): the small everyday case.
-  3. "figure" (character): the small glowing figure.
+  3. "figure" (character): the small glowing figure Its description ends with the line "Poses: stand (...), reach (...), look (...), step (...)" and copies the four poses of the assets section below (name and look), so the pose sheet keeps exactly those names; its "pose" param allows stand, reach, look, step, and the shots' carries use only those.
 - Lines: the narrator only. The script's cast is exactly {"narrator": {"voice": "jessica"}} (with the HeyGen voice engine "meredith", with Kokoro "af_sky") and every line's "who" is "narrator": never a speaker called by the voice's name (a speaker other than the narrator gets speech bubbles over the scene and no captions). The voice is a playful, bright young American woman, conversational and clear. Tones per line from curious, warm, wry, matter-of-fact, quietly, serious: the hook curious, the numbers matter-of-fact then serious, the reveal warm. Never the same tone on every line.
 - Music: feel Relaxed Uplifting Calming, 75-95 bpm (the reference bed is about 80 bpm); payoff_shot is the second-number beat. Sound effects: exactly two: a soft pop when column B's number lands, a soft whoosh on the reveal. Nothing else.
 

@@ -18,3 +18,18 @@ export interface DraftPlan {
 export function subjectErrors(p: DraftPlan, brief: string, opts?: { d3?: boolean; supplied?: { id: string; text: string }[] | null }): string[];
 // problems with the places the shot ideas name ("MARKER at Name [lon, lat]", LINE ends, RING centres, LABELs), from Wikipedia
 export function placeErrors(p: { shots: { idea: string }[] }): Promise<string[]>;
+
+export interface PosePlan {
+  shots?: { carry?: { thing?: string | undefined; look?: { pose?: string | undefined } | undefined }[] | undefined }[];
+}
+export interface PoseEntry {
+  name: string;
+  look?: string;
+  shots?: number[];
+}
+// the pose names the plan promised a character: its "pose" param's values and the poses its shots carry across a cut
+export function requiredPoses(plan: PosePlan, asset: PlanAsset): string[];
+// one message per required pose the poses reply leaves out
+export function droppedPoseErrors(id: string, required: string[], poses: { name?: string }[] | undefined): string[];
+// the reply's poses with every required pose back in (made from the plan when the reply has none); at most 6 unless more are required
+export function keepRequiredPoses(plan: PosePlan, asset: PlanAsset, required: string[], poses: PoseEntry[] | undefined): PoseEntry[];
