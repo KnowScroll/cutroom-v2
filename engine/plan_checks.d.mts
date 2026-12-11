@@ -36,3 +36,5 @@ export function carriedFirst<T extends { name: string }>(plan: PosePlan, asset: 
 export function droppedPoseErrors(id: string, required: string[], poses: { name?: string }[] | undefined): string[];
 // the reply's poses with every required pose back in (made from the plan when the reply has none); at most 6 unless more are required
 export function keepRequiredPoses(plan: PosePlan, asset: PlanAsset, required: string[], poses: PoseEntry[] | undefined): PoseEntry[];
+// what the shot before shows at the cut (its planned last frame and its storyboard); '' for the first shot or when it has neither
+export function previousShotShows(prev: { idea?: string; demo?: { end?: string } } | undefined): string;

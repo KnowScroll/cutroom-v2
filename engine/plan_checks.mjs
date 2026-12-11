@@ -150,3 +150,13 @@ export function keepRequiredPoses(plan, asset, required, poses) {
   const others = (poses || []).filter(p => !required.includes(p.name));
   return [...kept, ...others.slice(0, Math.max(0, 6 - kept.length))];
 }
+// what the shot before shows at the cut, for the next shot's coder (a shot is coded apart and sees only its own storyboard, so a
+// value the shot before drew, such as a card's numbers, was invented again: job 3, shot 7). Its planned last frame and its
+// storyboard, which names every word and number it shows; empty for the first shot.
+export function previousShotShows(prev) {
+  if (!prev) return '';
+  const last = typeof prev.demo?.end === 'string' ? prev.demo.end.trim() : '';
+  const idea = typeof prev.idea === 'string' ? prev.idea.trim().slice(0, 900) : '';
+  if (!last && !idea) return '';
+  return `On screen at the end of the shot before (every word and number you show again must match it exactly, never a new value): ${[last && `its last frame: ${last}`, idea && `its storyboard: ${idea}`].filter(Boolean).join(' | ')}`;
+}

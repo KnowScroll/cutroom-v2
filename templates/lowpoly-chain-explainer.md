@@ -76,6 +76,9 @@ asset text: none
 beats: hook, link, twist, payoff, loop
 required beats: hook, link, payoff, loop
 reference analysis: studio/refs/ref2
+numbers: reference
+<!-- same_view is info for this template because its fixed layout (one model, one card, the header) makes neighbouring shots look alike on purpose -->
+gate same_view: info
 gate balance: info
 gate alive: info
 

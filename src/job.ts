@@ -155,7 +155,14 @@ function describe(e: unknown): string {
 // The engine's work-folder plan.json (planJson in engine/asset_reel.mjs): the shots and assets the notes may name.
 const WorkPlan = z.object({
   assets: z.array(z.object({ id: z.string() })),
-  shots: z.array(z.object({ lines: z.array(z.unknown()) })),
+  shots: z.array(
+    z.object({
+      lines: z.array(z.unknown()),
+      idea: z.string().optional(),
+      see: z.string().optional(),
+      cue: z.object({ show: z.string().optional() }).optional(),
+    }),
+  ),
 });
 type WorkPlan = z.infer<typeof WorkPlan>;
 
@@ -201,6 +208,69 @@ function checkNotes(notes: ReviewNotes, plan: WorkPlan): { notes: ReviewNotes; i
     },
     ignored,
   };
+}
+
+const STOP = new Set(
+  'that this with from have show shows shown then than into their there which while when only same each real true false value values about shot shots'.split(
+    ' ',
+  ),
+);
+
+/** The words a claim is about: 4 letters or more (or any number), lower case, without filler. */
+function subjectWords(text: string): Set<string> {
+  const words =
+    text.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N},.]*[\p{L}\p{N}]|[\p{L}\p{N}]/gu) ?? [];
+  return new Set(words.filter((w) => (w.length >= 4 || /\d/.test(w)) && !STOP.has(w)));
+}
+
+/**
+ * Copies each of the review's fact errors ("shot <n>, <seconds>: <the false claim>; true: <what is true>") into the notes
+ * of the shot it names, so the next round's coder sees the true value (job 3: the same wrong numbers survived 3 rounds
+ * because only the shot's layout note reached the coder). The text goes into that shot's existing note text, so the
+ * engine's notes file (design §4.1) keeps its shape. An error naming several shots goes to each. An error naming no shot
+ * goes to every shot whose lines or picture share its subject words (at least two of them, or its only one); there is no
+ * plan-level note in the contract, so an error that matches no shot is returned in `unrouted`.
+ */
+export function addFactErrors(
+  notes: ReviewNotes,
+  errors: readonly string[],
+  plan: WorkPlan,
+): { notes: ReviewNotes; routed: Record<string, string[]>; unrouted: string[] } {
+  const shots: Record<string, string> = { ...notes.shots };
+  const routed: Record<string, string[]> = {};
+  const unrouted: string[] = [];
+  const add = (k: string, text: string): void => {
+    const note = `FACT ERROR (the true value is binding, use it exactly): ${text}`;
+    shots[k] = shots[k] === undefined ? note : `${shots[k]}\n${note}`;
+    (routed[k] ??= []).push(text);
+  };
+  for (const raw of errors) {
+    const text = raw.trim();
+    if (text === '') continue;
+    const named = /^\s*shots?\s+(\d+(?:\s*(?:,|and|&)\s*\d+)*)/i.exec(text);
+    const keys = (named?.[1]?.match(/\d+/g) ?? [])
+      .map((n) => String(Number(n)))
+      .filter((n) => Number(n) >= 1 && Number(n) <= plan.shots.length);
+    if (keys.length > 0) {
+      for (const k of new Set(keys)) add(k, text);
+      continue;
+    }
+    const about = subjectWords(text);
+    const need = Math.min(2, about.size);
+    const hits = plan.shots
+      .map((sh, idx) => {
+        const own = subjectWords(
+          [...sh.lines.map((l) => (l as { text?: unknown }).text), sh.idea, sh.see, sh.cue?.show]
+            .filter((x): x is string => typeof x === 'string')
+            .join(' '),
+        );
+        return { k: String(idx + 1), n: [...about].filter((w) => own.has(w)).length };
+      })
+      .filter((h) => need > 0 && h.n >= need);
+    if (hits.length === 0) unrouted.push(text);
+    for (const h of hits) add(h.k, text);
+  }
+  return { notes: { ...notes, shots }, routed, unrouted };
 }
 
 function noteCount(notes: ReviewNotes): number {
@@ -577,6 +647,13 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
   });
   checked.notes = lineChecked.notes;
   checked.ignored.push(...lineChecked.ignored);
+  const facts = addFactErrors(
+    checked.notes,
+    i.review.fact_errors ?? [],
+    await readWorkPlan(i.workDir),
+  );
+  checked.notes = facts.notes;
+  checked.ignored.push(...facts.unrouted.map((t) => `fact error not copied to any shot: ${t}`));
   record.ignored_notes = checked.ignored;
   if (checked.ignored.length > 0) {
     await i.event('round', 'notes.ignored', { round: i.n, notes: checked.ignored });

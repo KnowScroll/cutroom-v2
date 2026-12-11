@@ -176,6 +176,7 @@ One M3 vision call per cut, separate from every maker call (it sees only the pac
 
 Order: fewest blocking FAILs, then highest score sum, then the later cut. Approved with no blocking FAIL ends the job early with that cut.
 2026-11-27 (#54): a fact error blocks: approved means no blocking FAIL and no `fact_errors` (and, since D26, no `must_fix` note), and the order is approved, then no fact error, then fewest blocking FAILs, then highest score sum, then the later cut (a factually wrong cut never beats a correct one).
+2026-12-11 (#113): a fix round copies each review fact error (`shot <n>, <seconds>: <claim>; true: <value>`) into the notes of the shot it names, as extra text in that shot's existing note in `notes-<n>.json` (the §4.1 shape is unchanged); an error naming several shots goes to each; one naming no shot goes to every shot whose lines or picture share at least two of its subject words (its only one, if it has one); there is no plan-level note, so one that matches no shot is listed under `ignored_notes`. Each shot's prompt also tells what the shot before shows at the cut (its planned last frame and storyboard, which hold the values), not only its carried labels. `lowpoly-chain-explainer` has `numbers: reference` and `gate same_view: info` (its fixed layout makes neighbouring shots alike on purpose).
 2026-12-10 (#94): a cut that fails the `length` gate ranks after every cut that does not, ahead of the blocking-FAIL count, so a cut within the cap is always chosen over one over it.
 
 ### 6.6 MiniMax client
