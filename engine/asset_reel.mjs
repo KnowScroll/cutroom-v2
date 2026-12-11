@@ -643,7 +643,7 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
     const validate = !mine.length ? validateL : async c => { const res = await validateL(c); const miss = mine.filter(([f, id]) => !new RegExp(`h\\.${f}\\(\\s*['"\`]${id}['"\`]`).test(c)); if (miss.length) { res.errors = [...res.errors, ...miss.map(([f, id]) => `the storyboard pins the real ${f} "${id}" in this shot: draw it with h.${f}('${id}', ...)`)]; res.ok = false; } return res; };
     if (recheck && s.code) { // h.cue finds its words at their new times; a word the lines no longer say is an error here (the stage's strict h.cue)
       const res = await validate(s.code);
-      if (res.ok) { log(`shot${i + 1}: its lines or the labels carried around it changed and its code still passes every check; kept`); return; }
+      if (res.ok) { log(`shot${i + 1}: its lines changed and its code still passes every check; kept`); return; }
       log(`shot${i + 1} kept code rejected: ${res.errors.slice(0, 3).join('; ')}; redrawing it for the new lines`);
       notes = `${notes}\nAgainst the new lines the current code fails these checks:\n- ${res.errors.join('\n- ')}`;
     }
