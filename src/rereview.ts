@@ -20,6 +20,8 @@ export interface RereviewResult {
   blockingFails: number;
   factErrors: number;
   mustFix: string[];
+  /** The fact errors of the first answer whose true part restated the claim (the review was asked once more). */
+  restated: string[];
   usd: number;
 }
 
@@ -78,6 +80,7 @@ export async function rereviewCut(input: {
     blockingFails: blockingFails(again),
     factErrors: factErrors(again).length,
     mustFix: mustFixNotes(reviewed.review),
+    restated: reviewed.restated,
     usd: reviewed.usd,
   };
 }

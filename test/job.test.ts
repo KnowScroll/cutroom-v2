@@ -367,23 +367,21 @@ await test('approve with a blocking FAIL is re-asked and the loop continues', as
   assert.equal(run.approved, true);
 });
 
-await test('a re-asked review that approves again with no fixes stops the loop', async () => {
-  const { run, varDir, dir } = await job([intake, review(true)], { FAKE_ENGINE_FAILING_SHOT: '1' });
+await test('a re-asked review that approves again with no notes still gets a note for the shot failing a blocking gate (#122)', async () => {
+  const { run, dir } = await job([intake, review(true), review(true), review(true)], {
+    FAKE_ENGINE_FAILING_SHOT: '1',
+  });
   assert.equal(run.status, 'done');
-  assert.equal(run.cuts.length, 1);
   assert.equal(run.cuts[0]?.review?.approve, true);
-  assert.equal(run.approved, false);
-  assert.deepEqual(run.rounds, []);
-  assert.match(
-    run.loop_end,
-    /no valid fix after cut 1 \(no patch, no notes\); the review was asked again/,
-  );
-  const line = IndexLine.parse(
-    JSON.parse((await readFile(path.join(varDir, 'runs', 'index.jsonl'), 'utf8')).trim()),
-  );
-  assert.equal(line.approved, false);
-  assert.equal(line.blocking_fails, 1);
-  assert.match(await readFile(path.join(dir, 'report.md'), 'utf8'), /not approved/);
+  assert.equal(run.rounds[0]?.kind, 'notes');
+  const notes = JSON.parse(await readFile(path.join(dir, 'notes-2.json'), 'utf8')) as {
+    shots: Record<string, string>;
+  };
+  assert.deepEqual(Object.keys(notes.shots), ['2']);
+  assert.match(notes.shots['2'] ?? '', /still fails a blocking check/);
+  assert.equal(run.cuts.length, 2);
+  assert.equal(run.selected?.cut, 2);
+  assert.equal(run.approved, true);
 });
 
 const FLAT_FAILS = ['frame0', 'blank', 'balance', 'flat', 'alive'];
@@ -787,7 +785,10 @@ await test('a cut with a fact error never beats a correct cut (the Venus cut 1 v
     [0, 0, 0, 0],
   );
   assert.equal(run.selected?.cut, 1);
-  assert.match(run.selected.why, /0 fact error\(s\), 0 blocking gate FAIL\(s\), score sum 17/);
+  assert.match(
+    run.selected.why,
+    /0 fact error\(s\), 0 blocking gate FAIL\(s\), 1 must-fix note\(s\), score sum 17/,
+  );
   const report = await readFile(path.join(dir, 'report.md'), 'utf8');
   assert.match(report, /\| 4 \| alpha \| [^|]+ \| 18 \| 0 \| 1 \| no \|/);
 });
@@ -858,7 +859,8 @@ await test('shipped_failing counts a failing shot carried forward unchanged (the
 });
 
 await test('a carried failing shot is dropped once a cut says its kept code passes against its new lines', async () => {
-  // the Sun shape: shot 2 ships failing in cut 1 and is carried while unchanged; cut 3 changes its lines, and the engine
+  // the Sun shape: shot 2 ships failing in cut 1 and is carried while unchanged (since #122 the review's round notes it,
+  // so its redraw fails and keeps the old code, FAKE_ENGINE_KEEP_CODE); cut 3 changes its lines, and the engine
   // revalidates the unchanged code against them and says it passes (asset_reel.mjs makeShot recheck)
   const { run } = await job(
     [
@@ -868,7 +870,7 @@ await test('a carried failing shot is dropped once a cut says its kept code pass
       answer({ notes: { shots: { '1': 'Start wider still.' } } }),
       answer(),
     ],
-    { FAKE_ENGINE_FAILING_SHOT: '1', FAKE_ENGINE_LINES_KEPT: '2' },
+    { FAKE_ENGINE_FAILING_SHOT: '1', FAKE_ENGINE_KEEP_CODE: '2', FAKE_ENGINE_LINES_KEPT: '2' },
   );
   assert.equal(run.cuts.length, 4);
   assert.deepEqual(

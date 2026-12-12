@@ -283,7 +283,7 @@ await test('the packet: asset sheet, one strip per shot, every gate line, facts,
   }
   assert.match(
     text,
-    /Shot 1 \(0\.5 s, 0\.0-0\.5 s of the reel\)\. Point: The Sun is big\. Storyboard: STAGE/,
+    /Shot 1 \(0\.5 s, 0\.0-0\.5 s of the reel\)\. Point: The Sun is big\. Plan storyboard \(what the plan asked for; it may be outdated, judge the frames\): STAGE/,
   );
   assert.match(text, /narrator: "How big is it\?" \(0\.1-0\.4 s\)/);
   // the cue time is the voice's time of the word "big"; cue + 0.8 s is past the shot, so it is the shot's last frame
@@ -579,6 +579,7 @@ await test('rereviewCut reviews a recorded cut again into review-<n>-rerun.json 
     assert.equal(done.file, path.join(runDir, 'review-1-rerun.json'));
     assert.equal(done.blockingFails, 1, 'the recorded shipped_failing still blocks');
     assert.equal(done.approved, false);
+    assert.deepEqual(done.restated, [], 'passed through from the review');
     assert.deepEqual(
       done.mustFix,
       ['lines 1', 'template patch'],
@@ -599,4 +600,40 @@ await test('rereviewCut reviews a recorded cut again into review-<n>-rerun.json 
   } finally {
     await fake.close();
   }
+});
+
+await test('a fact error whose true part restates the claim is asked once more; the second answer is kept as given (#122)', async () => {
+  const infoOnly = gates.filter((g) => g.name !== 'shipped_failing');
+  const restating = {
+    ...valid,
+    fact_errors: [
+      "shot 2, 0.1-3.3 s: the line says Earth's farthest distance is 94,500,000 miles; true: 94,500,000 miles",
+    ],
+  };
+  const same = await review([answer(restating), answer(restating)], infoOnly);
+  const r = ok(same.result);
+  assert.equal(same.bodies.length, 2, 'asked once, never twice');
+  assert.deepEqual(r.restated, restating.fact_errors);
+  assert.deepEqual(r.review.fact_errors, restating.fact_errors, 'never dropped in code');
+  assert.deepEqual(r.review.first_fact_errors, restating.fact_errors);
+  const saved = JSON.parse(await readFile(r.file, 'utf8')) as { first_fact_errors?: string[] };
+  assert.deepEqual(saved.first_fact_errors, restating.fact_errors, 'kept in review-<n>.json');
+
+  // the second answer changes the error: the first answer's list is still in the record
+  const fixed = { ...valid, fact_errors: ['shot 2, 0.1 s: the line says 100 Earths; true: 109'] };
+  const second = await review([answer(restating), answer(fixed)], infoOnly);
+  assert.deepEqual(ok(second.result).review.fact_errors, fixed.fact_errors);
+  assert.deepEqual(ok(second.result).review.first_fact_errors, restating.fact_errors);
+  const [, again] = same.bodies;
+  assert.ok(again !== undefined);
+  assert.match(lastUser(again), /fact error 1: shot 2, 0\.1-3\.3 s/);
+  assert.match(lastUser(again), /restates the claim/);
+  assert.match(lastUser(again), /Remove it only if nothing shown or said is wrong/);
+  assert.doesNotMatch(lastUser(again), /or remove it\./);
+
+  const real = { ...valid, fact_errors: ['shot 2, 0.1 s: the frame shows 1.17 m; true: 11.7 m'] };
+  const fine = await review([answer(real)], infoOnly);
+  assert.equal(fine.bodies.length, 1);
+  assert.deepEqual(ok(fine.result).restated, []);
+  assert.equal(ok(fine.result).review.first_fact_errors, undefined, 'only kept after a re-ask');
 });

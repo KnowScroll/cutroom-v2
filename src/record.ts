@@ -136,6 +136,8 @@ export const Review = z.strictObject({
     (v) => (Array.isArray(v) ? v.filter((x) => !isBlank(x)) : isBlank(v) ? undefined : v),
     z.array(z.string()).optional(),
   ),
+  /** The fact errors of the first answer, kept when its "true" parts restated the claims and the review was asked once more (#122); `fact_errors` is the second answer. */
+  first_fact_errors: z.array(z.string()).optional(),
   /** Why the template cannot show the brief's subject at all (design §6.1: re-runs intake once per job). */
   wrong_template: z.preprocess((v) => (isBlank(v) ? undefined : v), z.string().optional()),
 });

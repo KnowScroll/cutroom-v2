@@ -124,6 +124,8 @@ export interface ReviewResult {
   file: string;
   /** An approve while a blocking gate FAILs was asked once more (design §6.1). */
   reasked: boolean;
+  /** The fact errors whose true part restated the claim in the first answer: the review was asked once more, and the second answer was kept as it came (the whole first list is in `review.first_fact_errors`). */
+  restated: string[];
   calls: HarnessCall[];
   usd: number;
 }
@@ -378,6 +380,34 @@ function readAnswer(text: string, shots: number, assetIds: readonly string[]): R
   return review;
 }
 
+const restateKey = (t: string): string =>
+  t
+    .toLowerCase()
+    .replace(/[“”"'’‘`]/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[\s.,;:]+$/, '')
+    .trim();
+
+/**
+ * The fact errors whose "true" part only restates the claim (job 5 review 4: "the spoken line says X ...; true: X"): after
+ * the "shot n, t:" prefix, the true part equals the claim or sits in it as whole words. Case, quotes and spacing are
+ * ignored; "." "-" and "−" are kept, so "1.17 m" is not "11.7 m" and "-5 °C" is not "5 °C".
+ */
+export function restatingFactErrors(errors: readonly string[]): string[] {
+  return errors.filter((e) => {
+    const at = e.search(/;\s*true\s*:/i);
+    if (at < 0) return false;
+    const claim = restateKey(e.slice(0, at).replace(/^\s*shots?\s+[^:]*:\s*/i, ''));
+    const truth = restateKey(e.slice(at).replace(/^;\s*true\s*:/i, ''));
+    if (truth === '') return false;
+    const escaped = truth.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(
+      `(?<![\\p{L}\\p{N}.\\-\u2212,])${escaped}(?![\\p{L}\\p{N}.\\-\u2212])`,
+      'u',
+    ).test(claim);
+  });
+}
+
 function problemOf(e: unknown): string {
   if (e instanceof z.ZodError) return z.prettifyError(e);
   return e instanceof Error ? e.message : String(e);
@@ -450,7 +480,7 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
     content.push(
       {
         type: 'text',
-        text: `Shot ${String(i + 1)} (${s.dur.toFixed(1)} s, ${s.start.toFixed(1)}-${(s.start + s.dur).toFixed(1)} s of the reel).${p.point ? ` Point: ${p.point}` : ''} Storyboard: ${p.idea}\nLines (times from the shot's start): ${lines}\nThis shot has ${cue}. ${String(frames.length)} separate vertical frames, left to right, at ${at}:`,
+        text: `Shot ${String(i + 1)} (${s.dur.toFixed(1)} s, ${s.start.toFixed(1)}-${(s.start + s.dur).toFixed(1)} s of the reel).${p.point ? ` Point: ${p.point}` : ''} Plan storyboard (what the plan asked for; it may be outdated, judge the frames): ${p.idea}\nLines (times from the shot's start): ${lines}\nThis shot has ${cue}. ${String(frames.length)} separate vertical frames, left to right, at ${at}:`,
       },
       await jpeg(file),
       {
@@ -496,6 +526,9 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
   const calls: HarnessCall[] = [];
   let retried = false;
   let reasked = false;
+  let restated: string[] = [];
+  let restatedAsked = false;
+  let firstFactErrors: string[] | undefined;
   for (;;) {
     const res = await input.m3({ step: name, system, messages });
     calls.push({
@@ -520,6 +553,25 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       continue;
     }
     const wrong = review.fact_errors ?? [];
+    if (restated.length === 0 && !restatedAsked) {
+      const same = restatingFactErrors(wrong);
+      if (same.length > 0) {
+        restatedAsked = true;
+        restated = same;
+        firstFactErrors = [...wrong];
+        const list = same
+          .map((e) => `- fact error ${String(wrong.indexOf(e) + 1)}: ${e}`)
+          .join('\n');
+        messages.push(
+          { role: 'assistant', content: res.text },
+          {
+            role: 'user',
+            content: `Your true part restates the claim in:\n${list}\nFor each: state what is wrong on screen or in the lines and the correct value. Remove it only if nothing shown or said is wrong. Return the JSON object again.`,
+          },
+        );
+        continue;
+      }
+    }
     if (
       !review.approve &&
       blocking.length === 0 &&
@@ -559,9 +611,10 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       );
       continue;
     }
+    if (firstFactErrors !== undefined) review = { ...review, first_fact_errors: firstFactErrors };
     const file = path.join(input.outDir, `${name}.json`);
     await writeFile(`${file}.tmp`, `${JSON.stringify(review, null, 2)}\n`);
     await rename(`${file}.tmp`, file);
-    return { review, file, reasked, calls, usd: calls.reduce((a, c) => a + c.usd, 0) };
+    return { review, file, reasked, restated, calls, usd: calls.reduce((a, c) => a + c.usd, 0) };
   }
 }

@@ -1,0 +1,124 @@
+{
+  "assets": [
+    {
+      "id": "thing"
+    },
+    {
+      "id": "small"
+    },
+    {
+      "id": "figure"
+    }
+  ],
+  "shots": [
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Tilted flashlight: one side brighter."
+        }
+      ],
+      "idea": "On the “stage” background, place the miniature globe and flashlight at (600,960), scale 1, with its base bottom at the plinth top y 1240. Put the glowing figure at (330,1165), scale 1, feet on y 1240, facing right. Draw the specified bevelled plinth, dashed underside guide, and a narrow TAG chip reading “TILTED FLASHLIGHT”. On line 0, the figure moves from stand to reach with a small anticipation; on the word “brighter”, the flashlight beam rotates into the globe and the globe-facing half gains the near-white glow while the opposite half remains dim. The payoff holds until the cut."
+    },
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Earth’s tilted axis directs the light."
+        }
+      ],
+      "idea": "Continue on “stage” from the exact hook layout, then push toward the globe’s key part with the specified camera move, easing from scale 1 to 1.15. Keep the small globe at colour 0; the figure remains at (330,1165), scale 1, in reach. Draw the tilted axis as a 1.5 px dashed line through the poles, and place a light WORD chip reading “AXIS” with its bottom 30 px above the axis. On the word “axis”, the push-in and chip pop land together, making the axis the only bright diagrammatic emphasis. Hold the enlarged axis and chip without moving until the cut."
+    },
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Earth’s same tilted axis stays fixed."
+        },
+        {
+          "who": "narrator",
+          "text": "Sunlight shifts seasonally between hemispheres."
+        }
+      ],
+      "idea": "Use “stage” for a clean split demonstration: draw a 2 px vertical divider at x 540 from y 700 to 1300. On the left, place the small globe at (270,1100), scale 0.5, above a plinth from x 70 to 470; on the right, place Earth at (810,1040), scale 0.42, above a plinth from x 610 to 1010. Add TAG chips reading “SMALL CASE” at x 270 and “EARTH” at x 810, both top y 700. On line 0, the split eases in and both tilted axes glow in matching pale white. On the word “same”, the two matching axes pulse together. On line 1, shift the pale sunlight patches across corresponding northern and southern sides while keeping the axes parallel. End with both models still visible and comparable."
+    },
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "June: Earth’s North Pole tilts sunward."
+        },
+        {
+          "who": "narrator",
+          "text": "December: Earth’s South Pole tilts sunward."
+        }
+      ],
+      "idea": "Switch to “dim” and place the real Earth at (540,1000), scale 1, its axis retaining the same fixed direction. Draw a large elliptical orbital path directly in the shot, with a small near-white Sun at x 210 and the Earth travelling along the route from the June position below-left toward the December position above-right. On line 0, the word “June” brings in a TAG chip reading “JUNE” and the North Pole turns toward the Sun with a pale glow. On line 1, “December” brings in a TAG chip reading “DECEMBER”; Earth eases along the orbit and the South Pole becomes sunward and glowing. The route ends at the December position, held for the cut."
+    },
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "North gets direct sunlight: summer."
+        },
+        {
+          "who": "narrator",
+          "text": "South has winter."
+        }
+      ],
+      "idea": "Begin on “dim” with Earth carried from the December position at (810,820), scale 1, then ease it to the centre at (540,1000), scale 1. Draw a horizontal equator boundary across the globe. On line 0, the northern half brightens with the warm reveal hue and a TAG chip reading “NORTH SUMMER” appears at top y 650; the cue word “summer” triggers the stronger northern illumination. On line 1, the southern half is explicitly marked as dimmer with a TAG chip reading “SOUTH WINTER”. Keep both labels clear and hold the opposed seasonal lighting through the cut."
+    },
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "December sunlight shifts."
+        },
+        {
+          "who": "narrator",
+          "text": "Seasons swap."
+        }
+      ],
+      "idea": "Continue on “dim” with Earth centred at (540,1000), scale 1, matching the previous cut. The equatorial boundary remains across the globe. After the specified 0.4-second gap, on line 0 and the word “December”, the stronger warm light eases from the northern hemisphere to the southern hemisphere; the NORTH SUMMER label fades and the SOUTH SUMMER chip pops in. On line 1, the word “swap” reverses the paired seasonal labels, with SOUTH SUMMER remaining and NORTH WINTER appearing. Hold the reversed light arrangement for the full 0.5-second hold, with the south bright and north dim."
+    },
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Earth's farthest: ninety-four million five hundred thousand miles away."
+        },
+        {
+          "who": "narrator",
+          "text": "Closest: ninety-one million four hundred thousand miles away."
+        }
+      ],
+      "idea": "Use “dim” and replace Earth with the prescribed dark parallelogram plate: back edge y 1100 from x 220 to 860, front edge y 1240 from x 140 to 940, with its faint grid and 2 px border. Draw two true-scale distance columns side by side, each 150 px wide and 60 px deep. Column A at x 380 is 420 px tall for 94,500,000 miles; column B at x 700 is 399 px tall for 91,400,000 miles. On line 0, column A rises over 0.8 seconds and the number “94,500,000 miles” pops in whole, with a TAG chip reading “CLOSEST”. On line 1, the word “farthest” brings in column B, which rises to 399 px; its number “91,400,000 miles” appears and a TAG chip reads “FARTHEST”. The deliberately mismatched spoken labels are retained exactly as scripted, while the columns and numbers visibly establish the reference values."
+    },
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Earth is farthest in July; Northern Hemisphere summer continues."
+        },
+        {
+          "who": "narrator",
+          "text": "Distance cannot cause seasons."
+        }
+      ],
+      "idea": "Begin on “dim” with the same plate, columns, numbers, and chips carried exactly from the previous shot: A at x 380 is 420 px tall and carries 94,500,000 miles; B at x 700 is 399 px tall and carries 91,400,000 miles. On line 0, the word “farthest” triggers the soft pop as the 94,500,000-mile number lands whole above the taller column. After the prescribed reveal timing, replace the comparison with a full-colour Earth at (540,1000), scale 1, colour 1, on an orbital path with its July farthest point glowing ochre opposite the closest point. On line 1, the cause is stated as the reveal. Hold the July composition for 1 second with Earth’s full reveal colours and glowing farthest point steady."
+    },
+    {
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "The axis explains it."
+        },
+        {
+          "who": "narrator",
+          "text": "Summer follows direct sunlight, not nearness."
+        }
+      ],
+      "idea": "Return to the exact “stage” hook composition: plinth from x 160 to 920 at y 1240, small globe at (600,960), scale 1, and figure at (330,1165), scale 1. The small asset now has colour 1, so its tilted axis and hidden side glow in deep blue-teal, lighter teal, and one ochre spot; the flashlight-facing hemisphere remains near-white. On line 0, the word “axis” brings in a light WORD chip reading “TILT” and the glowing axis pulses once. On line 1, the figure settles into look while the brighter hemisphere remains obvious. During the final 0.5 seconds, remove the TILT chip and return exactly to the hook’s first-frame object state and positions, creating a seamless loop."
+    }
+  ]
+}

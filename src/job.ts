@@ -36,6 +36,7 @@ import {
   gateValue,
   intakeOf,
   isApproved,
+  mustFixNotes,
   readJob,
   runDir,
   scoreSum,
@@ -113,17 +114,23 @@ function sha256(data: string | Buffer): string {
 }
 
 /**
- * Design §6.5, below 0 when `a` ranks before `b`: approved first, then no fact error (a factual error blocks like a
- * gate, and a wrong cut never beats a correct one), then within the length cap (a cut over it never beats one within it),
- * then fewest blocking FAILs, then the highest score sum (an
- * unreviewed cut has none).
+ * Design §6.5, below 0 when `a` ranks before `b`: approved first, then the fewest fact errors (a factual error blocks
+ * like a gate, and a wrong cut never beats a correct one; job 5: counting them only as yes or no let cut 4, with 3, tie
+ * cut 2, with 1), then within the length cap (a cut over it never beats one within it), then fewest blocking FAILs, then
+ * fewest must-fix notes, then the highest score sum (an unreviewed cut has none).
  */
-function compareCuts(a: CutRecord, b: CutRecord): number {
+function compareCuts(a: CutRecord, b: CutRecord, ignoreTemplatePatch = false): number {
+  // a template patch counts as a must-fix note; grading a patch (design §5.3) must not count the patch it asked for
+  const mustFix = (c: CutRecord): number =>
+    c.review === null
+      ? 0
+      : mustFixNotes(c.review).filter((k) => !ignoreTemplatePatch || k !== 'template patch').length;
   const keys = (c: CutRecord): number[] => [
     isApproved(c) ? 0 : 1,
-    factErrors(c).length > 0 ? 1 : 0,
+    factErrors(c).length,
     c.gates.some((g) => g.name === 'length' && !g.pass) ? 1 : 0,
     blockingFails(c),
+    mustFix(c),
     -(scoreSum(c) ?? 0),
   ];
   const ka = keys(a);
@@ -174,11 +181,27 @@ async function readWorkPlan(workDir: string): Promise<WorkPlan> {
   return parsed.data;
 }
 
+const lineKey = (l: unknown): string => {
+  const x = l as { who?: unknown; text?: unknown };
+  const text = typeof x.text === 'string' ? x.text : '';
+  return `${typeof x.who === 'string' ? x.who : ''}|${text.toLowerCase().replace(/\s+/g, ' ').trim()}`;
+};
+
+/** True when the review's lines for a shot are the shot's current lines (speaker and words; job 5 shot 8 repeated them). */
+function sameLines(notes: unknown, current: readonly unknown[] | undefined): boolean {
+  if (!Array.isArray(notes) || current === undefined || notes.length !== current.length)
+    return false;
+  return notes.every((l, idx) => lineKey(l) === lineKey(current[idx]));
+}
+
 /**
  * Keeps the notes on a shot or asset the work plan.json has (the engine skips the others in silence) and drops empty
  * ones; returns what was dropped.
  */
-function checkNotes(notes: ReviewNotes, plan: WorkPlan): { notes: ReviewNotes; ignored: string[] } {
+export function checkNotes(
+  notes: ReviewNotes,
+  plan: WorkPlan,
+): { notes: ReviewNotes; ignored: string[] } {
   const ignored: string[] = [];
   const isShot = (k: string) => /^\d+$/.test(k) && Number(k) >= 1 && Number(k) <= plan.shots.length;
   const ids = plan.assets.map((a) => a.id);
@@ -192,6 +215,8 @@ function checkNotes(notes: ReviewNotes, plan: WorkPlan): { notes: ReviewNotes; i
     for (const [k, v] of Object.entries(notesOf ?? {})) {
       if (!known(k)) ignored.push(`${what} ${k}: not in the work plan.json`);
       else if (empty(v)) ignored.push(`${what} ${k}: empty note`);
+      else if (what === 'lines of shot' && sameLines(v, plan.shots[Number(k) - 1]?.lines))
+        ignored.push(`${what} ${k}: the new lines repeat the current lines`);
       else out[k] = v;
     }
     return out;
@@ -310,6 +335,33 @@ export function addFactErrors(
     for (const h of hits) add(h.k, text);
   }
   return { notes: { ...notes, shots }, routed, unrouted, unsourced };
+}
+
+/**
+ * A must-fix note for every shot of the cut that failed a blocking gate (shipped_failing) and that the review left
+ * without a shot note, naming the failing check, so the round redraws it (job 5: review 2 skipped shots 3 and 8, which
+ * kept failing in every later cut). A shot the review wrote lines for but no shot note for gets one too.
+ */
+export function addBlockingShots(
+  notes: ReviewNotes,
+  cut: Pick<CutRecord, 'gates' | 'shipped_failing'>,
+  plan: WorkPlan,
+): { notes: ReviewNotes; added: string[] } {
+  const shots: Record<string, string> = { ...notes.shots };
+  const added: string[] = [];
+  if (!cut.gates.some((g) => g.mode === 'block' && !g.pass && g.name === 'shipped_failing')) {
+    return { notes, added };
+  }
+  for (const f of cut.shipped_failing) {
+    const m = /^shot(\d+)\b/.exec(f.step);
+    const k = m === null ? '' : String(Number(m[1]));
+    if (k === '' || Number(k) < 1 || Number(k) > plan.shots.length) continue;
+    if ((shots[k] ?? '').trim() !== '') continue;
+    const reason = f.reason.length > 400 ? `${f.reason.slice(0, 400)}...` : f.reason;
+    shots[k] = `This shot still fails a blocking check and cannot ship: ${reason} Fix it.`;
+    added.push(k);
+  }
+  return { notes: { ...notes, shots }, added };
 }
 
 function noteCount(notes: ReviewNotes): number {
@@ -701,6 +753,11 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
       `fact error numbers not in the reference or brief: ${facts.unsourced.join(', ')}`,
     );
   }
+  const gated = addBlockingShots(checked.notes, i.cut, await readWorkPlan(i.workDir));
+  checked.notes = gated.notes;
+  if (gated.added.length > 0) {
+    await i.event('round', 'notes.blocking_added', { round: i.n, shots: gated.added });
+  }
   record.ignored_notes = checked.ignored;
   if (checked.ignored.length > 0) {
     await i.event('round', 'notes.ignored', { round: i.n, notes: checked.ignored });
@@ -1079,6 +1136,13 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
           scores: review.scores,
           summary: review.summary,
         });
+        if (reviewed.restated.length > 0) {
+          await event('review', 'review.fact_error_restated', {
+            cut: n,
+            errors: reviewed.restated,
+            why: 'the true part restated the claim; the review was asked once more and its second answer kept',
+          });
+        }
         log(`review ${String(n)}: ${review.approve ? 'approve' : 'fixes wanted'}`);
       }
       // recordNextCut rewrites the entry's `next`, so a resume may repeat it
@@ -1092,7 +1156,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
         });
         // design §5.3: a patch stays only if the cut it made ranks better than the cut that asked for it; one that
         // does not is undone when the job ends (revertUnkept), since this job's later cuts resume from its checkpoints
-        patched.kept = compareCuts(record, asked) < 0;
+        patched.kept = compareCuts(record, asked, true) < 0;
         await event('round', 'patch.graded', {
           k: patched.k,
           cut: n,
@@ -1251,6 +1315,7 @@ function selectionWhy(chosen: CutRecord, cuts: number, approved: boolean): strin
     return 'approved (the review says approve; no must-fix note, no fact error, no blocking gate FAIL)';
   const fails = blockingFails(chosen);
   const wrong = factErrors(chosen).length;
+  const mustFix = chosen.review === null ? 0 : mustFixNotes(chosen.review).length;
   const sum = scoreSum(chosen);
   const review =
     chosen.review === null
@@ -1258,5 +1323,5 @@ function selectionWhy(chosen: CutRecord, cuts: number, approved: boolean): strin
       : chosen.review.approve
         ? 'review approve overruled by the gates, its fact errors or its must-fix notes'
         : 'review wants fixes';
-  return `best of ${String(cuts)} cut(s) by no fact error, then fewest blocking gate FAILs, then highest score sum, then the later cut: ${String(wrong)} fact error(s), ${String(fails)} blocking gate FAIL(s), score sum ${sum === null ? 'none' : String(sum)}, ${review}`;
+  return `best of ${String(cuts)} cut(s) by fewest fact errors, then fewest blocking gate FAILs, then fewest must-fix notes, then highest score sum, then the later cut: ${String(wrong)} fact error(s), ${String(fails)} blocking gate FAIL(s), ${String(mustFix)} must-fix note(s), score sum ${sum === null ? 'none' : String(sum)}, ${review}`;
 }
