@@ -1,0 +1,128 @@
+function makeKit(h) {
+  const palette = {
+    bg: "#000000",
+    pool: "#1C1C1C",
+    fill: "#242424",
+    fillLight: "#2E2E2E",
+    outline: "#D1D1D1",
+    detail: "#7C7C7C",
+    glowPart: "#E8E8E8",
+    hidden: "#191919",
+    hiddenLine: "#737373",
+    figure: "#FAFAFA",
+    chip: "#292929",
+    chipText: "#EEEEEE",
+    word: "#F4F4F4",
+    wordText: "#1D1D1D",
+    first: "#73E1D5",
+    firstGlow: "#54BDB3",
+    second: "#E26969",
+    reveal1: "#3F7F91",
+    reveal2: "#8BC2CF",
+    reveal3: "#D7C56D",
+    text: "#FAFAFA",
+    accent: "#73E1D5",
+    accent2: "#E26969"
+  };
+
+  const font = (size, weight = 700) => `${weight} ${size}px Selawik, sans-serif`;
+
+  const r = h.rng(3), specks = [];
+  for (let i = 0; i < 70; i++) {
+    specks.push({
+      x: 540 + (r() - 0.5) * 1000,
+      y: r() * 640,
+      s: 2 + r(),
+      a: 0.2 + r() * 0.2,
+      v: 10 + r() * 8
+    });
+  }
+
+  function bg(ctx, lt, name) {
+    const c = name === "dim" ? 30 : 44;
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, 1080, 1920);
+
+    const b = 1 + 0.03 * Math.sin(lt * 0.8);
+    ctx.save();
+    ctx.translate(540, 1010);
+    ctx.scale(1, 400 / 600);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 600 * b);
+    g.addColorStop(0, `rgb(${c},${c},${c})`);
+    g.addColorStop(0.45, `rgb(${c * 0.6 | 0},${c * 0.6 | 0},${c * 0.6 | 0})`);
+    g.addColorStop(0.8, `rgb(${c * 0.22 | 0},${c * 0.22 | 0},${c * 0.22 | 0})`);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(-700, -700, 1400, 1400);
+    ctx.restore();
+
+    const gx = 540 + 160 * Math.sin(lt * 0.9);
+    const gy = 1010 + 40 * Math.cos(lt * 0.7);
+    const g2 = ctx.createRadialGradient(gx, gy, 0, gx, gy, 300);
+    g2.addColorStop(0, "rgba(255,255,255,0.07)");
+    g2.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g2;
+    ctx.fillRect(gx - 300, gy - 300, 600, 600);
+
+    for (const p of specks) {
+      const y = 1330 - ((p.y + lt * p.v) % 640);
+      ctx.fillStyle = `rgba(255,255,255,${p.a})`;
+      ctx.beginPath();
+      ctx.arc(p.x, y, p.s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function panel(ctx, x, y, w, hgt, opts = {}) {
+    const alpha = opts.alpha == null ? 1 : opts.alpha;
+    const style = opts.style || "tag";
+    ctx.save();
+    ctx.globalAlpha *= h.clamp(alpha, 0, 1);
+
+    h.rr(x, y, w, hgt, hgt / 2);
+    if (style === "word") {
+      ctx.fillStyle = opts.fill || palette.word;
+      ctx.fill();
+    } else {
+      ctx.fillStyle = opts.fill || palette.chip;
+      ctx.fill();
+      ctx.strokeStyle = opts.stroke || palette.detail;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function title(ctx, text, x, y, opts = {}) {
+    const size = opts.size == null ? 72 : opts.size;
+    const align = opts.align || "center";
+    const color = opts.color || palette.text;
+    const k = opts.k;
+
+    let scale = 1;
+    let opacity = 1;
+    if (k != null) {
+      if (k < 0) return;
+      const p = h.clamp(k / 0.25, 0, 1);
+      scale = 0.6 + 0.4 * h.easeBack(p);
+      opacity = h.clamp(k / 0.15, 0, 1);
+    }
+
+    ctx.save();
+    ctx.globalAlpha *= opacity;
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.font = font(size, 700);
+    ctx.textAlign = align;
+    ctx.textBaseline = "middle";
+    ctx.shadowColor = "rgba(0,0,0,0.85)";
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = color;
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+  }
+
+  function post() {}
+
+  return { palette, font, bg, panel, title, post };
+}

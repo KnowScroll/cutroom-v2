@@ -1233,6 +1233,11 @@ window.validateShot = (code, shot, tl, ck = {}) => {
     const ov = (p, q) => sz({ x0: Math.max(p.x0, q.x0), x1: Math.min(p.x1, q.x1), y0: Math.max(p.y0, q.y0), y1: Math.min(p.y1, q.y1) });
     const nm = a => (a.who ? `${a.who} ("${a.id}")` : `"${a.id}"`), xy = b => `x ${Math.round(b.x0)} to ${Math.round(b.x1)}, y ${Math.round(b.y0)} to ${Math.round(b.y1)}`;
     // the share of b's solid cells (inside the frame) that f's solid cells cover
+    // a thing or label the shot before carried in (ck.carryIn) that is still drawn where the cut left it: the usual cause of an overlap
+    // with what this shot draws (job 5: a carried-in NORTH WINTER sat on the new numbers); the fix is to fade it out after the cut
+    const keptThing = a => (ck.carryIn || []).some(c => c && c.label == null && c.thing === a.id && Math.hypot(a.cx - c.x, a.cy - c.y) <= 40 + 0.05 * a.w && Math.abs(Math.hypot(a.tf.a, a.tf.b) / (c.scale || 1) - 1) <= 0.15);
+    const keptLabel = x => (ck.carryIn || []).some(c => c && c.label != null && String(c.label).trim().toLowerCase() === String(x.text).trim().toLowerCase() && Math.hypot((x.x0 + x.x1) / 2 - c.x, (x.y0 + x.y1) / 2 - c.y) <= 60);
+    const keptNote = what => `. ${what} is carried in from the shot before and is still drawn where the cut left it: fade it out (or move it) after the cut, once this shot's own picture starts`;
     const covered = (b, f) => { const inv = f.tf.inverse(), cell = (m, i) => !m.mask || m.mask[i]; let n = 0, c = 0;
       for (let i = 0; i < 256; i++) { if (!cell(b.u, i)) continue; const d = b.tf.transformPoint(new DOMPoint(b.u.x0 + (i % 16 + 0.5) * (b.u.x1 - b.u.x0) / 16, b.u.y0 + (Math.floor(i / 16) + 0.5) * (b.u.y1 - b.u.y0) / 16));
         if (d.x < 0 || d.x > W || d.y < 0 || d.y > H) continue; n++;
@@ -1251,7 +1256,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       for (let i = 0; i < opq.length; i++) for (let j = i + 1; j < opq.length; j++) { const b = opq[i], f = opq[j]; // b is drawn first, so f covers it
         if (b.front || f.front || scenery.has(b.id) || scenery.has(f.id) || (b.id === f.id && b.sig === f.sig)) continue;
         const c = ov(fr(b.box), fr(f.box)) > 0 ? covered(b, f) : 0;
-        if (c > 0.3) out.set(`cover:${nm(f)}|${nm(b)}`, `${nm(f)} (${xy(f.box)}) covers ${Math.round(c * 100)}% of ${nm(b)} (${xy(b.box)}) ${at}, so it hides it: give each thing its own place (scale them together and move them apart). If one is meant to be in front of the other (held, worn, inside it, passing in front), pass front: true in its h.asset params`);
+        if (c > 0.3) out.set(`cover:${nm(f)}|${nm(b)}`, `${nm(f)} (${xy(f.box)}) covers ${Math.round(c * 100)}% of ${nm(b)} (${xy(b.box)}) ${at}, so it hides it: give each thing its own place (scale them together and move them apart). If one is meant to be in front of the other (held, worn, inside it, passing in front), pass front: true in its h.asset params${keptThing(f) ? keptNote(nm(f)) : ''}`);
       }
       // places (scenery) are exempt above as what things stand on, but a place is on screen once and never on another place: qc3-venus
       // drew its orbit view (the Sun, a small Venus) over the full-frame Venus globe, the Sun inside the planet, and a third, still
@@ -1313,7 +1318,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
         texts.set(`poverlap:${Math.round(pans[i].y0 / 40)}:${Math.round(pans[j].y0 / 40)}`, `two panels overlap at lt=${t.toFixed(2)}s (y ${Math.round(pans[i].y0)} to ${Math.round(pans[i].y1)} and y ${Math.round(pans[j].y0)} to ${Math.round(pans[j].y1)}): show one panel at a time in each place, replacing the old one, or stack them with a gap`);
       const tx = TRACK.texts.filter(x => x.alpha > 0.3 && x.text.trim() && x.scale >= 0.9);
       for (let i = 0; i < tx.length; i++) for (let j = i + 1; j < tx.length; j++) if (tx[i].text !== tx[j].text && !(tx[i].aid && tx[i].aid === tx[j].aid) && area(tx[i], tx[j]) > 0.2 * Math.min(size(tx[i]), size(tx[j])))
-        texts.set(`toverlap:${tx[i].text}|${tx[j].text}`, `text "${tx[i].text}" overlaps text "${tx[j].text}" at lt=${t.toFixed(2)}s: give each line its own space (measure them and place them apart)`);
+        texts.set(`toverlap:${tx[i].text}|${tx[j].text}`, `text "${tx[i].text}" overlaps text "${tx[j].text}" at lt=${t.toFixed(2)}s: give each line its own space (measure them and place them apart)${[tx[i], tx[j]].filter(keptLabel).map(x => keptNote(`the label "${x.text}"`)).join('')}`);
       // identity and the caption band (on the drawn part of each thing): one character drawn twice, words under the narrator caption;
       // then the overlaps. 2D reels only: 3D staging has its own checks (stage3d.js), and these were never replayed on 3D shots
       for (const a of TRACK.assets) if (shows(a)) seenIds.add(a.id);

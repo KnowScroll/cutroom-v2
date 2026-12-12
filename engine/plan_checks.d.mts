@@ -38,3 +38,37 @@ export function droppedPoseErrors(id: string, required: string[], poses: { name?
 export function keepRequiredPoses(plan: PosePlan, asset: PlanAsset, required: string[], poses: PoseEntry[] | undefined): PoseEntry[];
 // what the shot before planned to show at the cut, only when it carries something into this shot; '' otherwise
 export function previousShotShows(prev: { idea?: string; demo?: { end?: string }; carry?: unknown[] } | undefined): string;
+
+export interface CarryShot {
+  lines?: { text: string }[];
+  carry?: unknown; // a list of entries, {label} among them; anything else is the plan's mistake, reported by the carry check
+}
+// one message per carried-out label whose words the shot's lines (and the labels carried in) never say; the last shot is not checked
+export function carryLabelErrors(shots: CarryShot[]): string[];
+// whether a fix note speaks of labels or numbers (a keyword, or a figure with commas)
+export function notesChangeLabels(note: string | undefined): boolean;
+// whether the note names the label: its number text, or the label as written
+export function labelNamed(label: string, note: string | undefined): boolean;
+// the labels carried out of shot i (0-based) that its lines and the labels carried in never say
+export function unsaidCarryLabels(shots: CarryShot[], i: number): string[];
+// drops the label entries drop(label) accepts from the carries on shot k's (0-based) boundaries, in place; redraw: the 1-based shots that started with a dropped label
+// the redrawn shots' (1-based) carried-out labels that are no longer said are dropped too, down the chain; onDrop(shot, result) per shot that lost labels
+export function settleCarries(
+  shots: CarryShot[],
+  redraw: number[],
+  onDrop: (shot: number, result: { dropped: string[]; redraw: number[]; settle: number[] }) => void,
+): void;
+export function dropLabelCarries(
+  shots: CarryShot[],
+  k: number,
+  drop?: (label: string) => boolean,
+  sides?: ('in' | 'out')[],
+): { dropped: string[]; redraw: number[]; settle: number[] };
+// the carry overrides of one fix round: drops and the neighbour notes (see the engine); returns the 0-based shots whose carry changed
+export function overrideCarries(
+  shots: (CarryShot & { code?: string })[],
+  shotNotes: Record<string, string>,
+  relined: Iterable<number>,
+  recheck: Set<number>,
+  log?: (line: string) => void,
+): { recarried: Set<number> };

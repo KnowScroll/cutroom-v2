@@ -17,7 +17,7 @@ import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, vo
 import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, rateMoved, lineNoteErrors } from './writer.mjs';
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
-import { placeErrors, subjectErrors, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows } from './plan_checks.mjs';
+import { placeErrors, subjectErrors, carryLabelErrors, overrideCarries, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows } from './plan_checks.mjs';
 
 const MODEL = 'MiniMax-M3', PRICE = { in: 0.30, cached: 0.06, out: 1.20 };
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
@@ -202,6 +202,8 @@ function checkProduction(p, story) {
     if (!['how', 'start', 'end'].every(k => typeof s?.demo?.[k] === 'string' && s.demo[k].trim())) E.push(`shot ${i + 1} needs "demo": {"how", "start", "end"}: how its picture shows its point, its first frame and its last frame`);
     if (!D3MODE() && i < p.shots.length - 1) E.push(...carryErrors(s?.carry, i, ids));
   });
+  // a carried label is on screen at the cut, so the shot's lines must say it ("labels: from narration" decides the same in the shot step)
+  if (!D3MODE() && checks().labels === 'from narration') E.push(...carryLabelErrors(p.shots.map((q, i) => ({ lines: story.shots[i]?.lines, carry: q?.carry }))));
   for (const [id, c] of Object.entries(p.cast || {})) if (c?.asset && !ids.has(c.asset)) E.push(`cast "${id}" is shown by unknown asset "${c.asset}"`);
   E.push(...subjectErrors(p, brief, { d3: D3MODE(), supplied: SUPPLIED && !SUPPLIED.research ? SUPPLIED.facts : null }));
   if (PHOTOMODE()) E.push(...evidenceErrors(p, story));
@@ -742,9 +744,15 @@ async function applyNotes(plan, stage, notes, dir) {
   // word no longer said, a label now late) it is redrawn with this note, and a redraw that fails too ships failing (make)
   const recheck = new Set();
   for (const k of relined) { const s = plan.shots[k - 1]; if (s.code && !notes.shots[k]) { notes.shots[k] = `The lines of this shot changed to: ${s.lines.map(l => `"${l.text}"`).join(' ')}. Keep the staging; time every h.cue(...) to a word the new lines say.`; recheck.add(k); } }
+  // a fix note that names a label the plan carried across a cut of its shot (and speaks of labels or numbers) overrides that carry: the old
+  // words would fail a correct redraw (job 5: shot 7's CLOSEST carry failed the right picture, and shot 8 kept the swap). So does a lines
+  // change that leaves a carried-out label no line says. Only those label entries go (thing carries stay), and the neighbour that started
+  // with a dropped carry-out label is redrawn. plan.json is saved after the shots are (below), so a crashed run repeats this on a rerun
+  const { recarried } = overrideCarries(plan.shots, notes.shots, relined, recheck, log);
   if (!NOASSETS) await pool(Object.entries(notes.assets || {}).map(([id, n]) => () => { const a = plan.assets.find(x => x.id === id); if (a && D3MODE() && a.kind === 'character') { log(`director note on 3D character ${id} not applied (the engine builds it from look3d): ${String(n).slice(0, 120)}`); return null; } return a ? (D3MODE() ? makeProp3d(plan, stage, a, n, true) : makeAsset(plan, stage, a, n, true)) : null; }), 8);
   const tl = timeline(plan);
   await pool(Object.entries(notes.shots || {}).map(([k, n]) => () => (plan.shots[+k - 1] ? makeShot(plan, stage, tl, +k - 1, n, recheck.has(+k)).then(() => { if (plan.shots[+k - 1].code) ckSave(`shot_${k}.js`, plan.shots[+k - 1].code); }) : null)), 10);
+  if (recarried.size) { const keep = JSON.parse(ckLoad('plan.json')); for (const j of recarried) if (keep.shots[j]) { if (plan.shots[j]?.carry?.length) keep.shots[j].carry = plan.shots[j].carry; else delete keep.shots[j].carry; } ckSave('plan.json', keep); }
   fs.mkdirSync(dir, { recursive: true }); if (!NOASSETS) await (D3MODE() ? renderSheets3d(plan, stage, dir) : renderSheets(plan, stage, dir));
   return produce(plan, dir);
 }
