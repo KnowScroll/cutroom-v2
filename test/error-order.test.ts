@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
-import { orderErrors, simplerRequest } from '../engine/plan_checks.mjs';
+import { z } from 'zod';
+import { cannotRun, orderErrors, simplerRequest } from '../engine/plan_checks.mjs';
+import { openStage, validateAsset } from './fixtures/stage.ts';
 import { parseLog } from '../src/engine.ts';
 
 const runtime = `runtime error at lt=0.25s: thing "heat" is unknown; things: pump (your code line 12)`;
@@ -100,3 +102,68 @@ await test('the log line the shipped_failing gate reads is recognised with the n
   );
   assert.deepEqual(rejections, []);
 });
+
+await test('a number never said and an overlap with a carried-in label are text; a subject that never opens is layout (#143 review)', () => {
+  const unsaidNumber = `the number "42" in "42 K" is on screen from lt=1.0s to lt=3.0s, but this shot's lines never say it (they say "ten"): a number on screen is one the voice says in this shot (rounded at most 5%) or one carried in from the shot before (on screen from the first frame); remove it`;
+  const stale = `text "HOT" overlaps text "COLD" at lt=1.00s: give each line its own space. the label "COLD" is carried in from the shot before and is still drawn where the cut left it: fade it out`;
+  const opens = `this step shot never opens the subject (slice reaches 0.10 in its second half): pass slice to h.d3.thing`;
+  const out = orderErrors([cue, unsaidNumber, stale, opens, hero]);
+  assert.deepEqual(
+    out,
+    [opens, hero, unsaidNumber, stale, cue].sort((a, b) => rank(a) - rank(b)),
+  );
+  function rank(e: string): number {
+    return [opens, hero].includes(e) ? 1 : e === cue ? 4 : 3;
+  }
+});
+
+await test('a kit that does not compile, a kit or a 3D builder that returns nothing, and a blank drawing cannot run', () => {
+  for (const e of [
+    'makeKit failed: Unexpected identifier',
+    'makeKit must return "bg"',
+    'buildAsset must return k.group(...) (or one part)',
+    'draws nothing visible',
+    'runtime error at lt=0.25s: x is not defined',
+  ]) {
+    assert.ok(cannotRun([e]), e);
+    assert.equal(orderErrors([overlap, e])[0], e, 'and they are fixed first');
+  }
+  assert.ok(!cannotRun([overlap, spill, hero]));
+  assert.ok(!cannotRun([]));
+});
+
+await test('the stage reports a syntax-broken kit and a blank asset in words cannotRun knows', async () => {
+  const stage = await openStage();
+  try {
+    const kit = await stage.page.evaluate(
+      (code) => window.validateKit(code, { backgrounds: [] }, {}),
+      'function makeKit(h) { return {{ }',
+    );
+    const kitErrors = z.object({ errors: z.array(z.string()) }).parse(kit).errors;
+    assert.ok(kitErrors.length > 0 && cannotRun(kitErrors), kitErrors.join(' | '));
+    const noBg = z
+      .object({ errors: z.array(z.string()) })
+      .parse(
+        await stage.page.evaluate(
+          (code) => window.validateKit(code, { backgrounds: [] }, {}),
+          'function makeKit(h) { return {}; }',
+        ),
+      );
+    assert.ok(cannotRun(noBg.errors), noBg.errors.join(' | '));
+    const blank = await validateAsset(stage, {
+      id: 'blank',
+      w: 200,
+      h: 200,
+      code: 'function drawAsset(ctx, p, h, kit) {}',
+    });
+    assert.ok(!blank.ok && cannotRun(blank.errors), blank.errors.join(' | '));
+  } finally {
+    await stage.close();
+  }
+});
+
+declare global {
+  interface Window {
+    validateKit: (code: string, style: unknown, ck: unknown) => unknown;
+  }
+}

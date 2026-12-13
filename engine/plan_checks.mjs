@@ -268,11 +268,17 @@ export function overrideCarries(shots, shotNotes, relined, recheck, log = () => 
 // Runtime or syntax first (nothing else can be judged until the code runs), then layout (size, place, overlap of things, carried
 // things, off-frame), then text (spill, overlap, not said, size), then timing and motion, then finish. An error no pattern knows
 // goes after layout, before text, never last. Every error is kept; equal ranks keep the validator's order.
+// A drawing that does not compile or run: nothing else can be judged, and it never ships when a drawing that runs exists. The messages
+// of the stage (validateShot, validateAsset, validateKit: stage_asset.html), the 3D stages (buildAsset must return) and the engine's own.
+const CANNOT_RUN = /SyntaxError|runtime error|crashed|not defined|is not a function|forbidden browser global|nearly blank|draws nothing visible|makeKit failed|makeKit must return|buildAsset must return/i;
+export const cannotRun = errors => errors.some(e => CANNOT_RUN.test(e));
 const ERROR_RANKS = [
-  [0, /SyntaxError|runtime error|crashed|not defined|is not a function|forbidden browser global|nearly blank|draws nothing visible/i],
-  [1, /carried (?:across the cut|in from the shot before)|the hero "|fills only|the things in this shot are small|the reel opens on|never visible|paints its whole|solid rectangle|drawn \d+ times in one frame|anchored at \d+ places|is not anchored while talking|speech bubbles|is under R 3|in state .* it draws from|the largest subject/i],
+  [0, CANNOT_RUN],
+  // text first: these messages mention a carried-in thing (a stale label, a number carried in) and are not carry errors
+  [3, /^the number "|overlaps (?:text|the label)/i],
+  [1, /carried (?:across the cut|in from the shot before)|the hero "|fills only|the things in this shot are small|the reel opens on|never visible|never opens the subject|paints its whole|solid rectangle|drawn \d+ times in one frame|anchored at \d+ places|is not anchored while talking|speech bubbles|is under R 3|in state .* it draws from|the largest subject/i],
   [4, /after the voice starts saying|before the voice says|while its thing .* is not visible/i],
-  [3, /^(?:text|the label|label) "|^the number "|^"[^"]*" appears at|spills out|squeezed to|is only \d+ px; use at least|never says|sits on the photo|outside the picture band|under the narrator caption|not a number \(NaN\)|draws the text|the storyboard pins the real/i],
+  [3, /^(?:text|the label|label) "|^"[^"]*" appears at|spills out|squeezed to|is only \d+ px; use at least|never says|sits on the photo|outside the picture band|under the narrator caption|not a number \(NaN\)|draws the text|the storyboard pins the real/i],
   [4, /h\.cue\(|the change timed to|not animated|barely acts|acting beats|not deterministic|is still under way/i],
   [5, /too slow|header|slice/i],
 ];
@@ -300,3 +306,31 @@ export function heroCarryOut(carry, id) {
   const hs = (Array.isArray(carry) ? carry : []).filter(c => c && c.label == null && c.thing === id && Number.isFinite(+c.x) && Number.isFinite(+c.y) && +c.scale > 0);
   return hs.length ? hs.reduce((m, c) => (+c.scale > +m.scale ? c : m)) : null;
 }
+
+// what a shot must keep when it is drawn again simpler (asset_reel make, try 3), from the shot's own data; null for 3D and low-poly reels,
+// whose checks (a new host pose on every sentence, the slice, the closed subject) fight "fewer things": they keep the plain retry text.
+// s: the plan's shot (cue, uses, carry, demo); prev: the shot before; hero: the hero asset id the stage judges (null when it does not);
+// scenery: ids of scenery assets; ck: the template's checks; carryNote: the centre-first sentence when the hero is carried out outside its
+// band; carried: the engine's text of a carry list; speakers: who speaks in each line; mine: the pinned [kind, id] pairs of a documentary reel.
+export function mustStay({ s, i, prev, notes, hero, scenery = [], ck = {}, carryNote = '', carried, speakers = [], mine = [], d3 = false }) {
+  if (d3) return null;
+  const uses = s.uses || [], heroUsed = !!hero && uses.includes(hero), heroActs = heroUsed && !scenery.includes(hero);
+  const ranges = [ck['hero width'] && `width ${ck['hero width']} of the frame`, ck['hero size'] && `larger side ${ck['hero size']} of the frame`, ck['hero centre y'] && `centre y ${ck['hero centre y']} px`].filter(Boolean).join(', ');
+  const who = [...new Set(speakers.filter(w => w !== 'narrator'))];
+  return [
+    heroUsed && (ranges ? `the hero "${hero}" at its size and place at its payoff (${ranges})${carryNote ? ': centre it first, carry it last (see the last frame below)' : ''}` : `the hero "${hero}", large enough that the things on screen together span at least a quarter of the frame width`),
+    i === 0 && hero && 'the subject on screen from the first words, together at least a quarter of the frame width',
+    notes && "what the director's note in the first message asked for in this redraw, exactly as asked",
+    s.cue?.word && `the change on the cue word "${s.cue.word}" (h.cue(${JSON.stringify(s.cue.word)}))${s.cue.show ? `: ${String(s.cue.show).replace(/[.\s]+$/, '')}` : ''}, settled at least 0.8 s before the shot ends`,
+    prev?.carry?.length && `in the FIRST frame (lt = 0), in full, with no entrance, at exactly this place, scale and state: ${carried(prev.carry)}`,
+    s.carry?.length && `in the LAST frame, in full, at exactly this place, scale and state: ${carried(s.carry)}${carryNote ? `; ${carryNote.replace(/^\.\s*/, '')}` : ''}`,
+    s.demo && `the demonstration as the storyboard gives it: first frame ${s.demo.start}; last frame ${s.demo.end}${prev?.carry?.length ? ' (where the carried-in things and the first frame disagree, the carried places win)' : ''}`,
+    uses.length && `every asset the storyboard shows here, visible (not under 30% opacity, scale above 0): ${uses.join(', ')}`,
+    +ck['acting beat'] > 0 && heroActs && `the hero's acting: about one new expression, pose or move for every ${ck['acting beat']} s of the shot`,
+    who.length && `each speaking character anchored while talking (who: '<id>' on h.asset, or h.anchor): ${who.join(', ')}`,
+    mine.length && `the storyboard's pinned ${mine.map(([f, id]) => `${f} "${id}" drawn with h.${f}('${id}', ...)`).join(', ')}`,
+  ].filter(Boolean);
+}
+
+// the engine's words for a carry list (a carried label or an asset placement), as the shot writer and the simpler request give them
+export const carried = list => (list || []).map(c => `${c.label != null ? `the label "${c.label}" centred at x ${c.x}, y ${c.y}` : `h.asset('${c.thing}', ${c.x}, ${c.y}, ${c.scale}${c.look && Object.keys(c.look).length ? `, ${JSON.stringify(c.look)}` : ''})`}${c.alpha != null && c.alpha < 1 ? ` at opacity ${c.alpha}` : ''}`).join('; ');

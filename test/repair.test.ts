@@ -471,7 +471,7 @@ await test(
       assert.ok(simpler.includes('- every asset the storyboard shows here, visible'), simpler);
       assert.ok(simpler.includes(': ball'), simpler);
       assert.match(simpler, /MAY GO\. Cut as many of these as you need: extra labels/);
-      assert.match(simpler, /one move at a time/);
+      assert.match(simpler, /the moves above one at a time/);
       assert.match(lastUser(r4), /^The validator rejected it:\n- text "/);
       assert.equal(messageCount(r3), 5);
       assert.equal(messageCount(r4), 7);

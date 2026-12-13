@@ -6,6 +6,6 @@ These errors were left in your last try:
 MUST STAY. The checks and the storyboard need these, so the simpler drawing keeps every one of them:
 {KEEP}
 
-MAY GO. Cut as many of these as you need: extra labels that nothing above asks for, decoration, small props, second moves, particles the shot draws itself.
+MAY GO. Cut as many of these as you need: extra labels that nothing above asks for, decoration, small props, extra moves that nothing above needs, particles the shot draws itself.
 
-Also: do one move at a time (let one finish before the next starts), and keep text and things in separate areas of the frame, so nothing overlaps and no text spills.
+Also: give the moves above one at a time (let one finish before the next starts), and keep text and things in separate areas of the frame, so nothing overlaps and no text spills.

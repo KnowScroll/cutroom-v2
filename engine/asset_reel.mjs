@@ -19,7 +19,7 @@ import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, vo
 import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, rateMoved, lineNoteErrors } from './writer.mjs';
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
-import { orderErrors, simplerRequest, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows } from './plan_checks.mjs';
+import { orderErrors, simplerRequest, cannotRun, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows } from './plan_checks.mjs';
 
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
 const argv = process.argv.slice(2), flag = k => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
@@ -352,7 +352,7 @@ async function make(label, system, firstUser, validate, craftAsk, prevCode = nul
     if (!res.ok) res.errors = orderErrors(res.errors);
     log(`${label} attempt ${a}: ${res.ok ? 'valid' : 'rejected: ' + res.errors.slice(0, 3).join('; ')}`);
     if (res.ok) { code = c; messages.push({ role: 'assistant', content: text }); break; }
-    if (c && !res.errors.some(e => /SyntaxError|runtime error|crashed|not defined|is not a function|nearly blank|forbidden browser global/i.test(e))) { if (!lastRunnable || res.errors.length <= lastRunnable.errors.length) lastRunnable = { code: c, errors: res.errors, a }; } // the fewest errors ships, the later of equals
+    if (c && !cannotRun(res.errors)) { if (!lastRunnable || res.errors.length <= lastRunnable.errors.length) lastRunnable = { code: c, errors: res.errors, a }; } // the fewest errors ships, the later of equals
     messages.push({ role: 'assistant', content: text || '(empty)' }, { role: 'user', content: keep && a === 2 ? simplerRequest(prompt('simpler'), res.errors, keep) : `The validator rejected it:\n- ${res.errors.join('\n- ')}\nReturn the complete corrected code.` });
   }
   const ships = () => log(`${label}: shipping try ${lastRunnable.a} of ${tries}, the runnable one with the fewest errors (${lastRunnable.errors.length})`);
@@ -457,7 +457,6 @@ const cast3d = plan => plan.assets.map(a => a.kind === 'character' ? { actor: a.
 const kitApiLp = plan => `Style kit API (kit), for the 2D layer drawn AFTER h.d3.render(): kit.palette = ${JSON.stringify(plan.style.palette)}; kit.header(ctx, n, total, text, {k}) draws the step header at the top left ("n/total" in the accent colour, then the text in white with a dark outline, wrapped to two lines; total 0 shows n alone); kit.title(ctx, text, x, y, {size, color, align, k}) draws outlined text centred on x, y; kit.panel(ctx, x, y, w, hgt) draws a wooden sign board (only with text on it); k = seconds since the text appeared (leave it out to simply show it). Sets (h.d3.set): ${plan.style.backgrounds.map(b => `"${b.name}" (${b.set?.kind || 'studio'})`).join(', ')}.`;
 // what the script asks of a shot (writer): the point the picture must make, its device, the word its change lands on, its silent hold
 // and the plan's demonstration (first and last frame) and what carries over each cut (prev: the shot before)
-const carried = list => (list || []).map(c => `${c.label != null ? `the label "${c.label}" centred at x ${c.x}, y ${c.y}` : `h.asset('${c.thing}', ${c.x}, ${c.y}, ${c.scale}${c.look && Object.keys(c.look).length ? `, ${JSON.stringify(c.look)}` : ''})`}${c.alpha != null && c.alpha < 1 ? ` at opacity ${c.alpha}` : ''}`).join('; ');
 const shotStory = (s, prev, carryNote = '') => [s.point && `Point (the claim the picture must make the viewer understand): ${s.point}`, s.device && `Device: ${s.device}${DEVICES[s.device] ? ` (${DEVICES[s.device]})` : ''}`,
   s.demo && `Demonstration: ${s.demo.how}\nFirst frame: ${s.demo.start}\nLast frame: ${s.demo.end}`,
   previousShotShows(prev),
@@ -670,20 +669,8 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
       ? `NO ASSETS IN THIS REEL: h.asset is not available. Draw every character and object yourself with canvas code in this shot, in the art style, following these design notes exactly so they look the same in every shot (same shapes, proportions, colours, outline and face). Where the directions mention an asset or its params, draw that thing yourself in that state, and act the characters with your own drawing (pose, expression, gestures). Speakers and the design that represents each: ${JSON.stringify(cast)}\nDesign notes: ${JSON.stringify(assetCatalog(plan).map(({ id, kind, description, box, params }) => ({ id, kind, description, size: box, states: params.map(p => `${p.name}: ${p.description}`) })))}`
       : `Speakers and the asset that represents each: ${JSON.stringify(cast)}\nAssets (every one is yours to use; the storyboard shows ${JSON.stringify(s.uses || [])} in this shot, and each of those must be visible): ${JSON.stringify(assetCatalog(plan))}`}${evidence}${notes ? `\n\nThe director reviewed this shot and asks:\n${notes}\n\nCurrent code:\n\`\`\`js\n${s.code}\n\`\`\`` : ''}\n\nWrite draw.`;
     const craft = LPMODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: is the subject big and clearly the real thing, does the slice open it where the line explains it and does the one label point at the right part, is the host beside it (never inside it) in a pose that fits the sentence, is the header readable?' : D3MODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: does everyone stand where a person could stand, face whom they deal with, does each camera setup show the right person clearly, do the expressions match the lines, do the insert panels read? Fix staging with positions, facing, poses and camera types.' : 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge staging, hero size, depth, motion and payoff timing against the template directions and the storyboard.';
-    // what must stay when the shot is drawn again simpler (make, try 3): everything a check or the storyboard asks of this shot, from its own data
-    const speakers = [...new Set(sh.lines.map(l => l.who).filter(w => w !== 'narrator'))], prev = plan.shots[i - 1];
-    const heroAsk = [ck['hero width'] && `width ${ck['hero width']} of the frame`, ck['hero size'] && `larger side ${ck['hero size']} of the frame`, ck['hero centre y'] && `centre y ${ck['hero centre y']} px`].filter(Boolean).join(', ');
-    const keep = [sc.hero && !NOASSETS && `the hero "${sc.hero}" at its size and place at its payoff${heroAsk ? ` (${heroAsk})` : ''}, as any error above says`,
-      s.cue?.word && `the change on the cue word "${s.cue.word}" (h.cue(${JSON.stringify(s.cue.word)}))${s.cue.show ? `: ${String(s.cue.show).replace(/[.\s]+$/, '')}` : ''}, settled at least 0.8 s before the shot ends`,
-      prev?.carry?.length && `in the FIRST frame (lt = 0), in full, with no entrance, at exactly this place, scale and state: ${carried(prev.carry)}`,
-      s.carry?.length && `in the LAST frame, in full, at exactly this place, scale and state: ${carried(s.carry)}`,
-      s.demo && `the demonstration as the storyboard gives it: first frame ${s.demo.start}; last frame ${s.demo.end}`,
-      (s.uses || []).length && !NOASSETS && `every asset the storyboard shows here, visible (not under 30% opacity, scale above 0): ${s.uses.join(', ')}`,
-      +ck['acting beat'] > 0 && sc.hero && `the hero's acting: about one new expression, pose or move for every ${ck['acting beat']} s of the shot`,
-      speakers.length && `each speaking character anchored while talking (who: '<id>' on h.asset, or h.anchor): ${speakers.join(', ')}`,
-      mine.length && `the storyboard's pinned ${mine.map(([f, id]) => `${f} "${id}" drawn with h.${f}('${id}', ...)`).join(', ')}`,
-      LPMODE() && 'the step header with kit.header and the one part label with h.d3.label that the checks demand',
-      'one clear change that makes the frames at 20%, 55% and 92% of the shot differ (a still shot fails)'].filter(Boolean);
+    // what must stay when the shot is drawn again simpler (make, try 3); 3D and low-poly reels keep the plain retry text (plan_checks mustStay)
+    const keep = mustStay({ s, i, prev: plan.shots[i - 1], notes, hero: sc.hero, scenery: sc.scenery, ck, carryNote, carried, speakers: sh.lines.map(l => l.who), mine, d3: D3MODE() });
     const r = await make(`shot${i + 1}${notes ? '-rev' : ''}`, `${prompt(D3MODE() ? 'shot3d' : 'shot')}${PHOTOMODE() ? `\n\n${prompt('shotphotos')}` : ''}\n\n${guide('look', 'motion', 'shots')}`, user, validate, craft, s.code, keep);
     if (r.code) s.code = r.code; else shotErrors[i] = r.errors;
   } finally { await page.close(); }
