@@ -135,3 +135,6 @@ Evidence: job 6's recorded shot 6 (the payoff shot), replayed on the local stage
 - Lines 60 and 72 disagreed about a landing line in the number shots: now the payoff shot has one (3 to 6 words, no number, room for the payoff) and the first number shot has none.
 - The engine's entrance hint now shows only for a carry into the shot, not for a carry out.
 - The corrected recorded shot (those four changes only) passes every check on the real validator.
+
+## retired (2026-12-13, cutroom-v2 #136)
+- Retired from automatic choice (#136, owner decision 2026-12-13): the look is not good enough. `retired: yes` under ## checks keeps intake and the intake round from offering or picking it; naming it with --template or the order's template still works, and old runs resume.

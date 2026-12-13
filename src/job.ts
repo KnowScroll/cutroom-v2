@@ -643,6 +643,7 @@ async function planIntakeRound(
   intakeOpts: {
     seconds: number | undefined;
     maxSeconds: number | undefined;
+    originalsDir: string;
     m3: (req: M3Request) => Promise<M3Result>;
   },
 ): Promise<Round> {
@@ -654,6 +655,7 @@ async function planIntakeRound(
     maxSeconds: intakeOpts.maxSeconds,
     exclude: { template: i.kind, why },
     templatesDir: i.workingDir,
+    originalsDir: intakeOpts.originalsDir,
     m3: intakeOpts.m3,
   });
   record.intake = result.intake;
@@ -906,6 +908,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
         seconds: options.request.seconds,
         maxSeconds: options.request.max_seconds,
         templatesDir: workingDir,
+        originalsDir,
         m3: counted,
       });
       intake = result.intake;
@@ -1229,6 +1232,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
           ? await planIntakeRound(roundInput, wrongTemplate, {
               seconds: options.request.seconds,
               maxSeconds: options.request.max_seconds,
+              originalsDir,
               m3: counted,
             })
           : await planRound(roundInput);

@@ -104,7 +104,7 @@ Jobs run one at a time in the order they were posted. Ctrl+C or SIGTERM on `serv
 
 - **One subject, one question.** "Why is a day on Venus longer than its year?" works better than a list of topics.
 - **Say what kind of reel you want** when it isn't obvious: "a funny 30-second sketch about...", "explain to a 10-year-old...". Intake reads the audience, goal and tone from the request.
-- **Name a template when you know which one fits.** Intake picks one otherwise, and sometimes picks badly. In CP5 it routed a scale question to mirror-parable and the engine failed; the same request with `template: kurzgesagt` worked.
+- **Name a template when you know which one fits.** Intake picks one otherwise, and sometimes picks badly. In CP5 it routed a scale question to a template that failed; the same request with `template: kurzgesagt` worked.
 - **Length:** the CLI clamps `--seconds` to 30-90; the API returns 400 outside 30-90. Without a length, intake uses one the request states, else picks 30-90 s for the subject (45 s if it gives none).
 - **Fit:** check the intake's `fit` in the report. `none` means no template really suits the request, and the report flags it (the CP5 ad request got a poor-fitting template with fit `none`). Rephrase the request or name a template.
 - **Plain text only.** The request goes into the engine as the brief, so put no instructions to the harness in it.
@@ -122,10 +122,10 @@ These are the originals in `templates/`. A job always uses the working copy in `
 | `globe-zoom-explainer`          | places, distances and extremes on Earth: coordinates, routes, time zones, map distortion    | machines, history without a map, biology                  |
 | `kurzgesagt`                    | sizes, distances and numbers in space, nature, the body, physics: how big, small, far, many | history, people, machines, procedures                     |
 | `low-poly`                      | true, emotional or strange stories of animals, people, places, odd events (PS1 look)        | mechanism explainers, data, lists, how-tos                |
-| `lowpoly-chain-explainer`       | families of kinds that differ by one change each, methods built step by step                | character stories, history, recipes, anatomy              |
+| `lowpoly-chain-explainer` (retired) | families of kinds that differ by one change each, methods built step by step                | character stories, history, recipes, anatomy              |
 | `lowpoly-cutaway-explainer`     | how a machine, device, organ, natural feature or building works inside                      | stories, history, many-thing comparisons, maps            |
 | `minecraft`                     | how a thing is built or grew in stages, block by block                                      | comparisons, history with no physical result, ideas       |
-| `mirror-parable`                | an everyday small case that mirrors and explains a big real thing                           | (no exclusions listed)                                    |
+| `mirror-parable` (retired)      | an everyday small case that mirrors and explains a big real thing                           | (no exclusions listed)                                    |
 | `pixel-sim-explainer`           | explosions, collapses, chain reactions, outbreaks: a micro cause with a macro effect        | anatomy, procedures, history, stories                     |
 | `sourced-cutaway-explainer`     | energy, industry, infrastructure, geology: "how does X really work / how is X made"         | stories, comedy, history, lists of kinds                  |
 | `speedramp-mechanism-explainer` | machines whose cycle is too fast to see (motors, pumps, printers, screens)                  | slow processes, history, biology                          |
@@ -134,6 +134,8 @@ These are the originals in `templates/`. A job always uses the working copy in `
 | `toon3d-story-2d`               | the same stories in a toon-shaded cartoon look                                              | mechanism explainers, lists, data, sad stories            |
 
 Each template's `## about` section in `templates/<name>.md` is the full description, and it is what intake reads when it chooses.
+
+**Retired** templates (`retired: yes` under `## checks` in the original or the working copy: `lowpoly-chain-explainer`, `mirror-parable`) are never offered or picked by intake or by an intake round. Name one with `--template` or the order's `template` and it still works; so do resume and re-review. The engine's own template pick (when you run the engine by hand without `--template`) ignores the mark. To bring one back, remove the mark from the original and from any working copy the sync kept (a patched copy keeps its own mark).
 
 **Working copies and patches.** The harness never writes to `templates/`. A template round patches the working copy and keeps the version before the patch in `$CUTROOM_VAR/templates/history/<name>/<k>.md`, with `<k>.json` holding the patch, its reason and before/after grades. Later jobs on that var use the patched copy. To go back to the original, delete `$CUTROOM_VAR/templates/<name>.md` and run `node src/cli.ts sync`: a missing copy is copied fresh from the original.
 
