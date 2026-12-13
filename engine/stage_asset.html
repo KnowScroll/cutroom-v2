@@ -1361,8 +1361,15 @@ window.validateShot = (code, shot, tl, ck = {}) => {
         else if (sz > hi + 0.05) errors.push(`the hero "${ck.hero}" fills ${Math.round(sz * 100)}% of the frame at its payoff, so it is cut off; scale it so it fills ${Math.round(lo * 100)} to ${Math.round(hi * 100)}%`);
       }
       if (pay.length && ck.heroCentreY) {
-        const a = pay[pay.length - 1], cy = a.cy + (ck.heroBox ? ck.heroBox.oy * a.h : 0), [lo, hi] = ck.heroCentreY;
-        if (cy < lo - 20 || cy > hi + 20) errors.push(`the hero "${ck.hero}" is centred at y ${Math.round(cy)} at the end of the shot; centre it at y ${lo} to ${hi} (higher leaves the band above the caption empty)`);
+        const a = pay[pay.length - 1], cyOf = p => p.cy + (ck.heroBox ? ck.heroBox.oy * p.h : 0), cy = cyOf(a), [lo, hi] = ck.heroCentreY, inBand = v => v >= lo - 20 && v <= hi + 20;
+        // the plan carries the hero out of this shot (ck.carryOut) at a place whose centre is outside the band: the last frame must be there
+        // (the carry check), so the band cannot hold at the end. It is judged on the payoff frames before the hero reaches that place (the
+        // frames at 55%, 80% and the end of the shot): centred first, moved last
+        const out = !tl.d3 && (ck.carryOut || []).find(c => c && c.label == null && c.thing === ck.hero && +c.scale > 0), sc0 = Math.hypot(a.tf.a, a.tf.b);
+        const outCy = out && sc0 > 0 ? out.y + (ck.heroBox ? ck.heroBox.oy * a.h * out.scale / sc0 : 0) : null;
+        if (outCy != null && !inBand(outCy)) {
+          if (!pay.some(p => inBand(cyOf(p)))) errors.push(`the hero "${ck.hero}" is carried out of this shot at y ${out.y}, outside the payoff band (centre y ${lo} to ${hi}), and is centred at y ${Math.round(cy)} at its payoff: show it centred at y ${lo} to ${hi} first, still there at ${(sh.dur * 0.55).toFixed(1)} s or ${(sh.dur * 0.8).toFixed(1)} s, and move it to x ${out.x}, y ${out.y} last, arriving by ${(sh.dur - 0.8).toFixed(1)} s and staying there to the last frame (centre first, carry last)`);
+        } else if (!inBand(cy)) errors.push(`the hero "${ck.hero}" is centred at y ${Math.round(cy)} at the end of the shot; centre it at y ${lo} to ${hi} (higher leaves the band above the caption empty)`);
       }
       // acting: the hero must change pose, expression, eyes, facing or what it holds, or move, within the shot (breathing and lip-sync alone are not acting)
       const seen = heroAt.filter(Boolean);
