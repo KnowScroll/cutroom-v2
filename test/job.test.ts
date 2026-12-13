@@ -1429,6 +1429,33 @@ await test('the default model is MiniMax-M3 in run.json and in the engine enviro
   assert.deepEqual((await invocations(dir))[0]?.llm, { model: 'MiniMax-M3', provider: '' });
 });
 
+await test('an original marked retired counts even when sync keeps an unmarked working copy (#136)', async () => {
+  const originals = path.join(root, 'templates-retired');
+  await mkdir(originals);
+  await writeFile(path.join(originals, '_base.md'), '# base\n\n## story\nBASE STORY\n');
+  await writeFile(path.join(originals, 'alpha.md'), ALPHA);
+  await writeFile(
+    path.join(originals, 'beta.md'),
+    '# beta\n\n## about\nBETA ABOUT\n\n## look\nB\n\n## checks\nretired: yes\n',
+  );
+  // a working copy with no manifest record: the sync keeps it and only reports a conflict
+  const varDir = path.join(root, 'var-retired');
+  await mkdir(path.join(varDir, 'templates'), { recursive: true });
+  await writeFile(
+    path.join(varDir, 'templates', 'beta.md'),
+    '# beta\n\n## about\nBETA ABOUT\n\n## look\nOLD\n',
+  );
+  const { run } = await job(
+    [intake, answer({ wrongTemplate: 'alpha draws only flat maps' })],
+    {},
+    'heygen',
+    { originals, varDir },
+  );
+  assert.equal(run.intake?.template, 'alpha');
+  assert.equal(run.status, 'failed');
+  assert.match(run.error ?? '', /every template is retired/);
+});
+
 // Job 6 (20261213-141647): the review twice sent template_patch entries without "reason" and the job died after cut 1 (#129).
 const NO_REASON_ENTRY = {
   section: 'look',

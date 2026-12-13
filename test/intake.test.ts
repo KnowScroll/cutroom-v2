@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { briefText, listTemplates, runIntake, type IntakeResult } from '../src/intake.ts';
 import { createM3 } from '../src/minimax.ts';
+import { syncTemplates } from '../src/templates.ts';
 import { startFakeMiniMax, type Step } from './fixtures/fake-minimax.ts';
 
 const usage = { input_tokens: 1000, output_tokens: 100 };
@@ -50,6 +51,7 @@ async function run(
     template?: string;
     seconds?: number | undefined;
     exclude?: { template: string; why: string };
+    originalsDir?: string;
   } = {},
   templatesDir?: string,
 ) {
@@ -79,8 +81,8 @@ async function run(
 await test('lists templates with their about, skipping _base', async () => {
   const list = await listTemplates(await setup());
   assert.deepEqual(list, [
-    { name: 'alpha', about: 'Alpha is for sizes.' },
-    { name: 'beta-two', about: 'Beta is for history.\nSecond line.' },
+    { name: 'alpha', about: 'Alpha is for sizes.', retired: false },
+    { name: 'beta-two', about: 'Beta is for history.\nSecond line.', retired: false },
   ]);
 });
 
@@ -339,3 +341,133 @@ await test('an excluded template is left out of the list, the review says why, a
   );
   assert.match(JSON.stringify(requests[1]?.body), /unknown template \\"globe\\"/);
 });
+
+// #136: a template marked `retired: yes` under ## checks is never offered or picked by intake
+async function withRetired(): Promise<string> {
+  const dir = await setup();
+  await writeFile(
+    path.join(dir, 'old-one.md'),
+    '# old\n\n## about\nOld is for sizes and the Sun.\n\n## checks\nretired: yes\nshots: 6-9\n',
+  );
+  return dir;
+}
+const oldAnswer = { ...base, template: 'old-one', covers: 'Old is for sizes' };
+
+await test('a retired template is listed with its mark but absent from the intake prompt', async () => {
+  const dir = await withRetired();
+  assert.equal((await listTemplates(dir)).find((t) => t.name === 'old-one')?.retired, true);
+  const { result, requests } = await run([answer(base)], {}, dir);
+  assert.ok(!(result instanceof Error));
+  const body = JSON.stringify(requests[0]?.body);
+  assert.ok(!body.includes('old-one') && !body.includes('Old is for sizes'));
+  assert.ok(body.includes('### alpha'));
+});
+
+await test('a model answer naming a retired template is refused like an unknown name', async () => {
+  const dir = await withRetired();
+  const retried = await run([answer(oldAnswer), answer(base)], {}, dir);
+  assert.ok(!(retried.result instanceof Error));
+  assert.equal(retried.result.intake.template, 'alpha');
+  assert.equal(retried.requests.length, 2);
+  const failed = await run([answer(oldAnswer)], {}, dir);
+  assert.ok(
+    failed.result instanceof Error && /unknown template "old-one"/.test(failed.result.message),
+  );
+});
+
+await test('the intake round leaves a retired template out too', async () => {
+  const dir = await withRetired();
+  const { result, requests } = await run(
+    [answer(beta)],
+    { exclude: { template: 'alpha', why: 'shows only sizes' } },
+    dir,
+  );
+  assert.ok(!(result instanceof Error));
+  assert.equal(result.intake.template, 'beta-two');
+  const body = JSON.stringify(requests[0]?.body);
+  assert.ok(!body.includes('old-one') && !body.includes('Alpha is for sizes'));
+});
+
+await test('an explicitly named retired template still works', async () => {
+  const dir = await withRetired();
+  const { result, requests } = await run([answer(oldAnswer)], { template: 'old-one' }, dir);
+  assert.ok(!(result instanceof Error));
+  assert.equal(result.intake.template, 'old-one');
+  assert.ok(JSON.stringify(requests[0]?.body).includes('The caller chose the template'));
+});
+
+await test('when every template is retired intake says so, without a model call', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'intake-retired-'));
+  await writeFile(
+    path.join(dir, 'only.md'),
+    '# only\n\n## about\nOnly is for sizes.\n\n## checks\nretired: yes\n',
+  );
+  const { result, requests } = await run([answer(base)], {}, dir);
+  assert.ok(result instanceof Error && /every template is retired/.test(result.message));
+  assert.equal(requests.length, 0);
+});
+
+await test('the real mirror-parable and lowpoly-chain-explainer are retired', async () => {
+  const list = await listTemplates(path.join(import.meta.dirname, '..', 'templates'));
+  const retired = list.filter((t) => t.retired).map((t) => t.name);
+  assert.deepEqual(retired, ['lowpoly-chain-explainer', 'mirror-parable']);
+});
+
+// #136: the sync keeps a patched or unrecorded working copy, so the original's mark counts too
+async function keptCopy(
+  how: 'patched' | 'no-manifest',
+): Promise<{ originals: string; working: string }> {
+  const root = await mkdtemp(path.join(tmpdir(), 'intake-sync-'));
+  const originals = path.join(root, 'templates');
+  const working = path.join(root, 'var', 'templates');
+  await mkdir(originals);
+  const old = '# old\n\n## about\nOld is for sizes and the Sun.\n\n## look\nL\n';
+  await writeFile(path.join(originals, 'alpha.md'), '# alpha\n\n## about\nAlpha is for sizes.\n');
+  await writeFile(path.join(originals, 'old-one.md'), old);
+  await syncTemplates(originals, working);
+  if (how === 'patched') {
+    // a patch the harness accepted: the copy now differs from what the manifest recorded
+    await writeFile(path.join(working, 'old-one.md'), old.replace('\nL\n', '\nPATCHED LOOK\n'));
+  } else {
+    await rm(path.join(working, 'manifest.json'));
+  }
+  await writeFile(path.join(originals, 'old-one.md'), `${old}\n## checks\nretired: yes\n`);
+  const sync = await syncTemplates(originals, working);
+  assert.ok(sync.conflicts.length > 0 || how === 'no-manifest');
+  assert.ok(!(await readFile(path.join(working, 'old-one.md'), 'utf8')).includes('retired'));
+  return { originals, working };
+}
+
+for (const how of ['patched', 'no-manifest'] as const) {
+  await test(`a kept ${how} copy is retired by the original's mark: first intake and the intake round`, async () => {
+    const { originals, working } = await keptCopy(how);
+    const first = await run(
+      [answer(oldAnswer), answer(base)],
+      { originalsDir: originals },
+      working,
+    );
+    assert.ok(!(first.result instanceof Error));
+    assert.equal(first.result.intake.template, 'alpha');
+    assert.ok(!JSON.stringify(first.requests[0]?.body).includes('Old is for sizes'));
+    const again = await run(
+      [answer(beta)],
+      { originalsDir: originals, exclude: { template: 'alpha', why: 'x' } },
+      working,
+    );
+    assert.ok(
+      again.result instanceof Error && /every template is retired/.test(again.result.message),
+    );
+    assert.equal(again.requests.length, 0);
+  });
+
+  await test(`naming a kept ${how} retired copy still works`, async () => {
+    const { originals, working } = await keptCopy(how);
+    const { result } = await run(
+      [answer(oldAnswer)],
+      { originalsDir: originals, template: 'old-one' },
+      working,
+    );
+    assert.ok(!(result instanceof Error));
+    assert.equal(result.intake.template, 'old-one');
+  });
+}
