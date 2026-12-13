@@ -263,3 +263,85 @@ export function overrideCarries(shots, shotNotes, relined, recheck, log = () => 
   settleCarries(shots, first, (j, r) => apply(j, r, 'the label was carried in and its lines do not say it'));
   return { recarried };
 }
+
+// ---------- journey strip and explained charts (template checks "journey: strip" and "charts: explained") ----------
+// The plan declares them, because the stage draws their words itself (stage_asset.html journeyStrip and h.chart) and "labels: from
+// narration" lets those words through. So they are checked here: every one is said in the Reel, on its fact sheet, or a plain scale word.
+const SCALE_WORD = /^(low|lower|lowest|high|higher|highest|less|more|least|most|none|all|half|empty|full|slow|slower|fast|faster|cold|cool|warm|hot|small|large|big|weak|strong|early|late|start|end|before|after|now|later|time|how|much|many|of|in|on|at|to|is|are|around)$/;
+const textOf = v => (typeof v === 'string' ? v.trim() : '');
+// what is wrong with one piece of chart or strip text: too long, or words and numbers nothing in the Reel stands behind
+function wordsProblem(t, words, chars, source, where) {
+  const E = [], toks0 = t.split(/\s+/);
+  if (toks0.length > words || t.length > chars) E.push(`${where} "${t}" is too long: at most ${words} word${words > 1 ? 's' : ''} and ${chars} characters`);
+  const bad = labelWords(t).filter(w => w.length > 1 && !SCALE_WORD.test(w) && !LABEL_OK.test(w) && !source.words.some(n => labelNear(w, n)));
+  if (bad.length) E.push(`${where} "${t}" uses the word${bad.length > 1 ? 's' : ''} ${bad.map(b => `"${b}"`).join(', ')}, which the Reel never says and the facts never state: name it with the script's own plain words`);
+  const nums = numbersIn(t).filter(n => !source.numbers.includes(n.replace(/,/g, '')));
+  if (nums.length) E.push(`${where} "${t}" has the number ${nums.join(', ')}, which neither the script nor the facts state`);
+  return E;
+}
+const CHART_SHAPES = ['rise', 'fall', 's-curve', 'levels-off', 'speeds-up', 'dies-away', 'hump'];
+// problems with the charts the plan declares: shots[i].chart = {x: {name, low, high, places?}, y: {name, low, high}, lines: [{name?, shape
+// or points, mid?, colour?}], dot?}. lines: the script's words (all shots); facts: the fact sheet's texts; max: charts per Reel
+export function chartErrors(shots, { lines = [], facts = [], max = 2 } = {}) {
+  const E = [], src = [...lines, ...facts].join(' '), source = { words: labelWords(src), numbers: numbersIn(src).map(n => n.replace(/,/g, '')) };
+  const n = shots.filter(s => s?.chart).length; if (n > max) E.push(`${n} shots have a chart, at most ${max}: show the thing itself doing it in the others`);
+  shots.forEach((s, i) => {
+    const at = `shot ${i + 1}'s chart`, c = s?.chart;
+    if (!c) { if (/\b(?:(?:line |bar )?(?:graph|chart)s?|curve on|x[- ]axis|y[- ]axis|axes)\b/i.test(String(s?.idea || ''))) E.push(`shot ${i + 1}'s idea has a chart or graph but the shot declares none: either add "chart" with both axes named, or (better) show the thing itself doing it and take the chart out of the idea`); return; }
+    if (typeof c !== 'object' || Array.isArray(c)) { E.push(`${at} must be an object: {"x": {"name", "low", "high"}, "y": {"name", "low", "high"}, "lines": [{"shape"}], "dot"}`); return; }
+    for (const [k, way] of [['x', 'going right'], ['y', 'going up']]) {
+      const a = c[k];
+      if (!textOf(a?.name)) E.push(`${at} has no "${k}" "name": say in plain words what ${way} means more of`); else E.push(...wordsProblem(textOf(a.name), 4, 22, source, `${at}: the ${k} name`));
+      for (const end of ['low', 'high']) if (!textOf(a?.[end])) E.push(`${at} has no "${end}" end on "${k}": mark both ends of both axes`); else E.push(...wordsProblem(textOf(a[end]), 2, 10, source, `${at}: the ${end} end of ${k}`));
+    }
+    const pl = c.x?.places ?? []; if (!Array.isArray(pl) || pl.length > 3) E.push(`${at}: "places" is a list of at most 3 {"name", "at"}`);
+    else { pl.forEach(p => { if (!textOf(p?.name)) E.push(`${at}: a place has no name`); else E.push(...wordsProblem(textOf(p.name), 2, 10, source, `${at}: the place`)); if (!(+p?.at >= 0.1 && +p?.at <= 0.9)) E.push(`${at}: the place "${p?.name}" needs "at" from 0.1 to 0.9 (its spot along the bottom)`); });
+      const o = [...pl].sort((a, b) => a?.at - b?.at); o.forEach((p, k) => { if (k && p.at - o[k - 1].at < 0.3) E.push(`${at}: the places "${o[k - 1].name}" and "${p.name}" are too close (under 0.3 apart), so their names would touch`); }); }
+    const ls = c.lines; if (!Array.isArray(ls) || !ls.length || ls.length > 3) { E.push(`${at} needs 1 to 3 "lines"`); return; }
+    ls.forEach((l, k) => {
+      const pts = Array.isArray(l?.points) && l.points.length > 1 && l.points.every(q => Array.isArray(q) && q.length === 2 && q.every(v => +v >= 0 && +v <= 1));
+      if (!pts && !CHART_SHAPES.includes(l?.shape)) E.push(`${at}: line ${k + 1} needs a "shape": one of ${CHART_SHAPES.join(', ')} (or "points": [[x, y], ...] from 0 to 1, for numbers the facts state)`);
+      if (ls.length > 1 && !textOf(l?.name)) E.push(`${at} has ${ls.length} lines and line ${k + 1} has no "name": with more than one line each needs a name for the legend`); else if (textOf(l?.name)) E.push(...wordsProblem(textOf(l.name), 2, 14, source, `${at}: the line name`));
+    });
+    // one legend row of 900 px: 96 px of swatch and gap per name, about 25 px per letter
+    const legend = [...(ls.length > 1 ? ls.map(l => textOf(l?.name)) : []), textOf(c.dot)].filter(Boolean), room = Math.floor((939 - 96 * legend.length) / 25.5);
+    if (legend.join('').length > room) E.push(`${at}: the legend (${legend.join(', ')}) is too long for one row: at most ${room} letters in all`);
+    if (textOf(c.dot)) E.push(...wordsProblem(textOf(c.dot), 2, 14, source, `${at}: the dot's name`));
+  });
+  return E;
+}
+// problems with the journey: plan.journey = ["LUNGS", "BLOOD", "MUSCLE"], and each shot's "stop" (0: the whole journey, else the stop's
+// number). The way only goes forward, every stop is visited, and each stop is its own place: its own background
+export function journeyErrors(p, lines = []) {
+  const J = p?.journey, shots = p?.shots || [], E = [], words = labelWords(lines.join(' ')), source = { words, numbers: numbersIn(lines.join(' ')) };
+  if (!Array.isArray(J) || J.length < 3 || J.length > 4 || !J.every(textOf)) return ['"journey" must be a list of 3 or 4 stops in order, each one or two plain words the script says (e.g. ["LUNGS", "BLOOD", "MUSCLE"]): the engine draws them along the top of every shot'];
+  J.forEach(t => E.push(...wordsProblem(textOf(t), 2, 12, source, 'the stop')));
+  let last = 0; const place = {};
+  shots.forEach((s, i) => {
+    const k = s?.stop; if (!Number.isInteger(k) || k < 0 || k > J.length) { E.push(`shot ${i + 1} needs "stop": the number (1 to ${J.length}) of the journey stop it happens at, or 0 for the opening question and the answer`); return; }
+    if (!k) { if (i && i < shots.length - 1) E.push(`shot ${i + 1} has "stop": 0, but only the first and the last shot stand outside the journey`); return; }
+    if (k < last) E.push(`shot ${i + 1} goes back from stop ${last} to stop ${k}: the journey only goes forward`); if (k > last + 1) E.push(`shot ${i + 1} jumps from stop ${last} to stop ${k}: visit every stop in order`);
+    last = Math.max(last, k); (place[k] = place[k] || new Set()).add(s.background);
+  });
+  if (last < J.length) E.push(`no shot happens at the stop "${J[last]}": give it a shot or take it out of the journey`);
+  for (let k = 2; k <= J.length; k++) for (const b of place[k] || []) if (place[k - 1]?.has(b)) E.push(`"${J[k - 2]}" and "${J[k - 1]}" are both on the background "${b}": the background is the place, so each stop has its own`);
+  return E;
+}
+// the palette's fixed jobs: the stage colours the strip, tags, boards and charts by these names, so a thing keeps one colour all Reel
+const ROLES = ['ink', 'paper', 'hero', 'follow', 'other', 'strong'];
+export function roleErrors(palette) {
+  const bad = ROLES.filter(n => !/^#[0-9a-f]{6}$/i.test(String(palette?.[n] || '')));
+  // text reads on its board (WCAG: 7 to 1 for the small words, 4.5 for the big stressed one) and no two jobs look alike
+  const lum = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const [x, y] = [lum(palette[a]), lum(palette[b])].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  if (!bad.length) return [['ink', 'paper', 7], ['strong', 'paper', 4.5], ['hero', 'paper', 3], ['hero', 'follow', 2.5]].filter(([a, b, min]) => ratio(a, b) < min)
+    .map(([a, b, min]) => `style.palette: "${a}" (${palette[a]}) and "${b}" (${palette[b]}) are too alike (contrast ${ratio(a, b).toFixed(1)} to 1, at least ${min}): use the template's values or move them apart in lightness`);
+  return bad.length ? [`style.palette needs the colour name${bad.length > 1 ? 's' : ''} ${bad.map(n => `"${n}"`).join(', ')} as #rrggbb: the strip, the tags, the boards and the chart are coloured by them`] : [];
+}
+// a hero carried over a cut at a size the template's "hero width" refuses: the shot step could then never pass both checks (a storyboard
+// kept the hero small "for context" in run 20261213-160012). width: the range as shares of the 1080 px frame
+export function carriedHeroErrors(p, width) {
+  const hero = p?.assets?.[0]; if (!hero || !Array.isArray(width) || !(width[0] > 0)) return [];
+  return (p.shots || []).flatMap((s, i) => (s?.chart || p.shots[i + 1]?.chart ? [] : (Array.isArray(s?.carry) ? s.carry : []).filter(c => c?.thing === hero.id && +c.scale > 0 && c.scale * hero.w < width[0] * 1080)
+    .map(c => `shot ${i + 1} carries "${hero.id}" only ${Math.round(c.scale * hero.w)} px wide: the hero is never shown small for context; carry it at ${Math.round(width[0] * 1080)} px or more (scale ${(width[0] * 1080 / hero.w).toFixed(2)}), or carry nothing`)));
+}

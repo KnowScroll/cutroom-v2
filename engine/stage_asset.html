@@ -591,6 +591,7 @@ function strokeTo(sp, d) { // strokes the first d px of a smoothPts path; return
 // h.graph(x, y, w, hgt, values, k, o): a line graph in the box (x, y, w, hgt); k = seconds since it started. Gridlines slide in,
 // labels fade up, then the line draws itself over o.dur s; the returned value / text is the count under the tip (lands on o.final).
 function graph(x, y, w, hgt, values, k, o = {}) {
+  if (TRACK && IN_SHOT) TRACK.graphs = (TRACK.graphs || 0) + 1;
   o = o && typeof o === 'object' ? o : {}; k = +k;
   const V = (Array.isArray(values) ? values : []).map(Number).filter(Number.isFinite);
   if (V.length < 2 || !Number.isFinite(k)) return { x, y: y + hgt, value: 0, text: fmt(0, o), done: false };
@@ -636,6 +637,91 @@ function route(pts, k, o = {}) {
   }
   ctx.restore();
   return { x: hd.x, y: hd.y, angle: hd.angle, done: p >= 1 };
+}
+
+// ---------- charts, name tags and the question board (template checks "charts: explained", "journey: strip") ----------
+// A chart's words come from the plan (shots[i].chart, checked by engine/plan_checks.mjs chartErrors), never from the shot's code, so
+// "labels: from narration" can let them through: axis names were refused in every shot of run 20261213-160012 and the curve stayed
+// unexplained. h.chart draws them all, sized and placed, so nothing can be left out, too small or on top of something else.
+const pal = (name, d) => { const p = (KIT && KIT.palette) || {}; return p[name] || (/^(#|rgb)/i.test(String(name || '')) ? name : d); };
+const CURVES = { rise: u => u, fall: u => 1 - u, 'levels-off': u => (1 - Math.exp(-4 * u)) / (1 - Math.exp(-4)), 'speeds-up': u => (Math.exp(3 * u) - 1) / (Math.exp(3) - 1), 'dies-away': u => (Math.exp(-4 * u) - Math.exp(-4)) / (1 - Math.exp(-4)), hump: u => Math.exp(-(((u - 0.5) / 0.2) ** 2) / 2) };
+// a line of the chart as a function of 0..1 along the bottom: a named shape ("s-curve" takes mid: where it is half way up), or points
+function curveOf(ln) {
+  if (Array.isArray(ln && ln.points) && ln.points.length > 1) { const P = ln.points.map(q => [clamp(+q[0]), clamp(+q[1])]).sort((a, b) => a[0] - b[0]), sp = smoothPts(P).pts; return u => { const i = sp.findIndex(q => q[0] >= u); if (i <= 0) return i ? sp[sp.length - 1][1] : sp[0][1]; const a = sp[i - 1], b = sp[i]; return lerp(a[1], b[1], (u - a[0]) / ((b[0] - a[0]) || 1)); }; }
+  if (ln && ln.shape === 's-curve') { const m = clamp(+ln.mid || 0.4, 0.1, 0.9), g = u => u ** 2.7 / (u ** 2.7 + m ** 2.7); return u => g(u) / g(1); }
+  return CURVES[ln && ln.shape] || CURVES.rise;
+}
+const CHART_PX = 38;
+// h.chart(x, y, w, hgt, k, o): this shot's declared chart on a card filling the box. k = seconds since it appeared: the axes with their
+// names and end marks first, then each line draws itself (o.lines: seconds since each line started; default k - 0.7, over 1.1 s).
+// o.at (0 to 1): where the moving dot stands along the bottom; o.on: the line it sits on (0 the first; 0.5 is half way to the second).
+// Returns {x, y, box, at(u, line)}: the dot's place (or the first line's start), and any point of a line
+function chart(x, y, w, hgt, k, o = {}) {
+  const C = CUR.sh && CUR.sh.chart; o = o && typeof o === 'object' ? o : {}; k = k == null || !Number.isFinite(+k) ? 10 : +k;
+  if (!C) { if (STRICT) throw new Error('h.chart: the plan declares no chart for this shot, so it has no words to show: draw the thing itself instead of a graph'); return { x, y, box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at: () => [x, y] }; }
+  if (k < 0) return { x, y, box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at: () => [x, y] };
+  const X = C.x || {}, Y = C.y || {}, L = (C.lines || []).slice(0, 3), P = (X.places || []).slice(0, 3), up = t => String(t || '').toUpperCase(), ink = pal('ink', '#1b1430'), paper = pal('paper', '#fff6e6'), hot = pal(C.dotColour, pal('hero', pal('accent', '#ffb020')));
+  const cols = [L.length > 1 ? pal('strong', '#d4264b') : ink, ink, pal('other', '#7a4dff')], colOf = i => (L[i] && L[i].colour ? pal(L[i].colour, cols[i]) : cols[i]), A = ctx.globalAlpha, e = easeOut(k / 0.35), a = A * clamp(k / 0.2);
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(0, (1 - e) * 24); IN_CHART = true;
+  try {
+    rr(x, y, w, hgt, 34); ctx.fillStyle = paper; ctx.shadowColor = 'rgba(20,8,30,0.35)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10; ctx.fill(); ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    const put = (t, px, py, al, wt = 800, c = ink) => { ctx.font = kfont(CHART_PX, wt); ctx.textAlign = al; ctx.textBaseline = 'middle'; ctx.fillStyle = c; ctx.fillText(t, px, py); return ctx.measureText(t).width; }, wide = t => { ctx.font = kfont(CHART_PX, 800); return ctx.measureText(t).width; };
+    // the legend row (a swatch and a name per line, and the dot's name), only when there is something to tell apart
+    const keys = [...(L.length > 1 ? L.map((l, i) => ({ t: up(l.name), c: colOf(i), line: true })) : []), ...(C.dot ? [{ t: up(C.dot), c: hot }] : [])], leg = keys.length > 0;
+    const pL = 34 + Math.max(wide(up(Y.low)), wide(up(Y.high))) + 22, top = y + 104 + (leg ? 58 : 0), x0 = x + pL, x1 = x + w - 48, y0 = y + hgt - (P.length ? 140 : 96), pw = x1 - x0, ph = y0 - top, pt = (u, v) => [x0 + u * pw, y0 - v * (ph - 12)];
+    const tri = (px, py, ang) => { ctx.save(); ctx.translate(px, py); ctx.rotate(ang); poly([[12, 0], [-8, -11], [-8, 11]]); ctx.fillStyle = ink; ctx.fill(); ctx.restore(); };
+    put(up(Y.name), x + 66, y + 48, 'left'); tri(x + 42, y + 48, -Math.PI / 2);
+    if (leg) { let lx = x + 34; for (const q of keys) { if (q.line) { ctx.lineCap = 'round'; ctx.strokeStyle = q.c; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(lx + 6, y + 106); ctx.lineTo(lx + 44, y + 106); ctx.stroke(); } else { sCircle(lx + 25, y + 106, 14); sFillStroke(q.c, 5, ink); } lx += 62 + put(q.t, lx + 62, y + 106, 'left', 700) + 34; } }
+    ctx.strokeStyle = ink; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x0, lerp(y0, top - 8, e)); ctx.lineTo(x0, y0); ctx.lineTo(lerp(x0, x1 + 8, e), y0); ctx.stroke(); tri(x1 + 14, y0, 0); tri(x0, top - 14, -Math.PI / 2);
+    put(up(Y.high), x0 - 22, top + 14, 'right', 700); put(up(Y.low), x0 - 22, y0 - 16, 'right', 700);
+    // the places along the bottom, each with its tick; then one row: low end, what the axis is, high end
+    for (const q of P) { const px = x0 + clamp(+q.at) * pw; sLine(px, y0 - 12, px, y0 + 12, 6, ink); put(up(q.name), px, y0 + 38, 'center'); }
+    const yn = y + hgt - 42, xn = up(X.name), xw = wide(xn), xc = x + w / 2 + (wide(up(X.low)) - wide(up(X.high))) / 2 - 16; put(up(X.low), x + 34, yn, 'left', 700); put(up(X.high), x + w - 34, yn, 'right', 700); put(xn, xc, yn, 'center'); tri(xc + xw / 2 + 28, yn, 0);
+    const f = L.map(curveOf), at = (u, i = 0) => { const j = clamp(i, 0, Math.max(0, f.length - 1)), lo = Math.floor(j), hi = Math.min(f.length - 1, lo + 1); return pt(clamp(u), lerp(f[lo](clamp(u)), f[hi](clamp(u)), j - lo)); };
+    ctx.lineJoin = 'round';
+    L.forEach((l, i) => { const kl = Array.isArray(o.lines) && o.lines[i] != null ? +o.lines[i] : k - 0.7, p = easeInOut(kl / 1.1); if (!(p > 0)) return; ctx.strokeStyle = colOf(i); ctx.lineWidth = 13; ctx.beginPath(); for (let j = 0; j <= 60; j++) { const [px, py] = at(p * j / 60, i); if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.stroke(); });
+    let dot = null;
+    if (o.at != null && Number.isFinite(+o.at)) { dot = at(+o.at, +o.on || 0); ctx.save(); ctx.setLineDash([3, 15]); ctx.strokeStyle = rgba(ink, 0.55); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(dot[0], y0); ctx.lineTo(dot[0], dot[1]); ctx.lineTo(x0, dot[1]); ctx.stroke(); ctx.restore(); sCircle(dot[0], dot[1], 36); ctx.fillStyle = rgba(hot, 0.35); ctx.fill(); sCircle(dot[0], dot[1], 22); sFillStroke(hot, 6, ink); }
+    const tf = ctx.getTransform(), box = { x0: tf.a * x + tf.e, x1: tf.a * (x + w) + tf.e, y0: tf.d * y + tf.f, y1: tf.d * (y + hgt) + tf.f };
+    if (TRACK && IN_SHOT) (TRACK.charts = TRACK.charts || []).push({ ...box, alpha: a, dot: !!dot, drawn: L.map((l, i) => ((Array.isArray(o.lines) && o.lines[i] != null ? +o.lines[i] : k - 0.7) >= 0.55)) });
+    const s0 = at(0), d = dot || s0; return { x: d[0], y: d[1], box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at };
+  } finally { IN_CHART = false; ctx.restore(); }
+}
+// h.tag(text, x, y, to, k, o): a name tag: a paper pill sized to its words, centred on x, y (kept inside the picture), and a leader line
+// to the point "to" = [px, py] on its part (leave it out for a tag on nothing). k = seconds since it appeared. o: {colour: its dot and line}
+function tag(text, x, y, to, k, o = {}) {
+  k = k == null || !Number.isFinite(+k) ? 10 : +k; if (k < 0) return null; o = o && typeof o === 'object' ? o : {};
+  const t = String(text).toUpperCase(), ink = pal('ink', '#1b1430'), col = pal(o.colour || o.color, pal('follow', pal('accent', '#27d3f5'))), A = ctx.globalAlpha;
+  ctx.save(); ctx.font = kfont(44, 800); const tw = ctx.measureText(t).width, w = tw + 56, hh = 78, cx = clamp(+x, 60 + w / 2, W - 60 - w / 2), cy = clamp(+y, 330 + hh / 2, 1410 - hh / 2);
+  if (Array.isArray(to) && Number.isFinite(+to[0]) && Number.isFinite(+to[1])) { const g = easeOut(k / 0.3), ex = clamp(to[0], cx - w / 2 + 30, cx + w / 2 - 30), ey = clamp(to[1], cy - hh / 2, cy + hh / 2), px = lerp(ex, to[0], g), py = lerp(ey, to[1], g); ctx.lineCap = 'round'; for (const [lw, c] of [[12, ink], [6, col]]) { ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(px, py); ctx.stroke(); } sCircle(px, py, 13); sFillStroke(col, 5, ink); }
+  const p = clamp(k / 0.18); ctx.globalAlpha = A * p; rr(cx - w / 2, cy - hh / 2 + (1 - easeOut(k / 0.25)) * 14, w, hh, 24); sFillStroke(pal('paper', '#fff6e6'), 5, ink); ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, cx, cy + 2 + (1 - easeOut(k / 0.25)) * 14);
+  ctx.restore(); return { x0: cx - w / 2, x1: cx + w / 2, y0: cy - hh / 2, y1: cy + hh / 2 };
+}
+// h.board(text, k, o): the question (or the answer) on a paper board at the top of the picture, y 330 down, up to 3 lines, words in o.hot coloured
+function board(text, k, o = {}) {
+  k = k == null || !Number.isFinite(+k) ? 10 : +k; o = o && typeof o === 'object' ? o : {}; const box = { x0: 60, x1: W - 60, y0: 330, y1: 330 }; if (k < 0) return box;
+  const ink = pal('ink', '#1b1430'), hot = cueNorm([].concat(o.hot || []).join(' ')), A = ctx.globalAlpha; let size = 80, ls;
+  const fit = n => { for (const s of n === 2 ? [80, 74, 68, 62] : [68, 60, 52]) { ctx.font = kfont(size = s, 900); ls = wrap(text, 870); if (ls.length <= n) return true; } return false; };
+  ctx.save(); if (!fit(2)) fit(3);
+  const lh = size * 1.16, hh = ls.length * lh + 60, e = easeOut(k / 0.3), bw = Math.max(...ls.map(l => ctx.measureText(l).width)) + 96, x0 = W / 2 - bw / 2; box.x0 = x0; box.x1 = x0 + bw; box.y1 = 330 + hh;
+  ctx.globalAlpha = A * clamp(k / 0.15); ctx.translate(0, (1 - e) * -30); rr(x0, 330, bw, hh, 34); ctx.shadowColor = 'rgba(20,8,30,0.35)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10; sFillStroke(pal('paper', '#fff6e6'), 0); ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; const sp = ctx.measureText(' ').width;
+  ls.forEach((l, i) => { const ws = l.split(' '); let px = W / 2 - ctx.measureText(l).width / 2; for (const q of ws) { ctx.fillStyle = cueNorm(q).some(v => hot.includes(v)) ? pal('strong', '#d4264b') : ink; ctx.fillText(q, px, 330 + 30 + lh * (i + 0.5) + 2); px += ctx.measureText(q).width + sp; } });
+  ctx.restore(); return box;
+}
+// the journey strip (template check "journey: strip"), drawn by the host over every shot so it can never be missing, moved or restyled:
+// the plan's stops in order along the top (y 190 to 290), where we are now as a paper pill, the way behind us filled. A shot's stop 0 is
+// the whole journey: before the first stop nothing is drawn (the opening asks its question first; the strip then slides in with the
+// first stop), after the last one every stop is filled. The marker slides over from the stop before during the shot's first 0.5 s
+function journeyStrip(stops, stop, prev, lt) {
+  const n = stops.length; if (n < 2 || !(stop || prev)) return; if (!stop) stop = n + 1; const drop = prev ? 0 : (1 - easeOut(lt / 0.5)) * -320; const ink = pal('ink', '#1b1430'), paper = pal('paper', '#fff6e6'), hot = pal('follow', pal('accent', '#27d3f5')), y = 240, e = easeInOut(lt / 0.5), xs = stops.map((_, i) => 60 + 960 * (i + 0.5) / n), pos = s => (s > n ? 1016 : s > 0 ? xs[s - 1] : 60), at = lerp(pos(prev), pos(stop), e);
+  ctx.save(); ctx.translate(0, drop); ctx.lineCap = 'round'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+  rr(40, 190, 1000, 100, 50); ctx.fillStyle = rgba(ink, 0.92); ctx.fill();
+  ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.beginPath(); ctx.moveTo(84, y); ctx.lineTo(996, y); ctx.stroke(); if (at > 84) { ctx.strokeStyle = hot; ctx.beginPath(); ctx.moveTo(84, y); ctx.lineTo(at, y); ctx.stroke(); }
+  stops.forEach((t, i) => { const on = stop === i + 1, done = stop > i + 1; ctx.font = kfont(36, on ? 900 : 700); const w = Math.min(960 / n - 10, ctx.measureText(String(t).toUpperCase()).width + 44), g = on ? clamp((lt - 0.25) / 0.2) : 0;
+    rr(xs[i] - w / 2, y - 33, w, 66, 33); ctx.fillStyle = mix(mix(ink, '#ffffff', 0.12), paper, g); ctx.fill(); if (done || on) { ctx.lineWidth = 4; ctx.strokeStyle = hot; ctx.stroke(); }
+    ctx.fillStyle = g > 0.5 ? ink : done ? '#ffffff' : 'rgba(255,255,255,0.72)'; _fillText.call(ctx, String(t).toUpperCase(), xs[i], y + 2, w - 24); });
+  ctx.restore();
 }
 
 // ---------- real photos, reference quotes and footnotes (templates with "photos: commons", engine/photos.mjs) ----------
@@ -752,7 +838,7 @@ function trackText(c, text, x, y, mw) {
   const m = c.measureText(String(text)), tf = c.getTransform(), size = parseFloat((c.font.match(/(\d+(?:\.\d+)?)px/) || [0, 0])[1]) * Math.hypot(tf.a, tf.b);
   const al = c.textAlign, w = m.width, x0 = al === 'center' ? x - w / 2 : (al === 'right' || al === 'end') ? x - w : x;
   const pts = [[x0, y - size * 0.8], [x0 + w, y - size * 0.8], [x0, y + size * 0.3], [x0 + w, y + size * 0.3]].map(([px, py]) => [tf.a * px + tf.c * py + tf.e, tf.b * px + tf.d * py + tf.f]);
-  const t = { text: String(text), size, scale: Math.hypot(tf.a, tf.b), squeeze: mw > 0 && m.width > mw ? m.width / mw : 1,x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])), alpha: c.globalAlpha, inAsset: IN_ASSET > 0, aid: IN_ASSET > 0 ? ASSET_ID : 0 };
+  const t = { text: String(text), size, scale: Math.hypot(tf.a, tf.b), squeeze: mw > 0 && m.width > mw ? m.width / mw : 1,x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])), alpha: c.globalAlpha, inAsset: IN_ASSET > 0, aid: IN_ASSET > 0 ? ASSET_ID : 0, ...(IN_CHART ? { chart: true } : {}) };
   T.texts.push(t);
 }
 // rounded boxes a shot or its kit draws after the background (h.rr and kit pills use roundRect): a text inside one is a label with that box
@@ -861,7 +947,7 @@ function drawnBox(id, spec, params) {
 // a transform with NaN or Infinity is silently ignored by the canvas, so what follows is drawn at the wrong place and size (a NaN
 // camera once passed every check): an error while a shot is validated (its own code and its kit calls) and while an asset is
 // validated (validateAsset; inside a shot an asset's drawing is left out, so the error names the code that made the NaN)
-let IN_ASSET = 0, CHECK_ASSET = false, ASSET_SEQ = 0, ASSET_ID = 0, ASSET_TRACK = null; // ASSET_ID: which outermost asset placement is drawing, so a shot can tell two texts of one asset from two of the shot
+let IN_CHART = false, IN_ASSET = 0, CHECK_ASSET = false, ASSET_SEQ = 0, ASSET_ID = 0, ASSET_TRACK = null; // ASSET_ID: which outermost asset placement is drawing, so a shot can tell two texts of one asset from two of the shot
 const NAN_CAUSES = 'look for an object read as an array (v[0] on {x, y}) or an array read as an object (v.x on [x, y]), a helper or kit value used in the wrong shape, an undefined field or param, or a division by zero';
 for (const k of ['translate', 'scale', 'rotate', 'transform', 'setTransform']) { const f0 = ctx[k]; ctx[k] = function (...a) {
   if (((STRICT && IN_SHOT && !IN_ASSET) || CHECK_ASSET) && a.some(n => typeof n !== 'object' && !Number.isFinite(+n))) throw new Error(`ctx.${k}(${a.map(n => (typeof n === 'number' ? String(n) : JSON.stringify(n) ?? String(n))).join(', ')}): a value is not a number (NaN or Infinity), so the canvas ignores this call and everything after it is drawn at the wrong place or size; ${NAN_CAUSES}`);
@@ -872,7 +958,7 @@ function linkLabel(p, things) {
   (TRACK.links = TRACK.links || []).push({ at: [q.x, q.y], things: things.map(t => t && t._track).filter(Boolean) });
 }
 const HK = {
-  W, H, clamp, lerp, easeOut, easeIn, easeInOut, easeBack, rng, rgba, mix, rr, poly, wrap, speedlines, burst, geo, geoDist, planet, landPath, coastPath, borderPath, countryPath, countryCentre, countryView, stick, graph, route, fmt, cache, photo, quote, note,
+  W, H, clamp, lerp, easeOut, easeIn, easeInOut, easeBack, rng, rgba, mix, rr, poly, wrap, speedlines, burst, geo, geoDist, planet, landPath, coastPath, borderPath, countryPath, countryCentre, countryView, stick, graph, route, chart, tag, board, fmt, cache, photo, quote, note,
   asset: placeAsset, anchor: (who, x, y) => { ANCH[who] = [x, y]; if (TRACK) ((TRACK.anchors = TRACK.anchors || {})[who] = TRACK.anchors[who] || []).push([+x, +y]); },
   // a thing is what h.asset returns (or any {x0, y0, x1, y1} box): a label point beside it, a measuring line, sizes at one true scale
   label: (th, side = 'above', gap = 30) => { const cx = (th.x0 + th.x1) / 2, cy = (th.y0 + th.y1) / 2, p = side === 'below' ? [cx, th.y1 + gap] : side === 'left' ? [th.x0 - gap, cy] : side === 'right' ? [th.x1 + gap, cy] : [cx, th.y0 - gap]; const q = [clamp(p[0], 60, W - 60), p[1]]; linkLabel(q, [th]); return q; },
@@ -1008,6 +1094,8 @@ function phraseCaption(ln, lt) {
   const words = ch[i].map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}%.,!?']+$/gu, '')).filter(Boolean), sp = ctx.measureText(' ').width, ws = words.map(w => ctx.measureText(w).width);
   const total = ws.reduce((x, y) => x + y, 0) + sp * (words.length - 1), s = Math.min(1, 940 / Math.max(1, total)); let x = 540 - total * s / 2;
   ctx.translate(0, 1500); ctx.scale(s, s); x /= s;
+  // "caption plate: on" in a template's checks: the phrase on a solid ink plate, so it reads on a light or busy place
+  if (TL.plate) { rr(x - 34, -42, total + 68, 84, 26); ctx.fillStyle = pal('ink', '#1b1430'); ctx.fill(); ctx.fillStyle = pal('paper', '#ffffff'); words.forEach((w, j) => { _fillText.call(ctx, w, x, 2); x += ws[j] + sp; }); ctx.restore(); return; }
   words.forEach((w, j) => { ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4; ctx.lineWidth = 10; ctx.strokeStyle = '#141414'; _strokeText.call(ctx, w, x, 0);
     ctx.shadowColor = 'transparent'; ctx.fillStyle = w.replace(/[.,!?']+$/, '').split('-').every(p => NUMWORD.test(p)) ? acc2 : '#ffffff'; _fillText.call(ctx, w, x, 0); x += ws[j] + sp; });
   ctx.restore();
@@ -1081,6 +1169,8 @@ function render(t, opts = {}) {
     const k = i ? lt / 0.2 : 1;
     if (k < 1) { tctx.clearRect(0, 0, W, H); tctx.drawImage(cv, 0, 0); const d = (1 - easeOut(k)) * 140; ctx.globalAlpha = 0.25; for (let s = 1; s <= 4; s++) ctx.drawImage(tmp, d * s / 4, 0); ctx.globalAlpha = 1; } // no white flash: it read as a grey frame at every cut
   }
+  // after the cut's smear, so the strip stays sharp and still while the picture changes under it
+  if (Array.isArray(TL.journey) && TL.journey.length) journeyStrip(TL.journey, +sh.stop || 0, i ? +shots[i - 1].stop || 0 : 0, lt);
 }
 
 function setupCode(tl) {
@@ -1283,6 +1373,23 @@ window.validateShot = (code, shot, tl, ck = {}) => {
     const spanOf = T => { const subj = [...T.assets.filter(a => a.alpha > 0.5).map(a => [a.cx - a.w / 2, a.cy - a.h / 2, a.cx + a.w / 2, a.cy + a.h / 2]), ...(T.photos || []).filter(a => a.alpha > 0.5 && a.x1 != null).map(a => [a.x0, a.y0, a.x1, a.y1])]
       .map(([x0, y0, x1, y1]) => [Math.max(0, x0), Math.max(0, y0), Math.min(W, x1), Math.min(H, y1)]).filter(([x0, y0, x1, y1]) => x1 > x0 && y1 > y0);
       return subj.length ? Math.max(Math.max(...subj.map(b => b[2])) - Math.min(...subj.map(b => b[0])), Math.max(...subj.map(b => b[3])) - Math.min(...subj.map(b => b[1]))) : 0; };
+    // template checks "charts: explained" and "journey: strip", per checked frame: the declared chart is really drawn, whole and
+    // readable, nothing sits on it, and the shot's words keep out of the strip's band
+    const chartText = new Set(), ownText = new Set(), C = shot.chart, seenChart = { n: 0, dot: false, lines: new Set() };
+    const explainedChecks = (T, t, out) => {
+      const at = `at lt=${t.toFixed(2)}s`, words = T.texts.filter(x => x.alpha > 0.3 && x.text.trim() && !x.chart && !x.inAsset), box = b => `x ${Math.round(b.x0)} to ${Math.round(b.x1)}, y ${Math.round(b.y0)} to ${Math.round(b.y1)}`;
+      if (ck.journey) for (const x of words) if (x.y0 < 306 && x.y1 > 180) out.set('strip:' + x.text, `text "${x.text}" is at y ${Math.round(x.y0)} to ${Math.round(x.y1)}, on the journey strip the engine draws (y 190 to 290): keep your own words at y 330 to 1410`);
+      if (!ck.charts) return;
+      if (T.graphs) out.set('graph', 'h.graph draws a line with no axis names, which nobody can read: in this template a chart is declared in the plan and drawn with h.chart; with none declared for this shot, show the thing itself');
+      for (const c of (T.charts || []).filter(c => c.alpha > 0.5)) {
+        seenChart.n++; if (c.dot) seenChart.dot = true; c.drawn.forEach((d, i) => d && seenChart.lines.add(i));
+        if (c.x0 < 40 || c.x1 > W - 40 || c.y0 < 300 || c.y1 > 1420) out.set('chart:place', `the chart (${box(c)}) leaves the picture area (x 40 to 1040, y 300 to 1420)`);
+        if (c.x1 - c.x0 < 860 || c.y1 - c.y0 < 460) out.set('chart:size', `the chart is ${Math.round(c.x1 - c.x0)} by ${Math.round(c.y1 - c.y0)} px on screen, too small for its names and legend: give h.chart at least 860 by 460, e.g. h.chart(60, 330, 960, 560, k, {...})`);
+        const sm = T.texts.filter(x => x.chart).sort((p, q) => p.size - q.size)[0]; if (sm && sm.size < 34) out.set('chart:small', `the chart's words are only ${Math.round(sm.size)} px on screen (at least 34): never scale the context around h.chart; give it a bigger box instead`);
+        for (const a of T.assets) if (a.alpha > 0.4 && a.box && !scenery.has(a.id)) { const o = ov(fr(a.box), c); if (o > 0.03 * sz(fr(a.box))) out.set('chart:on:' + a.id, `the chart (${box(c)}) and ${nm(a)} (${box(a.box)}) overlap ${at}: the chart has the top of the picture and the things stand below it, so move or shrink ${nm(a)} until they are clear`); }
+        for (const x of words) if ((x.x0 + x.x1) / 2 > c.x0 && (x.x0 + x.x1) / 2 < c.x1 && (x.y0 + x.y1) / 2 > c.y0 && (x.y0 + x.y1) / 2 < c.y1) out.set('chart:word:' + x.text, `text "${x.text}" is drawn on the chart ${at}: the chart already shows its own names, ends and legend; put this label beside its thing or leave it out`);
+      }
+    };
     for (const t of times) {
       TRACK = { texts: [], assets: [] }; const t0 = performance.now(), m0 = MEASURE_MS;
       try { render(t, { still: true }); } catch (e) { const m = String(e && e.message || e); errors.push(`runtime error at lt=${t.toFixed(2)}s: ${m}${at(e, code)}${hint(m)}${/^(kit|h)\.\w+ is not a function/.test(m) ? '. The signature must be exactly function draw(ctx, lt, sh, h, kit): h (helpers) is the 4th parameter and kit (style kit: bg, panel, title, palette, font) is the 5th; check the order and that you do not reassign them' : ''}${/reading 'start'|reading 'end'/.test(m) ? '. sh.lines has only ' + (CUR.sh?.lines?.length ?? '?') + ' line(s) in this shot; never index past sh.lines.length - 1' : ''}`); TRACK = null; break; }
@@ -1337,7 +1444,8 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       for (const [k, m] of overlaps(t)) { const c = clash.get(k); if (c) c.n++; else clash.set(k, { n: 1, m, t }); } }
       if (ck.hero) { const hs = TRACK.assets.filter(a => a.id === ck.hero && a.alpha > 0.5); heroAt.push(hs.length ? hs.reduce((m, a) => (a.w > m.w ? a : m)) : null); }
       frameDetail.push(detail(shotsnaps[shotsnaps.length - 1]));
-      for (const x of TRACK.texts) if (x.alpha > 0.3 && x.text.trim()) shown.add(x.text.trim());
+      for (const x of TRACK.texts) if (x.alpha > 0.3 && x.text.trim()) { shown.add(x.text.trim()); (x.chart ? chartText : ownText).add(x.text.trim()); }
+      if (ck.charts || ck.journey) explainedChecks(TRACK, t, texts);
       for (const x of TRACK.texts) if (x.alpha > 0.3 && x.text.trim() && x.scale >= 0.5 && !(TRACK.panels || []).some(pn => pn.alpha > 0.3 && (x.x0 + x.x1) / 2 > pn.x0 - 30 && (x.x0 + x.x1) / 2 < pn.x1 + 30 && (x.y0 + x.y1) / 2 > pn.y0 - 30 && (x.y0 + x.y1) / 2 < pn.y1 + 30)) loose.add(x.text.trim());
       if (TRACK.cover) cover = Math.max(cover, TRACK.cover);
       if (tl.d3 && tl.d3.mode === 'lowpoly' && t >= sh.dur * 0.5) { lpSeen.slice = Math.max(lpSeen.slice, TRACK.lpSlice || 0); lpSeen.labels = Math.max(lpSeen.labels, TRACK.lpLabels || 0); }
@@ -1348,6 +1456,14 @@ window.validateShot = (code, shot, tl, ck = {}) => {
     if (tl.d3 && tl.d3.mode === 'lowpoly' && !errors.length && typeof LP !== 'undefined' && LP) for (const m of LP.poseCheck(sh, tt => render(tt, { still: true }))) texts.set('pose:' + m.slice(0, 60), m);
     if (tl.d3 && !errors.length) for (let tt = 0.1; tt < sh.dur - 0.05; tt += 0.4) { TRACK = { texts: [], assets: [] }; try { render(tt, { still: true }); for (const m of TRACK.d3errs || []) texts.set('d3:' + m.slice(0, 90), m.replace(/^/, `at lt=${tt.toFixed(1)}s: `)); } catch (e) { } TRACK = null; }
     if (!errors.length) {
+      if (ck.charts && C) {
+        if (!C.x?.name || !C.y?.name) errors.push('the chart has no name on ' + (C.x?.name ? 'its upright axis' : C.y?.name ? 'its bottom axis' : 'either axis') + ': say in plain words what going right and going up mean ("x": {"name", "low", "high"}, "y": {"name", "low", "high"})');
+        if ((C.lines || []).length > 1 && C.lines.some(l => !l?.name)) errors.push('the chart has more than one line and a line has no name, so there is no legend: name every line in the plan');
+        if (!seenChart.n) errors.push('the plan declares a chart for this shot, but it is never drawn: call h.chart(x, y, w, hgt, k, o) in every frame from the moment it appears');
+        else { const miss = [C.x?.name, C.x?.low, C.x?.high, C.y?.name, C.y?.low, C.y?.high, ...(C.x?.places || []).map(q => q?.name), ...(C.lines?.length > 1 ? C.lines.map(l => l?.name) : []), C.dot].filter(Boolean).filter(x => !chartText.has(String(x).toUpperCase().trim())); if (miss.length) errors.push(`the chart never shows ${miss.map(m => `"${m}"`).join(', ')}, which the plan declares`);
+          if (C.dot && !seenChart.dot) errors.push(`the plan's chart has a moving dot ("${C.dot}") that is never drawn: pass o.at (0 to 1 along the bottom), moving with what happens to the subject`);
+          (C.lines || []).forEach((l, i) => { if (!seenChart.lines.has(i)) errors.push(`line ${i + 1} of the chart${l?.name ? ` ("${l.name}")` : ''} is never drawn: give o.lines[${i}] the seconds since it started, early enough to finish`); }); }
+      }
       // template checks: the hero's size and place at the payoff (frames at 55%, 80% and the end), only when the shot shows it
       const pay = heroAt.slice(2).filter(Boolean);
       if (pay.length && ck.heroWidth) {
@@ -1382,7 +1498,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
         const said = [...sh.lines.map(l => l.text), ...(ck.carryIn || []).filter(c => c && c.label != null).map(c => String(c.label))].join(' ').toLowerCase().match(/[a-z]+/g) || [];
         const OK = /^(step|steps|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|left|right|upper|lower|top|bottom|front|back|and|the|per|mph|kph|rpm|psi)$/;
         const near = (w, n) => { let k = 0; while (k < w.length && k < n.length && w[k] === n[k]) k++; return w === n || (k >= 4 && k >= 0.7 * Math.min(w.length, n.length)); };
-        for (const t of shown) {
+        for (const t of ownText) { // a chart's words are the plan's (h.chart), checked there
           const bad = (t.toLowerCase().match(/[a-z]+/g) || []).filter(w => w.length > 2 && !OK.test(w) && !said.some(n => near(w, n)));
           if (bad.length) errors.push(`label "${t}" uses words this shot's narration never says (${bad.join(', ')}). On-screen text only names a part, step or number that this shot's lines say, in their words; remove the label or reword it`);
         }
@@ -1438,7 +1554,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       // timing against the voice (2D): what shows every 0.1 s (readable words, things, the points h.label and h.measure gave)
       if (!tl.d3) {
         const said = saidToks(sh), nums = saidNumbers(said), scan = [], skel = s => s.trim().replace(/\d[\d,]*(?:\.\d+)?/g, '#');
-        const readable = x => !x.inAsset && x.alpha > 0.3 && x.text.trim() && x.size >= 12 && x.x1 > 0 && x.x0 < W && x.y1 > 0 && x.y0 < H; // an asset's own words (a sign's) are part of the thing
+        const readable = x => !x.inAsset && !x.chart && x.alpha > 0.3 && x.text.trim() && x.size >= 12 && x.x1 > 0 && x.x0 < W && x.y1 > 0 && x.y0 < H; // an asset's own words (a sign's) are part of the thing
         const frameAt = tt => { TRACK = { texts: [], assets: [] }; let f = null; try { render(tt, { still: true }); f = { t: tt, texts: TRACK.texts.filter(readable), assets: TRACK.assets, links: TRACK.links || [] }; } catch { } TRACK = null; return f; };
         for (let tt = 0.05; tt < sh.dur - 0.02; tt += 0.1) { const f = frameAt(tt); if (f) scan.push(f); }
         // a label or number lands with its words: on screen by 0.5 s after the voice has said them. A counter counts from its first

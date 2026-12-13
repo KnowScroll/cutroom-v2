@@ -72,3 +72,44 @@ export function overrideCarries(
   recheck: Set<number>,
   log?: (line: string) => void,
 ): { recarried: Set<number> };
+
+export interface ChartAxis {
+  name?: string;
+  low?: string;
+  high?: string;
+  places?: { name?: string; at?: number }[];
+}
+export interface ChartLine {
+  name?: string;
+  shape?: string;
+  points?: number[][];
+  mid?: number;
+  colour?: string;
+}
+// one shot's chart as the plan declares it (template check "charts: explained"); h.chart draws it
+export interface Chart {
+  x?: ChartAxis;
+  y?: ChartAxis;
+  lines?: ChartLine[];
+  dot?: string;
+}
+// problems with the declared charts: an axis without a name or ends, lines without a legend, words nobody says and no fact states
+export function chartErrors(
+  shots: { idea?: string; chart?: Chart }[],
+  opts?: { lines?: string[]; facts?: string[]; max?: number },
+): string[];
+// problems with the journey strip: its stops, and each shot's stop number and background (template check "journey: strip")
+export function journeyErrors(
+  p: { journey?: string[]; shots: { stop?: number; background?: string }[] },
+  lines?: string[],
+): string[];
+// the palette names the strip, tags, boards and charts are coloured by, missing or not a hex colour
+export function roleErrors(palette: Record<string, string> | undefined): string[];
+// the hero carried over a cut smaller than the template's "hero width" allows
+export function carriedHeroErrors(
+  p: {
+    assets: { id: string; w: number; h: number }[];
+    shots: { chart?: Chart; carry?: { thing?: string; scale?: number }[] }[];
+  },
+  width: number[] | null,
+): string[];
