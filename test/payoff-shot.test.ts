@@ -15,6 +15,8 @@ interface Opts {
   unitBack: string; // the unit under the big number
   unitOverColumn: boolean; // the unit is drawn over column B on its word
   unitY: number; // the unit's y over column B
+  fixedPause: boolean; // the fade starts a fixed 1.2 s after the last of B's texts, whatever the shot's length (the storyboard's "after 1.2 seconds")
+  aY: number; // y of column A's carried number (its unit is 52 px below)
 }
 const base: Opts = {
   fade: true,
@@ -23,20 +25,22 @@ const base: Opts = {
   unitBack: 'metres',
   unitOverColumn: true,
   unitY: 716,
+  fixedPause: false,
+  aY: 1042,
 };
 
 const shotCode = (o: Opts): string => `function draw(ctx, lt, sh, h, kit) {
   const tNum = h.cue('eleven point seven'), tUnit = h.cue('metres');
-  const bEnd = tNum + 0.7, fadeStart = Math.min(bEnd + 1.2, sh.dur - 1.4), fadeDur = 0.4;
+  const last = ${o.unitOverColumn ? 'Math.max(tNum, tUnit)' : 'tNum'}, fadeStart = ${o.fixedPause ? 'last + 1.2' : 'Math.min(last + 1.2, sh.dur - 1.4)'}, fadeDur = 0.4;
   const plate = lt > fadeStart ? Math.max(0, 1 - (lt - fadeStart) / fadeDur) : 1;
   kit.bg(ctx, lt);
   ctx.save(); ctx.globalAlpha = plate;
-  kit.title(ctx, '1', 380, 974, { size: 56 }); kit.title(ctx, 'metre', 380, 1026, { size: 40 });
+  kit.title(ctx, '1', 380, ${String(o.aY)}, { size: 56 }); kit.title(ctx, 'metre', 380, ${String(o.aY + 52)}, { size: 40 });
   if (${String(o.chip)}) {
     const k = ${String(o.chipK)}, s = k < 0.25 ? 0.6 + 0.4 * h.easeBack(Math.min(1, k / 0.25)) : 1;
     ctx.save(); ctx.translate(380, 1296); ctx.scale(s, s); kit.title(ctx, 'TYPICAL', 0, 0, { size: 38 }); ctx.restore();
   }
-  if (lt >= bEnd) { ctx.globalAlpha = ${o.fade ? 'plate * ' : ''}Math.min(1, (lt - bEnd) / 0.15); kit.title(ctx, '11.7', 700, 664, { size: 56 }); }
+  if (lt >= tNum) { ctx.globalAlpha = ${o.fade ? 'plate * ' : ''}Math.min(1, (lt - tNum) / 0.15); kit.title(ctx, '11.7', 700, 664, { size: 56 }); }
   if (${String(o.unitOverColumn)} && lt >= tUnit) { ctx.globalAlpha = ${o.fade ? 'plate * ' : ''}Math.min(1, (lt - tUnit) / 0.15); kit.title(ctx, 'metres', 700, ${String(o.unitY)}, { size: 40 }); }
   ctx.restore();
   if (lt >= fadeStart + fadeDur) {
@@ -46,26 +50,38 @@ const shotCode = (o: Opts): string => `function draw(ctx, lt, sh, h, kit) {
   }
 }`;
 
-const lines = [
-  {
-    who: 'narrator',
-    text: "The Bay of Fundy's mean tidal range is eleven point seven metres.",
-    start: 0.15,
-    end: 3.86,
-  },
-];
+const line = {
+  who: 'narrator',
+  text: "The Bay of Fundy's mean tidal range is eleven point seven metres.",
+  start: 0.15,
+  end: 3.86,
+};
+const lines = [line];
 const ck = {
   hero: null,
   heroBox: null,
   carryIn: [{ label: 'TYPICAL', x: 380, y: 1296, alpha: 1 }],
-  carryOut: [
-    { label: '11.7', x: 540, y: 900, alpha: 1 },
-    { label: 'METRES', x: 540, y: 1040, alpha: 1 },
-  ],
+  carryOut: [], // the payoff shot carries nothing into the reveal
 };
-const run = async (o: Partial<Opts>, dur = 6.6): Promise<string[]> =>
-  (await validateShot(stage, { code: shotCode({ ...base, ...o }), dur, start: 20, lines, ck }))
-    .errors;
+// column A's number and unit as one carried label: its top is 1170 - 36 = 1134, the number 92 px above it, the pair's middle 82 px above
+const aLabel = (y: number) => ({ label: '1 metre', x: 380, y, alpha: 1 });
+const run = async (
+  o: Partial<Opts>,
+  dur = 6.6,
+  extra: Record<string, unknown> = {},
+  ls = lines,
+): Promise<string[]> =>
+  (
+    await validateShot(stage, {
+      code: shotCode({ ...base, ...o }),
+      dur,
+      start: 20,
+      lines: ls,
+      ck: { ...ck, ...extra },
+    })
+  ).errors;
+// a one-line payoff whose number ends the line, as job 6's: the line ends at 3.86 s and the shot at 5.21 s; and a shorter one, about 4 s
+const endsLine = (end: number) => [{ ...line, end }];
 
 const stage: Stage = await openStage();
 
@@ -118,6 +134,79 @@ await test('a carried chip that is not drawn at all still fails', async () => {
     ),
     errors.join('\n'),
   );
+});
+
+await test('a payoff shot whose number ends the line passes at the real length of job 6 (5.21 s) and at about 4 s', async () => {
+  assert.deepEqual(await run({}, 5.21), []);
+  assert.deepEqual(await run({}, 4.0, {}, endsLine(3.0)), []);
+});
+
+console.log(
+  JSON.stringify(
+    [
+      await run({ fixedPause: true }, 5.21),
+      await run({ fixedPause: true }, 4.0, {}, endsLine(3.0)),
+      await run(
+        { fixedPause: true },
+        4.0,
+        { carryOut: [{ label: '11.7', x: 540, y: 900, alpha: 1 }] },
+        endsLine(3.0),
+      ),
+    ],
+    null,
+    1,
+  ),
+);
+await test('a fixed 1.2 s pause before the fade fails once the number is near the end of the shot', async () => {
+  const real = await run({ fixedPause: true }, 5.21);
+  assert.ok(
+    real.some((e) => /the change timed to h\.cue\("metres"\)/.test(e)),
+    real.join('\n'),
+  );
+  // a shot of about 4 s that hands the big number to the next shot: the big number is not yet drawn at the last frame
+  const carryOut = { carryOut: [{ label: '11.7', x: 540, y: 900, alpha: 1 }] };
+  const short = await run({ fixedPause: true }, 4.0, carryOut, endsLine(3.0));
+  assert.ok(
+    short.some((e) => /the label "11\.7" is carried across the cut/.test(e)),
+    short.join('\n'),
+  );
+  assert.deepEqual(
+    await run({}, 4.0, carryOut, endsLine(3.0)),
+    [],
+    'the clamped fade shows it in time',
+  );
+  assert.deepEqual(
+    await run({ fixedPause: true }, 6.6),
+    [],
+    'the same pause is fine when the shot is long',
+  );
+});
+
+await test('a carried number and unit placed by the template formula pass; the geometry the job 6 plan gave fails', async () => {
+  assert.deepEqual(await run({}, 5.21, { carryIn: [...ck.carryIn, aLabel(1052)] }), []);
+  const errors = await run({ aY: 1042 }, 5.21, { carryIn: [...ck.carryIn, aLabel(974)] });
+  assert.ok(
+    errors.some((e) => /the label "1 metre" is carried across the cut/.test(e)),
+    errors.join('\n'),
+  );
+});
+
+await test('a carry-out label drawn mid-entrance fails without advice about an entrance', async () => {
+  const code = `function draw(ctx, lt, sh, h, kit) {
+    kit.bg(ctx, lt);
+    const s = lt > sh.dur - 0.5 ? 0.6 : 1;
+    ctx.save(); ctx.translate(540, 900); ctx.scale(s, s); kit.title(ctx, '11.7', 0, 0, { size: 120 }); ctx.restore();
+  }`;
+  const { errors } = await validateShot(stage, {
+    code,
+    dur: 4,
+    start: 20,
+    lines,
+    ck: { ...ck, carryIn: [], carryOut: [{ label: '11.7', x: 540, y: 900, alpha: 1 }] },
+  });
+  const out = errors.find((e) => /the label "11.7" is carried across the cut/.test(e));
+  assert.ok(out, errors.join('\n'));
+  assert.doesNotMatch(out, /entrance/);
 });
 
 await stage.close();
