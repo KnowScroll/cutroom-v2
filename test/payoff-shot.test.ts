@@ -141,22 +141,6 @@ await test('a payoff shot whose number ends the line passes at the real length o
   assert.deepEqual(await run({}, 4.0, {}, endsLine(3.0)), []);
 });
 
-console.log(
-  JSON.stringify(
-    [
-      await run({ fixedPause: true }, 5.21),
-      await run({ fixedPause: true }, 4.0, {}, endsLine(3.0)),
-      await run(
-        { fixedPause: true },
-        4.0,
-        { carryOut: [{ label: '11.7', x: 540, y: 900, alpha: 1 }] },
-        endsLine(3.0),
-      ),
-    ],
-    null,
-    1,
-  ),
-);
 await test('a fixed 1.2 s pause before the fade fails once the number is near the end of the shot', async () => {
   const real = await run({ fixedPause: true }, 5.21);
   assert.ok(
