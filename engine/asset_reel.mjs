@@ -682,7 +682,7 @@ async function produce(plan, dir) {
   musicUsd += bed.usd || 0;
   const mix = await mixReel({ voiceWav: path.join(dir, 'voice.wav'), sfxWav: path.join(dir, 'sfx.wav'), musicFile: bed.file, musicStart: bed.fit.start, dur: tl.total, speech, swells: bed.source === 'synth' ? [] : [Math.max(0, payoff - 0.4)], out: path.join(dir, 'mix.wav') });
   log(`music: ${bed.title} (${bed.source}) from ${bed.fit.start}s, payoff ${payoff.toFixed(1)}s, fit ${bed.fit.pass === null ? 'n/a' : bed.fit.pass ? 'PASS' : 'FAIL'}; mix: voice ${mix.voice_over_music_db} dB over music in speech (gate 10-14) ${mix.pass ? 'PASS' : 'FAIL'}, music +${mix.music_in_gaps_db} dB in gaps (want 4-10), ${mix.integrated_lufs} LUFS`);
-  audioReport = { voice: voiceStats, music: { source: bed.source, title: bed.title, isrc: bed.isrc, credit: bed.credit, fit: bed.fit, candidates: bed.candidates }, mix };
+  audioReport = { voice: voiceStats, music: { source: bed.source, title: bed.title, isrc: bed.isrc, credit: bed.credit, fit: bed.fit, shaping: bed.shaping || null, candidates: bed.candidates }, mix };
   fs.writeFileSync(path.join(dir, 'audio.json'), JSON.stringify(audioReport, null, 2));
   fs.writeFileSync(path.join(dir, 'CREDITS.md'), creditsMd(bed, plan));
   const s = performance.now(), frames = await renderVideo(tl, dir, { workers: 5, stageUrl: STAGE });

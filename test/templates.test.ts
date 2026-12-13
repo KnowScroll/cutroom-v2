@@ -514,6 +514,7 @@ const WORK_FILES = [
   'shot_12.js',
   'music.json',
   'music_lyria.mp3',
+  'music_shaped.wav',
   'music_synth.wav',
   'rejected__.js',
   'rejected_-_.js',
@@ -538,6 +539,7 @@ await test('invalidation deletes exactly the expected checkpoints from a fixture
     'script.md',
     'music.json',
     'music_lyria.mp3',
+    'music_shaped.wav',
     'music_synth.wav',
   ];
   const keptAlways = ['calls.json', 'reference.txt'];
