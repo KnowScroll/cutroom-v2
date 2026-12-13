@@ -662,6 +662,8 @@ function chart(x, y, w, hgt, k, o = {}) {
   if (k < 0) return { x, y, box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at: () => [x, y] };
   const X = C.x || {}, Y = C.y || {}, L = (C.lines || []).slice(0, 3), P = (X.places || []).slice(0, 3), up = t => String(t || '').toUpperCase(), ink = pal('ink', '#1b1430'), paper = pal('paper', '#fff6e6'), hot = pal(C.dotColour, pal('hero', pal('accent', '#ffb020')));
   const cols = [L.length > 1 ? pal('strong', '#d4264b') : ink, ink, pal('other', '#7a4dff')], colOf = i => (L[i] && L[i].colour ? pal(L[i].colour, cols[i]) : cols[i]), A = ctx.globalAlpha, e = easeOut(k / 0.35), a = A * clamp(k / 0.2);
+  // o.axes: [seconds since the bottom axis was named, since the upright one]: each comes in with its own name, ends and places
+  const ax = [0, 1].map(i => (Array.isArray(o.axes) && Number.isFinite(+o.axes[i]) ? +o.axes[i] : k)), [eX, eY] = ax.map(q => easeOut(q / 0.6)), [aX, aY] = ax.map(q => clamp(q / 0.25)), part = (q, f) => { if (q <= 0) return; ctx.save(); ctx.globalAlpha = a * q; f(); ctx.restore(); };
   ctx.save(); ctx.globalAlpha = a; ctx.translate(0, (1 - e) * 24); IN_CHART = true;
   try {
     rr(x, y, w, hgt, 34); ctx.fillStyle = paper; ctx.shadowColor = 'rgba(20,8,30,0.35)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10; ctx.fill(); ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
@@ -670,20 +672,20 @@ function chart(x, y, w, hgt, k, o = {}) {
     const keys = [...(L.length > 1 ? L.map((l, i) => ({ t: up(l.name), c: colOf(i), line: true })) : []), ...(C.dot ? [{ t: up(C.dot), c: hot }] : [])], leg = keys.length > 0;
     const pL = 34 + Math.max(wide(up(Y.low)), wide(up(Y.high))) + 22, top = y + 104 + (leg ? 58 : 0), x0 = x + pL, x1 = x + w - 48, y0 = y + hgt - (P.length ? 140 : 96), pw = x1 - x0, ph = y0 - top, pt = (u, v) => [x0 + u * pw, y0 - v * (ph - 12)];
     const tri = (px, py, ang) => { ctx.save(); ctx.translate(px, py); ctx.rotate(ang); poly([[12, 0], [-8, -11], [-8, 11]]); ctx.fillStyle = ink; ctx.fill(); ctx.restore(); };
-    put(up(Y.name), x + 66, y + 48, 'left'); tri(x + 42, y + 48, -Math.PI / 2);
-    if (leg) { let lx = x + 34; for (const q of keys) { if (q.line) { ctx.lineCap = 'round'; ctx.strokeStyle = q.c; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(lx + 6, y + 106); ctx.lineTo(lx + 44, y + 106); ctx.stroke(); } else { sCircle(lx + 25, y + 106, 14); sFillStroke(q.c, 5, ink); } lx += 62 + put(q.t, lx + 62, y + 106, 'left', 700) + 34; } }
-    ctx.strokeStyle = ink; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x0, lerp(y0, top - 8, e)); ctx.lineTo(x0, y0); ctx.lineTo(lerp(x0, x1 + 8, e), y0); ctx.stroke(); tri(x1 + 14, y0, 0); tri(x0, top - 14, -Math.PI / 2);
-    put(up(Y.high), x0 - 22, top + 14, 'right', 700); put(up(Y.low), x0 - 22, y0 - 16, 'right', 700);
+    part(aY, () => { put(up(Y.name), x + 66, y + 48, 'left'); tri(x + 42, y + 48, -Math.PI / 2); });
+    if (leg) part(Array.isArray(o.axes) ? clamp(Math.max(...(Array.isArray(o.lines) ? o.lines.map(Number) : [k - 0.7]), o.at != null ? 1 : 0) / 0.25) : 1, () => { let lx = x + 34; for (const q of keys) { if (q.line) { ctx.lineCap = 'round'; ctx.strokeStyle = q.c; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(lx + 6, y + 106); ctx.lineTo(lx + 44, y + 106); ctx.stroke(); } else { sCircle(lx + 25, y + 106, 14); sFillStroke(q.c, 5, ink); } lx += 62 + put(q.t, lx + 62, y + 106, 'left', 700) + 34; } });
+    ctx.strokeStyle = ink; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    part(aY, () => { sLine(x0, y0, x0, lerp(y0, top - 8, eY), 6, ink); tri(x0, lerp(y0, top - 14, eY), -Math.PI / 2); put(up(Y.high), x0 - 22, top + 14, 'right', 700); put(up(Y.low), x0 - 22, y0 - 16, 'right', 700); });
     // the places along the bottom, each with its tick; then one row: low end, what the axis is, high end
-    for (const q of P) { const px = x0 + clamp(+q.at) * pw; sLine(px, y0 - 12, px, y0 + 12, 6, ink); put(up(q.name), px, y0 + 38, 'center'); }
-    const yn = y + hgt - 42, xn = up(X.name), xw = wide(xn), xc = x + w / 2 + (wide(up(X.low)) - wide(up(X.high))) / 2 - 16; put(up(X.low), x + 34, yn, 'left', 700); put(up(X.high), x + w - 34, yn, 'right', 700); put(xn, xc, yn, 'center'); tri(xc + xw / 2 + 28, yn, 0);
+    part(aX, () => { sLine(x0, y0, lerp(x0, x1 + 8, eX), y0, 6, ink); tri(lerp(x0, x1 + 14, eX), y0, 0); for (const q of P) { const px = x0 + clamp(+q.at) * pw; sLine(px, y0 - 12, px, y0 + 12, 6, ink); put(up(q.name), px, y0 + 38, 'center'); }
+    const yn = y + hgt - 42, xn = up(X.name), xw = wide(xn), xc = x + w / 2 + (wide(up(X.low)) - wide(up(X.high))) / 2 - 16; put(up(X.low), x + 34, yn, 'left', 700); put(up(X.high), x + w - 34, yn, 'right', 700); put(xn, xc, yn, 'center'); tri(xc + xw / 2 + 28, yn, 0); });
     const f = L.map(curveOf), at = (u, i = 0) => { const j = clamp(i, 0, Math.max(0, f.length - 1)), lo = Math.floor(j), hi = Math.min(f.length - 1, lo + 1); return pt(clamp(u), lerp(f[lo](clamp(u)), f[hi](clamp(u)), j - lo)); };
     ctx.lineJoin = 'round';
     L.forEach((l, i) => { const kl = Array.isArray(o.lines) && o.lines[i] != null ? +o.lines[i] : k - 0.7, p = easeInOut(kl / 1.1); if (!(p > 0)) return; ctx.strokeStyle = colOf(i); ctx.lineWidth = 13; ctx.beginPath(); for (let j = 0; j <= 60; j++) { const [px, py] = at(p * j / 60, i); if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.stroke(); });
     let dot = null;
     if (o.at != null && Number.isFinite(+o.at)) { dot = at(+o.at, +o.on || 0); ctx.save(); ctx.setLineDash([3, 15]); ctx.strokeStyle = rgba(ink, 0.55); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(dot[0], y0); ctx.lineTo(dot[0], dot[1]); ctx.lineTo(x0, dot[1]); ctx.stroke(); ctx.restore(); sCircle(dot[0], dot[1], 36); ctx.fillStyle = rgba(hot, 0.35); ctx.fill(); sCircle(dot[0], dot[1], 22); sFillStroke(hot, 6, ink); }
     const tf = ctx.getTransform(), box = { x0: tf.a * x + tf.e, x1: tf.a * (x + w) + tf.e, y0: tf.d * y + tf.f, y1: tf.d * (y + hgt) + tf.f };
-    if (TRACK && IN_SHOT) (TRACK.charts = TRACK.charts || []).push({ ...box, alpha: a, dot: !!dot, drawn: L.map((l, i) => ((Array.isArray(o.lines) && o.lines[i] != null ? +o.lines[i] : k - 0.7) >= 0.55)) });
+    if (TRACK && IN_SHOT) (TRACK.charts = TRACK.charts || []).push({ ...box, alpha: a, dot: !!dot, ax, kl: L.map((l, i) => (Array.isArray(o.lines) && o.lines[i] != null ? +o.lines[i] : k - 0.7)), drawn: L.map((l, i) => ((Array.isArray(o.lines) && o.lines[i] != null ? +o.lines[i] : k - 0.7) >= 0.55)) });
     const s0 = at(0), d = dot || s0; return { x: d[0], y: d[1], box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at };
   } finally { IN_CHART = false; ctx.restore(); }
 }
@@ -706,7 +708,7 @@ function board(text, k, o = {}) {
   const lh = size * 1.16, hh = ls.length * lh + 60, e = easeOut(k / 0.3), bw = Math.max(...ls.map(l => ctx.measureText(l).width)) + 96, x0 = W / 2 - bw / 2; box.x0 = x0; box.x1 = x0 + bw; box.y1 = 330 + hh;
   ctx.globalAlpha = A * clamp(k / 0.15); ctx.translate(0, (1 - e) * -30); rr(x0, 330, bw, hh, 34); ctx.shadowColor = 'rgba(20,8,30,0.35)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10; sFillStroke(pal('paper', '#fff6e6'), 0); ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; const sp = ctx.measureText(' ').width;
-  ls.forEach((l, i) => { const ws = l.split(' '); let px = W / 2 - ctx.measureText(l).width / 2; for (const q of ws) { ctx.fillStyle = cueNorm(q).some(v => hot.includes(v)) ? pal('strong', '#d4264b') : ink; ctx.fillText(q, px, 330 + 30 + lh * (i + 0.5) + 2); px += ctx.measureText(q).width + sp; } });
+  IN_BOARD = true; ls.forEach((l, i) => { const ws = l.split(' '); let px = W / 2 - ctx.measureText(l).width / 2; for (const q of ws) { ctx.fillStyle = cueNorm(q).some(v => hot.includes(v)) ? pal('strong', '#d4264b') : ink; ctx.fillText(q, px, 330 + 30 + lh * (i + 0.5) + 2); px += ctx.measureText(q).width + sp; } }); IN_BOARD = false;
   ctx.restore(); return box;
 }
 // the journey strip (template check "journey: strip"), drawn by the host over every shot so it can never be missing, moved or restyled:
@@ -838,7 +840,7 @@ function trackText(c, text, x, y, mw) {
   const m = c.measureText(String(text)), tf = c.getTransform(), size = parseFloat((c.font.match(/(\d+(?:\.\d+)?)px/) || [0, 0])[1]) * Math.hypot(tf.a, tf.b);
   const al = c.textAlign, w = m.width, x0 = al === 'center' ? x - w / 2 : (al === 'right' || al === 'end') ? x - w : x;
   const pts = [[x0, y - size * 0.8], [x0 + w, y - size * 0.8], [x0, y + size * 0.3], [x0 + w, y + size * 0.3]].map(([px, py]) => [tf.a * px + tf.c * py + tf.e, tf.b * px + tf.d * py + tf.f]);
-  const t = { text: String(text), size, scale: Math.hypot(tf.a, tf.b), squeeze: mw > 0 && m.width > mw ? m.width / mw : 1,x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])), alpha: c.globalAlpha, inAsset: IN_ASSET > 0, aid: IN_ASSET > 0 ? ASSET_ID : 0, ...(IN_CHART ? { chart: true } : {}) };
+  const t = { text: String(text), size, scale: Math.hypot(tf.a, tf.b), squeeze: mw > 0 && m.width > mw ? m.width / mw : 1,x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])), alpha: c.globalAlpha, inAsset: IN_ASSET > 0, aid: IN_ASSET > 0 ? ASSET_ID : 0, ...(IN_CHART ? { chart: true } : {}), ...(IN_BOARD ? { board: true } : {}) };
   T.texts.push(t);
 }
 // rounded boxes a shot or its kit draws after the background (h.rr and kit pills use roundRect): a text inside one is a label with that box
@@ -947,7 +949,7 @@ function drawnBox(id, spec, params) {
 // a transform with NaN or Infinity is silently ignored by the canvas, so what follows is drawn at the wrong place and size (a NaN
 // camera once passed every check): an error while a shot is validated (its own code and its kit calls) and while an asset is
 // validated (validateAsset; inside a shot an asset's drawing is left out, so the error names the code that made the NaN)
-let IN_CHART = false, IN_ASSET = 0, CHECK_ASSET = false, ASSET_SEQ = 0, ASSET_ID = 0, ASSET_TRACK = null; // ASSET_ID: which outermost asset placement is drawing, so a shot can tell two texts of one asset from two of the shot
+let IN_CHART = false, IN_BOARD = false, IN_ASSET = 0, CHECK_ASSET = false, ASSET_SEQ = 0, ASSET_ID = 0, ASSET_TRACK = null; // ASSET_ID: which outermost asset placement is drawing, so a shot can tell two texts of one asset from two of the shot
 const NAN_CAUSES = 'look for an object read as an array (v[0] on {x, y}) or an array read as an object (v.x on [x, y]), a helper or kit value used in the wrong shape, an undefined field or param, or a division by zero';
 for (const k of ['translate', 'scale', 'rotate', 'transform', 'setTransform']) { const f0 = ctx[k]; ctx[k] = function (...a) {
   if (((STRICT && IN_SHOT && !IN_ASSET) || CHECK_ASSET) && a.some(n => typeof n !== 'object' && !Number.isFinite(+n))) throw new Error(`ctx.${k}(${a.map(n => (typeof n === 'number' ? String(n) : JSON.stringify(n) ?? String(n))).join(', ')}): a value is not a number (NaN or Infinity), so the canvas ignores this call and everything after it is drawn at the wrong place or size; ${NAN_CAUSES}`);
@@ -1382,7 +1384,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       if (!ck.charts) return;
       if (T.graphs) out.set('graph', 'h.graph draws a line with no axis names, which nobody can read: in this template a chart is declared in the plan and drawn with h.chart; with none declared for this shot, show the thing itself');
       for (const c of (T.charts || []).filter(c => c.alpha > 0.5)) {
-        seenChart.n++; if (c.dot) seenChart.dot = true; c.drawn.forEach((d, i) => d && seenChart.lines.add(i));
+        seenChart.n++; if (c.ax.every(q => q >= 0)) seenChart.start = { x: t - c.ax[0], y: t - c.ax[1], line: c.kl.some(q => q > 0) ? Math.min(...c.kl.filter(q => q > 0).map(q => t - q)) : seenChart.start?.line }; if (c.dot) seenChart.dot = true; c.drawn.forEach((d, i) => d && seenChart.lines.add(i));
         if (c.x0 < 40 || c.x1 > W - 40 || c.y0 < 300 || c.y1 > 1420) out.set('chart:place', `the chart (${box(c)}) leaves the picture area (x 40 to 1040, y 300 to 1420)`);
         if (c.x1 - c.x0 < 860 || c.y1 - c.y0 < 460) out.set('chart:size', `the chart is ${Math.round(c.x1 - c.x0)} by ${Math.round(c.y1 - c.y0)} px on screen, too small for its names and legend: give h.chart at least 860 by 460, e.g. h.chart(60, 330, 960, 560, k, {...})`);
         const sm = T.texts.filter(x => x.chart).sort((p, q) => p.size - q.size)[0]; if (sm && sm.size < 34) out.set('chart:small', `the chart's words are only ${Math.round(sm.size)} px on screen (at least 34): never scale the context around h.chart; give it a bigger box instead`);
@@ -1461,6 +1463,8 @@ window.validateShot = (code, shot, tl, ck = {}) => {
         if ((C.lines || []).length > 1 && C.lines.some(l => !l?.name)) errors.push('the chart has more than one line and a line has no name, so there is no legend: name every line in the plan');
         if (!seenChart.n) errors.push('the plan declares a chart for this shot, but it is never drawn: call h.chart(x, y, w, hgt, k, o) in every frame from the moment it appears');
         else { const miss = [C.x?.name, C.x?.low, C.x?.high, C.y?.name, C.y?.low, C.y?.high, ...(C.x?.places || []).map(q => q?.name), ...(C.lines?.length > 1 ? C.lines.map(l => l?.name) : []), C.dot].filter(Boolean).filter(x => !chartText.has(String(x).toUpperCase().trim())); if (miss.length) errors.push(`the chart never shows ${miss.map(m => `"${m}"`).join(', ')}, which the plan declares`);
+          const b = seenChart.start; if (b && Math.abs(b.x - b.y) < 0.6) errors.push('both axes of the chart come in together, so neither is read: bring in one at a time, each as the voice says it: o.axes = [lt - h.cue(\'<word for going right>\'), lt - h.cue(\'<word for going up>\')]');
+          if (b && b.line != null && b.line < Math.max(b.x, b.y) + 0.4) errors.push('the curve starts before both axes are up: axes first, then the curve (o.lines: [lt - <0.5 s or more after the second axis>]), then the dot');
           if (C.dot && !seenChart.dot) errors.push(`the plan's chart has a moving dot ("${C.dot}") that is never drawn: pass o.at (0 to 1 along the bottom), moving with what happens to the subject`);
           (C.lines || []).forEach((l, i) => { if (!seenChart.lines.has(i)) errors.push(`line ${i + 1} of the chart${l?.name ? ` ("${l.name}")` : ''} is never drawn: give o.lines[${i}] the seconds since it started, early enough to finish`); }); }
       }
@@ -1477,8 +1481,24 @@ window.validateShot = (code, shot, tl, ck = {}) => {
         else if (sz > hi + 0.05) errors.push(`the hero "${ck.hero}" fills ${Math.round(sz * 100)}% of the frame at its payoff, so it is cut off; scale it so it fills ${Math.round(lo * 100)} to ${Math.round(hi * 100)}%`);
       }
       if (pay.length && ck.heroCentreY) {
-        const a = pay[pay.length - 1], cy = a.cy + (ck.heroBox ? ck.heroBox.oy * a.h : 0), [lo, hi] = ck.heroCentreY;
-        if (cy < lo - 20 || cy > hi + 20) errors.push(`the hero "${ck.hero}" is centred at y ${Math.round(cy)} at the end of the shot; centre it at y ${lo} to ${hi} (higher leaves the band above the caption empty)`);
+        const a = pay[pay.length - 1], cyOf = p => p.cy + (ck.heroBox ? ck.heroBox.oy * p.h : 0), cy = cyOf(a), [lo, hi] = ck.heroCentreY, inBand = v => v >= lo - 20 && v <= hi + 20;
+        // the plan carries the hero out of this shot (ck.carryOut) at a place whose centre is outside the band: the last frame must be there
+        // (the carry check), so the band cannot hold at the end. It is judged on the payoff frames (55%, 80% and the end of the shot): one
+        // of them must show the hero in the band at the size the template asks, so it is centred first and moved last. The largest carried-out entry counts
+        const outs = tl.d3 ? [] : (ck.carryOut || []).filter(c => c && c.label == null && c.thing === ck.hero && Number.isFinite(+c.x) && Number.isFinite(+c.y) && +c.scale > 0);
+        const out = outs.length ? outs.reduce((m, c) => (+c.scale > +m.scale ? c : m)) : null, sc0 = Math.hypot(a.tf.a, a.tf.b);
+        const outCy = out && sc0 > 0 ? out.y + (ck.heroBox ? ck.heroBox.oy * a.h * out.scale / sc0 : 0) : null;
+        if (outCy != null && !inBand(outCy)) {
+          const bx = ck.heroBox || { fx: 1, fy: 1 }, wOf = p => p.w * bx.fx / W, sOf = p => Math.max(p.w * bx.fx / W, p.h * bx.fy / H);
+          const bigEnough = p => (!ck.heroWidth || wOf(p) >= ck.heroWidth[0] - 0.03) && (!ck.heroSize || sOf(p) >= ck.heroSize[0] - 0.03);
+          const banded = pay.filter(p => inBand(cyOf(p)));
+          if (!inBand(cy) && !banded.some(bigEnough)) {
+            const hold = Math.max(0.8, +ck.carryHold || 0), arrive = Math.floor((sh.dur - hold) * 10) / 10, t55 = sh.dur * 0.55, t80 = sh.dur * 0.8, f1 = x => x.toFixed(1);
+            const when = `still there at ${f1(t55)} s (55% of the shot)${t80 < arrive ? ` or ${f1(t80)} s (80%)` : ''}`;
+            const why = banded.length ? `it is centred in the band only when it is too small (${ck.heroWidth ? `${Math.round(wOf(banded[0]) * 100)}% of the frame width, the template wants ${Math.round(ck.heroWidth[0] * 100)} to ${Math.round(ck.heroWidth[1] * 100)}%` : `${Math.round(sOf(banded[0]) * 100)}% of the frame`}): draw it full size while it is centred` : `it is centred at y ${Math.round(cy)} at its payoff`;
+            errors.push(`the hero "${ck.hero}" is carried out of this shot at y ${Math.round(out.y)}, outside the payoff band (centre y ${lo} to ${hi}), and ${why}: show it centred at y ${lo} to ${hi} at full size first, ${when}, and ${arrive <= t55 ? `keep it centred until just after ${f1(t55)} s, then make a quick move of about 0.3 s to x ${out.x}, y ${out.y}, not timed to a cue, and hold it there to the last frame` : `move it to x ${out.x}, y ${out.y} last, arriving by ${f1(arrive)} s (the 0.8 s a cued change needs and the hold) and staying there to the last frame`} (centre first, carry last)`);
+          }
+        } else if (!inBand(cy)) errors.push(`the hero "${ck.hero}" is centred at y ${Math.round(cy)} at the end of the shot; centre it at y ${lo} to ${hi} (higher leaves the band above the caption empty)`);
       }
       // acting: the hero must change pose, expression, eyes, facing or what it holds, or move, within the shot (breathing and lip-sync alone are not acting)
       const seen = heroAt.filter(Boolean);
@@ -1569,6 +1589,9 @@ window.validateShot = (code, shot, tl, ck = {}) => {
           const sk = skel(text), has = f => !!f && f.texts.some(x => x.text.trim() === text || (sk.includes('#') && skel(x.text) === sk));
           let i = i0; while (i > 0 && sk.includes('#') && has(scan[i - 1])) i--;
           if (scan[i].t <= due || has(frameAt(due))) continue;
+          // the answer says the question's words again in one shot ("does not know where to drop it... it drops it"): a board's word is on
+          // time with the later saying too
+          if (scan[i].texts.some(x => x.board && x.text.trim() === text) && labelWord(text, said.filter(q => q.s >= scan[i].t - 1), nums)) continue;
           texts.set('late:' + text, `the label "${text}" appears at lt=${scan[i].t.toFixed(1)}s, ${(scan[i].t - w.s).toFixed(1)} s after the voice starts saying "${w.said}" (lt=${w.s.toFixed(1)}s): a label or number lands with its words, at most 0.5 s after they are said; time it to h.cue(${JSON.stringify(w.said)}${w.n > 1 ? `, ${w.n}` : ''}), with its thing already on screen`);
         }
         // template check "numbers: said": a number on screen is one this shot's lines say, rounded at most 5% (the writer's limit: a

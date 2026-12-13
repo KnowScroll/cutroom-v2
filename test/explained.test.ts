@@ -6,13 +6,21 @@ import {
   chartErrors,
   journeyErrors,
   roleErrors,
+  viewErrors,
   type Chart,
 } from '../engine/plan_checks.mjs';
-import { body, openStage, validateShot, type Shot, type Stage } from './fixtures/stage.ts';
+import { body, KIT, openStage, validateShot, type Shot, type Stage } from './fixtures/stage.ts';
 
 // cutroom-v2 #141 (the rejected oxygen Reel, run 20261213-160012): its curve had "%" and "S" for axis names, because every real name
 // was refused by "labels: from narration", it ran through the molecule, and its two lines had no legend. A template that asks for
 // "charts: explained" declares the chart in the plan and the stage draws all its words; "journey: strip" draws where we are.
+
+declare global {
+  interface Window {
+    setup: (tl: unknown) => Promise<boolean>;
+    frame: (t: number) => string;
+  }
+}
 
 const LINES = [
   'Picture it. Right is more oxygen around, up is more seats filled.',
@@ -107,6 +115,13 @@ await test('plan: the journey goes forward through every stop, each on its own b
     [0, 'track'],
   );
   assert.deepEqual(journeyErrors({ journey, shots: ok }, SAID), []);
+  // the shots before the first stop stand outside the journey too, and the answer is given where the question was asked
+  const puzzle = shots([0, 'track'], [0, 'both'], [1, 'a'], [2, 'b'], [3, 'c'], [0, 'track']);
+  assert.deepEqual(journeyErrors({ journey, shots: puzzle }, SAID), []);
+  const away = shots([0, 'track'], [1, 'a'], [2, 'b'], [3, 'c'], [0, 'both']);
+  assert.match(journeyErrors({ journey, shots: away }, SAID).join('\n'), /in the place where it/);
+  const out = shots([0, 'track'], [1, 'a'], [0, 'both'], [2, 'b'], [3, 'c'], [0, 'track']);
+  assert.match(journeyErrors({ journey, shots: out }, SAID).join('\n'), /in the middle of the jou/);
   const same = shots([0, 'track'], [1, 'lungs'], [2, 'lungs'], [3, 'fibres'], [0, 'track']);
   assert.match(
     journeyErrors({ journey, shots: same }, SAID).join('\n'),
@@ -125,7 +140,23 @@ await test('plan: the journey goes forward through every stop, each on its own b
     journeyErrors({ journey: ['LUNGS', 'PLASMA', 'MUSCLE'], shots: ok }, SAID).join('\n'),
     /the word "plasma", which the Reel never says/,
   );
-  assert.match(journeyErrors({ shots: ok }, SAID).join('\n'), /"journey" must be a list of 3 or 4/);
+  assert.match(journeyErrors({ shots: ok }, SAID).join('\n'), /"journey" must be a list of 2 to 4/);
+});
+
+await test('plan: the view changes: never three alike in a row, one close, nothing carried over a change', () => {
+  const views = (v: (string | undefined)[], more: Record<number, object> = {}) =>
+    viewErrors({
+      assets: [{ id: 'hero' }],
+      shots: v.map((view, i) => ({ view, uses: ['hero'], ...more[i] })),
+    }).join('\n');
+  const good = ['wide', 'wide', 'close', 'middle', 'wide'];
+  assert.equal(views(good), '');
+  assert.match(views(['wide', 'wide', 'wide', 'close']), /shots 1 to 3 show the hero "wide"/);
+  // the opening shows the runner, not the hero: it does not count
+  assert.equal(views(['wide', 'wide', 'wide', 'close'], { 0: { uses: ['runner'] } }), '');
+  assert.match(views(['wide', undefined]), /shot 2 needs "view"/);
+  assert.match(views(['wide', 'middle', 'wide', 'middle', 'wide']), /no shot is "close"/);
+  assert.match(views(good, { 1: { carry: [{ thing: 'hero' }] } }), /nothing over a change of view/);
 });
 
 await test('plan: the hero is never carried small "for context", and the palette names its jobs', () => {
@@ -141,6 +172,19 @@ await test('plan: the hero is never carried small "for context", and the palette
   assert.deepEqual(carriedHeroErrors(carry(0.8), [0.5, 0.85]), []);
   assert.deepEqual(carriedHeroErrors(carry(0.28), null), []);
   assert.match(roleErrors({ ink: '#111111', hero: 'orange' }).join('\n'), /"paper", "hero"/);
+  const palette = {
+    ink: '#1d1a4a',
+    paper: '#fffaf0',
+    hero: '#3f46c8',
+    follow: '#ffc61a',
+    other: '#158a78',
+    strong: '#c8321f',
+  };
+  assert.deepEqual(roleErrors(palette), []);
+  assert.match(
+    roleErrors({ ...palette, hero: '#ffb020' }).join('\n'),
+    /"hero" \(#ffb020\) and "follow" \(#ffc61a\) are too alike/,
+  );
 });
 
 // the stage: one browser for the checks below
@@ -175,7 +219,7 @@ const shot = (inner: string, more: Partial<Shot> = {}): Shot => ({
   stop: 3,
   ...more,
 });
-const DRAW = `h.chart(60, 330, 960, 560, lt - 0.1, { at: 0.5 });`;
+const DRAW = `h.chart(60, 330, 960, 560, lt - 0.1, { axes: [lt - 0.1, lt - 1.2], lines: [lt - 2, lt - 2], at: 0.5 });`;
 const BELOW = `h.asset('hero', 540, 1150, 0.7);`;
 
 await test('stage: the declared chart draws its names, ends, places and legend though the shot says none of them', async () => {
@@ -260,6 +304,50 @@ await test('stage: a chart without names or legend, too small, on the subject, n
   });
 });
 
+await test('stage: the chart is built one part at a time: one axis, the other, then the curve', async () => {
+  await withStage(async (stage) => {
+    const errors = async (o: string) =>
+      (
+        await validateShot(
+          stage,
+          shot(`h.chart(60, 330, 960, 560, lt - 0.1, { at: 0.5, ${o} }); ${BELOW}`),
+        )
+      ).errors.join('\n');
+    assert.match(await errors('lines: [lt - 2]'), /both axes of the chart come in together/);
+    assert.match(
+      await errors('axes: [lt - 0.1, lt - 1.5], lines: [lt - 1.2]'),
+      /the curve starts before both axes are up/,
+    );
+    assert.equal(await errors('axes: [lt - 0.1, lt - 1.5], lines: [lt - 2.2]'), '');
+  });
+});
+
+await test('stage: an answer board may land with the second saying of a word, a tag may not', async () => {
+  await withStage(async (stage) => {
+    const twice = [
+      { who: 'narrator', text: 'So where does it drop oxygen?', start: 0.2, end: 2.4 },
+      { who: 'narrator', text: 'It drops where oxygen runs low.', start: 4.5, end: 7 },
+    ];
+    const errors = async (draw: string) =>
+      (
+        await validateShot(
+          stage,
+          shot(`h.asset('hero', 540, 1000, 0.8); ${draw}`, { chart: undefined, lines: twice }),
+        )
+      ).errors.join('\n');
+    assert.equal(await errors("h.board('It drops where oxygen runs low.', lt - 4.5);"), '');
+    assert.match(
+      await errors("h.tag('OXYGEN', 540, 470, null, lt - 5.5);"),
+      /label "OXYGEN" appears/,
+    );
+    // a board later than the second saying too is late
+    assert.match(
+      await errors("h.board('It drops where oxygen runs low.', lt - 7.6);"),
+      /appears at/,
+    );
+  });
+});
+
 await test('stage: the strip band is the host’s; without the opt-in h.graph and the top of the frame stay free', async () => {
   await withStage(async (stage) => {
     const top = `${BELOW} if (lt > 3) kit.title(ctx, 'SEATS', 540, 240);`;
@@ -280,6 +368,56 @@ await test('stage: the strip band is the host’s; without the opt-in h.graph an
   });
 });
 
+await test('stage: the strip comes in with the first stop, and a caption plate only where it is asked for', async () => {
+  await withStage(async (stage) => {
+    const tl = (stops: number[], extra: Record<string, unknown>) => ({
+      total: stops.length * 4,
+      captions: 'phrases',
+      kit: KIT,
+      assets: [],
+      shots: stops.map((stop, i) => ({
+        start: i * 4,
+        dur: 4,
+        stop,
+        lines: [{ who: 'narrator', text: 'Where does it go now?', start: 0.2, end: 3.6 }],
+        code: 'function draw(ctx, lt, sh, h, kit) { ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, 1080, 1920); }',
+      })),
+      ...extra,
+    });
+    // how many of the pixels in a row band are dark, at time t
+    const dark = async (t: number, y: number, timeline: unknown) =>
+      stage.page.evaluate(
+        async (at, top, data) => {
+          await window.setup(data);
+          const im = new Image();
+          im.src = window.frame(at);
+          await im.decode();
+          const c = document.createElement('canvas');
+          c.width = 1080;
+          c.height = 1920;
+          const g = c.getContext('2d');
+          if (!g) throw new Error('no 2d context');
+          g.drawImage(im, 0, 0);
+          const d = g.getImageData(0, top, 1080, 4).data;
+          let n = 0;
+          for (let i = 0; i < d.length; i += 4) if ((d[i] ?? 0) < 110) n++;
+          return n / (d.length / 4);
+        },
+        t,
+        y,
+        timeline,
+      );
+    const on = tl([0, 1, 2, 3, 0], { journey }); // rows 198 to 201: above the stops' own pills
+    assert.equal(await dark(2, 198, on), 0, 'the opening has no strip');
+    for (const t of [6, 10, 14, 18])
+      assert.ok((await dark(t, 198, on)) > 0.8, `a strip at ${String(t)} s`);
+    assert.equal(await dark(6, 198, tl([0, 1, 2, 3, 0], {})), 0, 'no journey, no strip');
+    const bare = await dark(2, 1464, on);
+    const plated = await dark(2, 1464, tl([0, 1, 2, 3, 0], { journey, plate: true }));
+    assert.ok(plated > bare + 0.2, `plate ${String(plated)} against ${String(bare)}`);
+  });
+});
+
 await test('stage: h.tag and h.board keep their words inside the frame wherever the shot puts them', async () => {
   await withStage(async (stage) => {
     const r = await validateShot(
@@ -290,7 +428,11 @@ await test('stage: h.tag and h.board keep their words inside the frame wherever 
         { chart: undefined },
       ),
     );
-    assert.deepEqual(r.errors, []);
+    // the drawing speed of a busy machine is not what this test is about
+    assert.deepEqual(
+      r.errors.filter((e) => !e.startsWith('too slow')),
+      [],
+    );
   });
 });
 

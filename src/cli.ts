@@ -93,7 +93,8 @@ async function make(args: string[]): Promise<number> {
   // Tests point the client at a fake server; nothing else sets this.
   const endpoint = process.env['CUTROOM_MINIMAX_URL'];
   const m3 = createM3({
-    apiKey: config.minimaxApiKey,
+    apiKey: config.llmApiKey,
+    llm: config.llm,
     ...(endpoint === undefined || endpoint === '' ? {} : { endpoint }),
     log: (line) => process.stderr.write(`${line}\n`),
   });
@@ -124,7 +125,8 @@ function m3Of(config: ReturnType<typeof loadConfig>): ReturnType<typeof createM3
   // Tests point the client at a fake server; nothing else sets this.
   const endpoint = process.env['CUTROOM_MINIMAX_URL'];
   return createM3({
-    apiKey: config.minimaxApiKey,
+    apiKey: config.llmApiKey,
+    llm: config.llm,
     ...(endpoint === undefined || endpoint === '' ? {} : { endpoint }),
     log: (line) => process.stderr.write(`${line}\n`),
   });

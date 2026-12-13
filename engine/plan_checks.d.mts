@@ -104,6 +104,8 @@ export function journeyErrors(
   lines?: string[],
 ): string[];
 // the palette names the strip, tags, boards and charts are coloured by, missing or not a hex colour
+/** "close hero width": every shot's `view` is wide, middle or close, and it changes. */
+export function viewErrors(plan: unknown): string[];
 export function roleErrors(palette: Record<string, string> | undefined): string[];
 // the hero carried over a cut smaller than the template's "hero width" allows
 export function carriedHeroErrors(
@@ -113,3 +115,8 @@ export function carriedHeroErrors(
   },
   width: number[] | null,
 ): string[];
+
+// the sentence a shot writer gets when the hero is carried out at a place outside its payoff band: centre first, carry last
+export function centreFirstNote(dur: number, hold?: number, band?: number[] | null): { t55: number; arrive: number; text: string };
+// the carry entry that puts the hero on screen largest (null when the shot carries it nowhere)
+export function heroCarryOut(carry: unknown, id: string | null): { thing: string; x: number; y: number; scale: number } | null;

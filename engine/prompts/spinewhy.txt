@@ -1,0 +1,8 @@
+THIS TEMPLATE TELLS ONE WHY, SLOWLY (these rules win over the general ones above)
+- Add "why" to the top level of the JSON: the one reason that answers the question, in one plain sentence. Every shot serves it. A true, interesting fact that does not serve it is left out, also when the sheet holds it. Use few facts, not all of them.
+- The middle is made of steps. A step is a "show" shot (what happens), then a "why" shot (why it happens), then a "so" shot (what that means for the question). A step may skip "why" or "so", never both. These shots stay in one place with one subject: go closer, or watch the same moment again slower. That is wanted here: a shot that goes deeper into the last one is not a repetition. A new topic per shot is the mistake to avoid.
+- "link" starts with "so", "but" or "because". If only "and" fits, the shot is a new topic: leave it out.
+- Keep the question open: after it, show why it is a puzzle, or the guess a viewer would make and where it fails. The answer comes only in the last shot or the one before it.
+- A new name comes only when the story needs it, after the thing has been seen.
+- If the sheet does not say why something happens, say only that it happens. Never fill the gap with a reason of your own.
+- "hold": 0 everywhere but the answer. The engine already leaves a silence after every change.

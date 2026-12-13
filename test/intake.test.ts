@@ -50,6 +50,7 @@ async function run(
     request?: string;
     template?: string;
     seconds?: number | undefined;
+    maxSeconds?: number;
     exclude?: { template: string; why: string };
     originalsDir?: string;
   } = {},
@@ -187,6 +188,28 @@ await test('seconds are clamped to 30-90; the caller number wins; default 45', a
   assert.equal(await sec(50, 20), 30);
   assert.equal(await sec(50, 60), 60);
   assert.equal(await sec(undefined), 45);
+});
+
+await test("a template's own length holds unless the caller or the request names one; max_seconds still caps it", async () => {
+  const dir = await setup();
+  await writeFile(
+    path.join(dir, 'alpha.md'),
+    '# alpha\n\n## about\nAlpha is for sizes.\n\n## checks\nlength: 70 - 80\n',
+  );
+  const sec = async (seconds: number, extra: Parameters<typeof run>[1] & object = {}) => {
+    const { result } = await run([answer({ ...base, seconds })], extra, dir);
+    assert.ok(!(result instanceof Error));
+    return result.intake.seconds;
+  };
+  assert.equal(await sec(45), 70);
+  assert.equal(await sec(75), 75);
+  assert.equal(await sec(90), 80);
+  assert.equal(await sec(45, { seconds: 40 }), 40);
+  assert.equal(await sec(45, { request: 'How big is the Sun? Make a 45 second reel.' }), 45);
+  assert.equal(await sec(60, { request: 'How big is the Sun, in one minute' }), 60);
+  // a duration that is part of the question is not the Reel's length
+  assert.equal(await sec(45, { request: 'Why does light need 8 minutes to reach us?' }), 70);
+  assert.equal(await sec(45, { maxSeconds: 50 }), 50);
 });
 
 await test('brief.txt is the request verbatim plus three lines', async () => {

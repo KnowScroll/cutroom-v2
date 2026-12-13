@@ -18,6 +18,9 @@ import {
   spokenErrors,
   shotTimes,
   silenceOf,
+  roomErrors,
+  stepErrors,
+  wordCap,
   type Fact,
   type FactSheet,
   type Message,
@@ -1040,6 +1043,109 @@ await test('lead and tail are set per template, and by default a cut no longer l
     const speech = secs.flat().reduce((a, b) => a + b, 0);
     assert.ok(near(silenceOf(shots, pad), total - speech));
   }
+});
+
+// #141: the owner found the first oxygen reel too fast: 141 words in 54.9 s, 0.12 s between its lines, six ideas of 7 s each
+await test('breath and land leave silence between lines and after the change; the word cap counts the whole film', () => {
+  const pad = padding({ breath: '0.5', land: '1.3' });
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+  const gaps = (s: Parameters<typeof shotTimes>[0], p = pad): number[] => {
+    const t = shotTimes(s, [2, 2, 2], p, false);
+    return [...t.lines.slice(1).map((l, i) => l.start - (t.lines[i]?.end ?? 0)), t.dur - (t.lines.at(-1)?.end ?? 0)]; // prettier-ignore
+  };
+  const said = [{ text: 'When it lands, the shape changes.', gap_before: 0.1 }, { text: 'Now the rest are easy.', gap_before: 0.1 }]; // prettier-ignore
+  const [after = 0, tail = 0] = gaps({ lines: said, cue: { word: 'shape changes' } });
+  assert.ok(near(after, 1.3) && near(tail, padding({}).tail), `${String(after)} ${String(tail)}`);
+  const [before = 0, end = 0] = gaps({ lines: said, cue: { word: 'easy' } });
+  assert.ok(near(before, 0.5) && near(end, 1.3), `${String(before)} ${String(end)}`);
+  // a chart waits after every line
+  assert.ok(
+    gaps({ lines: said, device: 'graph', cue: { word: 'easy' } }).every((g) => near(g, 1.3)),
+  );
+  // without the settings nothing changes: the line's own pause and the default tail
+  const [own = 0, rest = 0] = gaps({ lines: said, cue: { word: 'shape changes' } }, padding({}));
+  assert.ok(near(own, 0.1) && near(rest, padding({}).tail));
+  assert.equal(wordCap(75, { 'words per second': '2.1' }), 157);
+  assert.equal(wordCap(75, {}), Infinity);
+});
+
+await test('one why: few steps that are each shown and explained, linked by so or but, from few facts', () => {
+  const s = (beat: string, link = 'so: next', facts = ['f1']) => ({ beat, link, facts });
+  const good = [s('question', 'hook'), s('puzzle', 'but: how'), s('show'), s('why', 'because: it bends'), s('so'), s('show', 'but: elsewhere'), s('so'), s('answer')]; // prettier-ignore
+  const problems = (shots: object[], n = 3, facts = 6) =>
+    stepErrors({ why: 'its grip follows the oxygen around it', shots }, n, facts);
+  assert.deepEqual(problems(good), []);
+  const many = problems(good, 1);
+  assert.equal(many.length, 1);
+  assert.match(String(many[0]), /2 steps \(shots 3, 6 are "show"\), at most 1/);
+  assert.equal(typeof many[0], 'string', 'too many steps is refused');
+  const all = (shots: object[]) => problems(shots).map(String).join('\n');
+  assert.match(
+    all([s('question'), s('show'), s('show'), s('so'), s('answer')]),
+    /shot 2 is shown and then left/,
+  );
+  assert.match(all([s('question'), s('why'), s('answer')]), /shot 2 \("why"\) follows no "show"/);
+  assert.match(all([...good.slice(0, -1), s('answer', 'and also: more')]), /must start with "so"/);
+  const facts = good.map((x, i) => ({ ...x, facts: [`f${String(i)}`] }));
+  assert.match(all(facts), /uses 8 facts, at most 6/);
+  assert.match(stepErrors({ shots: good }, 3).map(String).join('\n'), /the one reason/);
+});
+
+await test('one why: the spine and script steps are told so, with fewer steps in a shorter reel; other templates are not', async () => {
+  const paced = { story: 'one why', 'steps at most': '3', 'words per second': '2.1' };
+  const spineAt = async (checks: Record<string, string>, seconds: number, budget: number) => {
+    const answers = { facts: SHEET, spine: { ...SPINE, why: 'atoms are small' } };
+    const calls: { step: string; system: string; user: string }[] = [];
+    await assert.rejects(
+      runWriter(answers, BRIEF, checks, {
+        seconds,
+        budget,
+        range: () => [6, 10],
+        m3: (step, system, messages) => {
+          calls.push({ step, system, user: JSON.stringify(messages[0]) });
+          const answer = answers[step.replace(/#\d+$/, '') as keyof typeof answers];
+          return answer ? Promise.resolve(JSON.stringify(answer)) : Promise.reject(new Error(step));
+        },
+      }),
+    );
+    const call = calls.find((c) => c.step.startsWith('spine'));
+    assert.ok(call, calls.map((c) => c.step).join(' '));
+    return call;
+  };
+  const long = await spineAt(paced, 78, 157);
+  assert.match(long.system, /PROMPT spinewhy/);
+  assert.match(long.user, /8 to 10 shots, about 157 spoken words.*At most 3 steps/);
+  const short = await spineAt(paced, 45, 86);
+  assert.match(short.user, /: 6 shots, about 86 spoken words.*At most 1 step /);
+  const other = await spineAt({}, 45, 86);
+  assert.doesNotMatch(other.system, /spinewhy/);
+  assert.match(other.user, /6 to 8 shots.*at least about 10 words a shot/);
+  assert.doesNotMatch(other.user, /steps? \(/);
+});
+
+await test('one why: short sentences, no side topic, and an end in the words of the question', () => {
+  const s = (...text: string[]) => ({ lines: text.map((t) => ({ who: 'narrator', text: t })) });
+  const ask = s('How does your blood know where to drop its oxygen?');
+  const end = s("So your blood doesn't know. It drops oxygen where it runs low.");
+  const all = (...shots: ReturnType<typeof s>[]) => roomErrors(shots, 14).map(String).join('\n');
+  assert.equal(all(ask, s('When it lands, the whole shape changes.'), end), '');
+  assert.match(
+    all(ask, end, s('And that is how it works.')),
+    /does not answer the opening question/,
+  );
+  assert.match(
+    all(ask, s('It also carries carbon dioxide.'), end),
+    /"also" brings in a side topic/,
+  );
+  assert.match(
+    all(
+      ask,
+      s('The first one that lands in a seat changes the shape of the whole thing around it.'),
+      end,
+    ),
+    /has 17 words; at most 14/,
+  );
+  assert.match(all(s('Blood carries oxygen.'), end), /shot 1 asks no question/);
 });
 
 // the writer on a sheet whose payoff fact f7 (shot 4) states `text`; shot 4 says the given lines, its cue word `cue`

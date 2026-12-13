@@ -17,6 +17,8 @@
 //   FAKE_ENGINE_KEEP_CODE=<ids>     noted shots (numbers) and assets (ids) whose redraw fails its checks: old code stays
 //   FAKE_ENGINE_WORK_ASSETS=<ids>   the asset ids of the work plan.json (default sun)
 //   FAKE_ENGINE_LINES_KEPT=<shots>  line-noted shots whose kept code passes against the new lines (the real engine's line)
+//   FAKE_ENGINE_CALL_MODEL=<id>     the model named in calls.json (default: none, like a file written before #135)
+//   FAKE_ENGINE_CALL_COST=<usd>     the cost the service reported for the calls.json call (cost_usd)
 //   FAKE_ENGINE_FLAT_FRAMES=<cuts>  a reel of one flat colour (fails frame gates); otherwise a moving picture that passes
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -51,6 +53,10 @@ fs.appendFileSync(
     argv,
     pid: process.pid,
     env: process.env['CUTROOM_TEMPLATE_DIR'],
+    llm: {
+      model: process.env['CUTROOM_LLM_MODEL'] ?? null,
+      provider: process.env['CUTROOM_LLM_PROVIDER'] ?? null,
+    },
     present,
     notes: notesFile ? fs.readFileSync(notesFile, 'utf8') : null,
   }) + '\n',
@@ -77,6 +83,9 @@ fs.writeFileSync(
   path.join(work, 'calls.json'),
   JSON.stringify({
     brief,
+    ...(process.env['FAKE_ENGINE_CALL_MODEL']
+      ? { model: process.env['FAKE_ENGINE_CALL_MODEL'] }
+      : {}),
     calls: [
       {
         step: 'story',
@@ -85,6 +94,9 @@ fs.writeFileSync(
         output_tokens: 100000,
         thinking: 0,
         seconds: 1,
+        ...(process.env['FAKE_ENGINE_CALL_COST']
+          ? { cost_usd: Number(process.env['FAKE_ENGINE_CALL_COST']) }
+          : {}),
       },
     ],
   }),
@@ -341,6 +353,7 @@ write(`${out}-summary.json`, {
   llm_usd: 0.01,
   speech_usd: 0,
   voice_model: model,
+  ...(process.env['CUTROOM_LLM_PROVIDER'] ? { provider: process.env['CUTROOM_LLM_PROVIDER'] } : {}),
   music_usd: 0,
   audio,
   wall_s: 2,

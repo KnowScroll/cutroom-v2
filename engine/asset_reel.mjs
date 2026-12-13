@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// fastreel asset_reel: every creative step is MiniMax-M3 (thinking off by default for speed; --effort low|medium|high|max turns adaptive thinking on).
+// fastreel asset_reel: every creative step is the language model (MiniMax-M3, or an OpenRouter model: CUTROOM_LLM_MODEL, engine/llm.mjs) (thinking off by default for speed; --effort low|medium|high|max turns adaptive thinking on).
 // template -> story writer (engine/writer.mjs: facts, spine, script, test viewer + fact check, revision) -> production plan
 // (art direction + storyboard for the finished script) -> style kit -> each asset drawn on its own (with a craft pass on its own render)
 // -> voices -> each shot animated from the assets (with a craft pass on its own frames) -> render -> M3 director rounds.
@@ -10,16 +10,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import https from 'node:https';
+import http from 'node:http';
+import { resolveLlm, mergeUsage, llmBody, llmHeaders, llmUsd, llmHttpError } from './llm.mjs';
 import { report } from './cost_report.mjs';
 import { pathToFileURL } from 'node:url';
 import { HERE, VAR, TEMPLATE_DIR, SR, log, sha1, clamp, slugify, stamp, run, pool, withRetry, loadKeys, decodeMono, trimSilence, renderVideo, addSfx, writeWavStereo, extractJson, extractCode, launchStage, BANNED } from './lib.mjs';
 import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, voiceRate, recordRate, voiceCheck, wordTimes, MUSIC_FEELS, pickMusic, mixReel } from './audio.mjs';
-import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, rateMoved, lineNoteErrors } from './writer.mjs';
+import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, wordCap, rateMoved, lineNoteErrors } from './writer.mjs';
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
-import { placeErrors, subjectErrors, carryLabelErrors, overrideCarries, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors } from './plan_checks.mjs';
+import { placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors } from './plan_checks.mjs';
 
-const MODEL = 'MiniMax-M3', PRICE = { in: 0.30, cached: 0.06, out: 1.20 };
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
 const argv = process.argv.slice(2), flag = k => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
 // --no-assets (A/B test): the plan's assets stay as design notes, nothing is pre-drawn, and every shot draws every character and object itself
@@ -41,9 +42,13 @@ const wpsOf = p => voiceRate(VM, normVoice(VM, p?.cast?.narrator?.voice, true)),
 // line (0.22 s, or its gap_before), its silent hold; the timeline uses the same times (writer.mjs shotTimes)
 const pads = () => padding(TPL ? checks() : {});
 const padOf = shots => silenceOf(shots, pads());
-const budgetGuess = () => Math.floor((seconds - padOf(Array(7).fill({}))) * WPS); // first guess, assuming 7 one-line shots
+const budgetGuess = () => Math.min(Math.floor((seconds - padOf(Array(7).fill({}))) * WPS), wordCap(seconds, TPL ? checks() : {})); // first guess, assuming 7 one-line shots
 const base = path.resolve(flag('--out') || path.join(VAR, 'runs', `${slugify(brief)}-${stamp()}`));
 const T0 = performance.now(), calls = [], KEY = loadKeys();
+// the language model: one setting for the engine and the harness (engine/llm.mjs); a missing key or an unpriced model stops the run before any call
+let LLM; try { LLM = resolveLlm(KEY.llmEnv); } catch (e) { console.error(`FAILED: ${e.message}`); process.exit(1); }
+const LLM_KEY = LLM.service === 'minimax' ? KEY.minimax : KEY.openrouter;
+if (!LLM_KEY) { console.error(`FAILED: missing ${LLM.keyName} (the language model is ${LLM.model})`); process.exit(1); }
 const SFX = ['pop', 'whoosh', 'boom', 'knock', 'splash', 'thunder', 'zap'];
 const read = f => fs.readFileSync(path.join(HERE, f), 'utf8');
 const prompt = step => read(`engine/prompts/${step}.txt`); // the M3 system prompt of each step
@@ -100,7 +105,7 @@ async function getReference() {
     try {
       const text = await m3('reference', 'You name English Wikipedia articles. Reply with only a JSON array of exact article titles.', [{ role: 'user', content: `Brief: ${brief}\nName 1 to 3 English Wikipedia articles holding the facts this short reel needs: first the article about the brief's exact subject (the event, person, thing or idea itself, for example the event's own article rather than a general history), then its key person or object if that has its own article (for a procedure, the organ or machine it is done to). Never a generic article about an everyday thing that only appears in the story. Most important first.` }], 400);
       return await fetchArticles(JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1)).slice(0, 3), { request: requestOf(brief) });
-    } catch (e) { log(`reference: skipped (${e.message.slice(0, 80)})`); return ''; }
+    } catch (e) { if (e.fatal) throw e; log(`reference: skipped (${e.message.slice(0, 80)})`); return ''; }
   } })).trim();
   log(`reference: ${ref.length} chars${SUPPLIED ? ` (${SUPPLIED.facts.length} supplied facts, research ${research ? 'on' : 'off'})` : ''}`); ckSave('reference.txt', ref); return ref;
 }
@@ -121,14 +126,14 @@ const refBlock = () => (REF ? `\n\nREFERENCE (${SUPPLIED && !SUPPLIED.research ?
 const img = dataUrl => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: dataUrl.split(',')[1] } });
 
 // network-level failures (resets, timeouts) are retried with growing waits; HTTP 4xx errors are not.
-// Token Plan limit (error 2056): wait for the quota to come back, checking every 10 minutes for up to 24 hours.
+// Token Plan limit (error 2056, MiniMax only): wait for the quota to come back, checking every 10 minutes for up to 24 hours.
 let quotaWaits = 0;
 async function netRetry(fn) {
   const waits = [5, 15, 30, 60, 120];
   for (let a = 0; ; a++) {
     try { return await fn(); }
     catch (e) {
-      if (e.message.includes('(2056)') && quotaWaits++ < 144) { log('MiniMax Token Plan limit reached; waiting 10 min for quota (finished work is checkpointed)'); await new Promise(r => setTimeout(r, 600000)); a = -1; continue; }
+      if (LLM.service === 'minimax' && e.message.includes('(2056)') && quotaWaits++ < 144) { log('MiniMax Token Plan limit reached; waiting 10 min for quota (finished work is checkpointed)'); await new Promise(r => setTimeout(r, 600000)); a = -1; continue; }
       if (e.noRetry || a >= waits.length) throw e; log(`network/server error (${e.message.slice(0, 80)}); retrying in ${waits[a]}s`); await new Promise(r => setTimeout(r, waits[a] * 1000));
     }
   }
@@ -142,8 +147,8 @@ const ckLoad = name => { const f = path.join(WORK, name); return fs.existsSync(f
 // arrive within 300 s, and M3 at high effort can think longer than that.
 function m3Request(body) {
   return new Promise((resolve, reject) => {
-    const req = https.request('https://api.minimax.io/anthropic/v1/messages', { method: 'POST', headers: { Authorization: `Bearer ${KEY.minimax}`, 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' } }, res => {
-      const out = { content: [{ type: 'text', text: '' }], usage: {}, stop_reason: null }; let buf = '', err = '';
+    const req = (LLM.url.startsWith('http:') ? http : https).request(LLM.url, { method: 'POST', headers: llmHeaders(LLM, LLM_KEY) }, res => {
+      const out = { content: [{ type: 'text', text: '' }], usage: {}, stop_reason: null, provider: null }; let buf = '', err = '';
       res.setEncoding('utf8');
       res.on('data', d => {
         if (res.statusCode !== 200) { err += d; return; }
@@ -152,21 +157,21 @@ function m3Request(body) {
           const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
           if (!ln.startsWith('data:')) continue;
           let ev; try { ev = JSON.parse(ln.slice(5)); } catch { continue; }
-          if (ev.type === 'message_start') Object.assign(out.usage, ev.message?.usage);
+          if (ev.type === 'message_start') { mergeUsage(out.usage, ev.message?.usage); if (typeof ev.message?.provider === 'string') out.provider = ev.message.provider; }
           else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') out.content[0].text += ev.delta.text;
-          else if (ev.type === 'message_delta') { Object.assign(out.usage, ev.usage); out.stop_reason = ev.delta?.stop_reason ?? out.stop_reason; }
+          else if (ev.type === 'message_delta') { mergeUsage(out.usage, ev.usage); out.stop_reason = ev.delta?.stop_reason ?? out.stop_reason; }
           else if (ev.type === 'error') err = JSON.stringify(ev);
         }
       });
       res.on('end', () => {
         if (res.statusCode === 200 && !err) return resolve(out);
-        const e = new Error(`MiniMax HTTP ${res.statusCode}: ${err.slice(0, 300)}`); e.noRetry = res.statusCode < 500 && ![200, 429].includes(res.statusCode); reject(e);
+        const h = llmHttpError(LLM, res.statusCode, err), e = new Error(h.message); e.noRetry = !h.retryable; e.fatal = [401, 402, 403, 404].includes(res.statusCode); reject(e); // fatal: no retry or other attempt can fix it, so no step may swallow it
       });
       res.on('error', reject);
     });
     req.setTimeout(300000, () => req.destroy(new Error('stream stalled: nothing received for 300 s')));
     req.on('error', reject);
-    req.end(JSON.stringify({ ...body, stream: true }));
+    req.end(JSON.stringify(body));
   });
 }
 
@@ -174,17 +179,19 @@ async function m3(step, system, messages, maxTokens = 64000, efforts = [EFFORT])
   // if the whole budget goes to thinking with no answer, the next effort in the list (if any) gets one more try
   for (const effort of efforts) {
     const s = performance.now();
-    const r = await netRetry(() => m3Request({ model: MODEL, max_tokens: maxTokens, ...(effort === 'off' ? { thinking: { type: 'disabled' } } : { thinking: { type: 'adaptive' }, output_config: { effort } }), system, messages }));
+    const r = await netRetry(() => m3Request(llmBody(LLM, { maxTokens, effort, system, messages })));
     const text = (r.content || []).filter(b => b.type === 'text').map(b => b.text).join(''), u = r.usage || {};
-    calls.push({ step: `${step}${effort === EFFORT ? '' : `@${effort}`}`, input_tokens: u.input_tokens || 0, cached: u.cache_read_input_tokens || 0, output_tokens: u.output_tokens || 0, thinking: u.output_tokens_details?.thinking_tokens || 0, seconds: +((performance.now() - s) / 1000).toFixed(1) });
-    ckSave('calls.json', { brief, template: TPL?.name, calls }); // live cost log: a stopped run can still be reported (node engine/cost_report.mjs <out>-work/calls.json)
+    if (!u.input_tokens && !u.output_tokens) log(`${step}: the service reported no usage; this call counts as 0 tokens`);
+    calls.push({ step: `${step}${effort === EFFORT ? '' : `@${effort}`}`, input_tokens: u.input_tokens || 0, cached: u.cache_read_input_tokens || 0, output_tokens: u.output_tokens || 0, thinking: u.output_tokens_details?.thinking_tokens || 0, seconds: +((performance.now() - s) / 1000).toFixed(1), ...(typeof u.cost === 'number' ? { cost_usd: u.cost } : {}), ...(r.provider ? { provider: r.provider } : {}) });
+    ckSave('calls.json', { brief, template: TPL?.name, model: LLM.model, calls }); // live cost log: a stopped run can still be reported (node engine/cost_report.mjs <out>-work/calls.json)
     log(`${step} [${effort}]: ${u.output_tokens} out (${u.output_tokens_details?.thinking_tokens || 0} thinking), ${calls.at(-1).seconds}s, stop=${r.stop_reason}`);
     if (text.trim() || r.stop_reason !== 'max_tokens') return text;
     log(`${step}: thinking used the whole ${maxTokens}-token budget with no answer`);
   }
   return '';
 }
-const cost = () => calls.reduce((a, c) => a + (c.input_tokens * PRICE.in + c.cached * PRICE.cached + c.output_tokens * PRICE.out) / 1e6, 0);
+// a call's cost: the service's own figure when the response had one (cost_usd), else tokens times the model's price (cached tokens are not in input_tokens)
+const cost = () => calls.reduce((a, c) => a + llmUsd(LLM, { input: c.input_tokens, cached: c.cached, output: c.output_tokens, cost: c.cost_usd }), 0);
 
 // ---------- plan: the writer (engine/writer.mjs) makes the script; the production plan adds the art direction and the storyboard ----------
 // the production plan's own checks (the lines, beats, holds and cues are the script's and are not changed here)
@@ -211,6 +218,7 @@ function checkProduction(p, story) {
   const said = story.shots.flatMap(q => q.lines.map(l => l.text));
   if (EXPLAINS()) E.push(...roleErrors(p.style.palette));
   if (EXPLAIN('journey')) E.push(...journeyErrors(p, said), ...carriedHeroErrors(p, range(checks()['hero width'])));
+  if (checks()['close hero width']) E.push(...viewErrors(p));
   if (EXPLAIN('charts')) E.push(...chartErrors(p.shots, { lines: said, facts: (story.facts || []).map(f => f.text), max: +checks()['charts at most'] || 2 }));
   for (const [id, c] of Object.entries(p.cast || {})) if (c?.asset && !ids.has(c.asset)) E.push(`cast "${id}" is shown by unknown asset "${c.asset}"`);
   E.push(...subjectErrors(p, brief, { d3: D3MODE(), supplied: SUPPLIED && !SUPPLIED.research ? SUPPLIED.facts : null }));
@@ -325,7 +333,7 @@ async function productionPlan(story) {
 function mergePlan(story, p) {
   const voices = castVoices(VM, story.cast), cast = Object.fromEntries(Object.keys(story.cast).map(id => [id, { voice: voices[id], asset: id === 'narrator' ? null : (p.cast?.[id]?.asset || null) }]));
   const shots = story.shots.map((s, i) => { const q = p.shots[i]; return { ...s, idea: q.idea, background: q.background, uses: q.uses || [], sfx: (q.sfx || []).filter(f => SFX.includes(f.kind) && Number.isInteger(f.line) && f.line < s.lines.length),
-    ...(EXPLAIN('journey') ? { stop: q.stop } : {}), ...(EXPLAIN('charts') && q.chart ? { chart: q.chart } : {}), ...(q.demo ? { demo: q.demo } : {}), ...(!D3MODE() && i < p.shots.length - 1 && q.carry?.length ? { carry: q.carry } : {}) }; });
+    ...(EXPLAIN('journey') ? { stop: q.stop } : {}), ...(checks()['close hero width'] && q.view ? { view: q.view } : {}), ...(EXPLAIN('charts') && q.chart ? { chart: q.chart } : {}), ...(q.demo ? { demo: q.demo } : {}), ...(!D3MODE() && i < p.shots.length - 1 && q.carry?.length ? { carry: q.carry } : {}) }; });
   const evidence = PHOTOMODE() ? { photos: (p.photos || []).map(x => ({ id: x.id, shot: +x.shot, shows: x.shows, search: x.search, also: x.also, label: x.label })), quotes: (p.quotes || []).map(q => ({ id: q.id, shot: +q.shot, text: q.text, mark: q.mark, source: q.source })) } : {};
   return { title: story.title, music: story.music, ...(story.question ? { story: { question: story.question, answer: story.answer, payoff: story.payoff, facts: story.facts } } : {}), ...(EXPLAIN('journey') ? { journey: p.journey } : {}), subject: p.subject, style: p.style, cast, assets: p.assets, shots, ...evidence };
 }
@@ -438,7 +446,7 @@ const photoData = plan => (plan.pics || []).filter(p => p.file && fs.existsSync(
 async function getPhotos(plan) {
   const saved = ckLoad('photos.json'); if (saved) { plan.pics = JSON.parse(saved); log(`photos: ${plan.pics.length} restored from checkpoint`); return; }
   try { plan.pics = await findPhotos(plan.photos || [], WORK, { m3, img, extractJson }); }
-  catch (e) { log(`photos: search failed (${e.message.slice(0, 100)}); the shots draw everything`); plan.pics = []; }
+  catch (e) { if (e.fatal) throw e; log(`photos: search failed (${e.message.slice(0, 100)}); the shots draw everything`); plan.pics = []; }
   ckSave('photos.json', plan.pics); log(`photos: ${plan.pics.length} of ${(plan.photos || []).length} found`);
 }
 function d3Data(plan) {
@@ -453,11 +461,11 @@ const kitApiLp = plan => `Style kit API (kit), for the 2D layer drawn AFTER h.d3
 // what the script asks of a shot (writer): the point the picture must make, its device, the word its change lands on, its silent hold
 // and the plan's demonstration (first and last frame) and what carries over each cut (prev: the shot before)
 const carried = list => (list || []).map(c => `${c.label != null ? `the label "${c.label}" centred at x ${c.x}, y ${c.y}` : `h.asset('${c.thing}', ${c.x}, ${c.y}, ${c.scale}${c.look && Object.keys(c.look).length ? `, ${JSON.stringify(c.look)}` : ''})`}${c.alpha != null && c.alpha < 1 ? ` at opacity ${c.alpha}` : ''}`).join('; ');
-const shotStory = (s, prev) => [s.point && `Point (the claim the picture must make the viewer understand): ${s.point}`, s.device && `Device: ${s.device}${DEVICES[s.device] ? ` (${DEVICES[s.device]})` : ''}`,
+const shotStory = (s, prev, carryNote = '') => [s.point && `Point (the claim the picture must make the viewer understand): ${s.point}`, s.device && `Device: ${s.device}${DEVICES[s.device] ? ` (${DEVICES[s.device]})` : ''}`,
   s.demo && `Demonstration: ${s.demo.how}\nFirst frame: ${s.demo.start}\nLast frame: ${s.demo.end}`,
   previousShotShows(prev),
   prev?.carry?.length && `Carried in from the shot before (it ends this way, so the cut must not jump): your first frame (lt = 0) already shows ${carried(prev.carry)}, in full, with no entrance; change them only after that, as the storyboard says. x, y and scale are on screen, after any camera move`,
-  s.carry?.length && `Carried into the next shot (it starts this way): your last frame shows ${carried(s.carry)}, in full. x, y and scale are on screen, after any camera move`,
+  s.carry?.length && `Carried into the next shot (it starts this way): your last frame shows ${carried(s.carry)}, in full. x, y and scale are on screen, after any camera move${carryNote}`,
   s.cue?.word && `Cue: on the word "${s.cue.word}" (h.cue(${JSON.stringify(s.cue.word)})): ${s.cue.show || ''}`, s.hold && `Hold: ${s.hold} s of silent screen time after the last line: the payoff stays on screen, still and readable`].filter(Boolean).map(x => `\n${x}`).join('');
 // the narrator's sentences of a shot with times from the timeline's lines (the same split as h.d3.sentences() on the stage)
 function sentencesOfShot(sh) {
@@ -634,10 +642,15 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
     const heroBox = hero.code && !D3MODE() ? (await page.evaluate((code, spec, kit) => window.validateAsset(code, spec, kit).box, hero.code, hero, plan.kit)) : null;
     // "subject size: off": shots may hold a quote, a map or a number instead of an asset (documentary reels), so no subject size or opening rule
     // "numbers: said": every number on screen is one the shot's lines say (stage_asset.html validateShot)
-    const sc = { hero: ck['subject size'] === 'off' ? null : hero.id, heroBox, acting: +ck['acting beat'] || 0, heroSize: range(ck['hero size']), heroWidth: range(ck['hero width']), heroCentreY: range(ck['hero centre y']), labels: ck.labels || null, uses: s.uses || [], scenery: plan.assets.filter(a => a.kind === 'scenery').map(a => a.id), carryIn: plan.shots[i - 1]?.carry || [], carryOut: s.carry || [], numbers: ck.numbers || null };
+    const sc = { hero: ck['subject size'] === 'off' ? null : hero.id, heroBox, acting: +ck['acting beat'] || 0, heroSize: range(ck['hero size']), heroWidth: range(ck['hero width']), heroCentreY: range(ck['hero centre y']), labels: ck.labels || null, uses: s.uses || [], scenery: plan.assets.filter(a => a.kind === 'scenery').map(a => a.id), carryIn: plan.shots[i - 1]?.carry || [], carryOut: s.carry || [], carryHold: +s.hold || 0, numbers: ck.numbers || null };
     if (EXPLAIN('journey')) sc.journey = true; if (EXPLAIN('charts')) sc.charts = true;
     // a chart shot gives its top half to the chart, so its hero has its own size and place ("chart hero width", "chart hero centre y")
     if (s.chart) { sc.heroWidth = range(ck['chart hero width']) || sc.heroWidth; sc.heroCentreY = range(ck['chart hero centre y']) || sc.heroCentreY; }
+    // a close view ("view": "close") shows one part of the hero, so it may run past the frame and its centre is free
+    if (s.view === 'close' && ck['close hero width']) { sc.heroWidth = range(ck['close hero width']); sc.heroCentreY = null; }
+    // the hero carried out at a place outside its payoff band: validateShot judges the centre before the move (centre first, carry last)
+    const heroOut = sc.heroCentreY && heroCarryOut(s.carry, hero.id), outCy = heroOut && heroOut.y + (heroBox ? heroBox.oy * hero.h * heroOut.scale : 0);
+    const carryNote = heroOut && (outCy < sc.heroCentreY[0] - 20 || outCy > sc.heroCentreY[1] + 20) ? `. ${centreFirstNote(sh.dur, s.hold, sc.heroCentreY).text}` : '';
     const validate0 = c => page.evaluate((code, shot, t, k) => window.validateShot(code, shot, t, k), c, { ...sh, code: null }, { ...tl, shots: [], photos: undefined }, sc);
     // "numbers: reference": every number written on screen must appear in the fetched reference or the brief (M3 invented values to fill a beat)
     const validateN = ck.numbers !== 'reference' ? validate0 : async c => { const res = await validate0(c); const bad = numbersNotIn((res.stats && res.stats.shown) || []); if (bad.length) { res.errors = [...res.errors, `the number(s) ${bad.map(b => `"${b}"`).join(', ')} on screen are not in the reference: show only numbers the reference states (with their unit), or leave the number out`]; res.ok = false; } return res; };
@@ -661,7 +674,7 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
     const evidence = !PHOTOMODE() ? '' : `\nReference articles (the only sources to name in h.note, as 'Wikipedia: <title>'): ${JSON.stringify([...new Set([...String(REF).matchAll(/^### (.+?)(?: \(passages about:.*\))?$/gm)].map(m => m[1].trim()))])}\nReal photos of this reel (h.photo draws one with its credit line): ${JSON.stringify((plan.pics || []).map(p => ({ id: p.id, shows: p.label || p.shows, aspect_w_over_h: +(p.w / p.h).toFixed(2), planned_for_shot: p.shot })))}\nReference quotes (h.quote draws one with its source line): ${JSON.stringify((plan.quotes || []).map(q => ({ id: q.id, underlined: q.mark, planned_for_shot: q.shot })))}${(plan.photos || []).filter(p => p.shot === i + 1 && !(plan.pics || []).some(x => x.id === p.id)).map(p => `\nNo real photo was found for "${p.id}" (${p.shows}): leave its h.photo out and draw that thing yourself in the drawing style.`).join('')}`;
     const cast = Object.fromEntries(Object.entries(plan.cast).filter(([k]) => k !== 'narrator').map(([k, v]) => [k, v.asset]));
     const user = D3MODE() ? `Art style: ${plan.style.name}: ${plan.style.description}\n\n${LPMODE() ? kitApiLp(plan) : kitApi3d(plan)}\n\nShot ${i + 1} of ${plan.shots.length}. Storyboard: ${s.idea}${shotStory(s, plan.shots[i - 1])}\n${LPMODE() ? 'Set' : 'Room'}: "${s.background}"\nShot length: ${sh.dur.toFixed(2)} s\nLines (sh.lines): ${JSON.stringify(sh.lines.map(({ who, text, start, end }) => ({ who, text, start, end })))}\n${LPMODE() ? `Sentences of the narration with their times (h.d3.sentences() returns these): ${JSON.stringify(sentencesOfShot(sh))}\nThe host (h.d3.actor id) and the subjects (h.d3.thing ids) with the inside parts h.d3.label can name: ${JSON.stringify(cast3d(plan))}` : `Cast (h.d3.actor ids with their roles) and the story's own prop (an extra h.d3.thing id): ${JSON.stringify(cast3d(plan))}`}${notes ? `\n\nThe director reviewed this shot and asks:\n${notes}\n\nCurrent code:\n\`\`\`js\n${s.code}\n\`\`\`` : ''}\n\nWrite draw.`
-      : `Art style: ${plan.style.name}: ${plan.style.description}\n\n${kitApi(plan)}\n\nShot ${i + 1} of ${plan.shots.length}. Storyboard: ${s.idea}${shotStory(s, plan.shots[i - 1])}\nBackground: "${s.background}"${sh.chart ? `\nThis shot's chart (sh.chart; h.chart draws it with all its words): ${JSON.stringify(sh.chart)}` : ''}\nShot length: ${sh.dur.toFixed(2)} s\nLines (sh.lines): ${JSON.stringify(sh.lines.map(({ who, text, start, end }) => ({ who, text, start, end })))}\n${NOASSETS
+      : `Art style: ${plan.style.name}: ${plan.style.description}\n\n${kitApi(plan)}\n\nShot ${i + 1} of ${plan.shots.length}. Storyboard: ${s.idea}${shotStory(s, plan.shots[i - 1], carryNote)}\nBackground: "${s.background}"${s.view && ck['close hero width'] ? `\nView: ${s.view}${s.view === 'close' ? ` (the hero ${range(ck['close hero width']).map(v => Math.round(v * 1080)).join(' to ')} px wide, the part that matters in the middle of the picture)` : ''}` : ''}${sh.chart ? `\nThis shot's chart (sh.chart; h.chart draws it with all its words): ${JSON.stringify(sh.chart)}` : ''}\nShot length: ${sh.dur.toFixed(2)} s\nLines (sh.lines): ${JSON.stringify(sh.lines.map(({ who, text, start, end }) => ({ who, text, start, end })))}\n${NOASSETS
       ? `NO ASSETS IN THIS REEL: h.asset is not available. Draw every character and object yourself with canvas code in this shot, in the art style, following these design notes exactly so they look the same in every shot (same shapes, proportions, colours, outline and face). Where the directions mention an asset or its params, draw that thing yourself in that state, and act the characters with your own drawing (pose, expression, gestures). Speakers and the design that represents each: ${JSON.stringify(cast)}\nDesign notes: ${JSON.stringify(assetCatalog(plan).map(({ id, kind, description, box, params }) => ({ id, kind, description, size: box, states: params.map(p => `${p.name}: ${p.description}`) })))}`
       : `Speakers and the asset that represents each: ${JSON.stringify(cast)}\nAssets (every one is yours to use; the storyboard shows ${JSON.stringify(s.uses || [])} in this shot, and each of those must be visible): ${JSON.stringify(assetCatalog(plan))}`}${evidence}${notes ? `\n\nThe director reviewed this shot and asks:\n${notes}\n\nCurrent code:\n\`\`\`js\n${s.code}\n\`\`\`` : ''}\n\nWrite draw.`;
     const craft = LPMODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: is the subject big and clearly the real thing, does the slice open it where the line explains it and does the one label point at the right part, is the host beside it (never inside it) in a pose that fits the sentence, is the header readable?' : D3MODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: does everyone stand where a person could stand, face whom they deal with, does each camera setup show the right person clearly, do the expressions match the lines, do the insert panels read? Fix staging with positions, facing, poses and camera types.' : 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge staging, hero size, depth, motion and payoff timing against the template directions and the storyboard.';
@@ -743,7 +756,7 @@ async function applyNotes(plan, stage, notes, dir) {
     const nl = ls.map(l => ({ ...l, who: plan.cast[l?.who] ? l.who : byVoice[String(l?.who || '').toLowerCase()] })).filter(l => l?.text && plan.cast[l.who]).map(l => ({ who: l.who, text: l.text, ...(l.tone ? { tone: l.tone } : {}) }));
     if (!nl.length) { log(`director lines for shot ${k} ignored: no speaker is in the cast (${ls.map(l => l?.who).join(', ')})`); continue; }
     // the writer's line checks (engine/writer.mjs lineNoteErrors): a hard problem keeps the old lines, a soft one is logged
-    const errs = lineNoteErrors(plan.shots, +k - 1, nl, plan.story?.facts || null, Math.floor((seconds - padOf(plan.shots)) * wpsOf(plan)), brief), hard = errs.filter(e => !e.soft);
+    const errs = lineNoteErrors(plan.shots, +k - 1, nl, plan.story?.facts || null, Math.min(Math.floor((seconds - padOf(plan.shots)) * wpsOf(plan)), wordCap(seconds, checks())), brief), hard = errs.filter(e => !e.soft);
     if (hard.length) { log(`director lines for shot ${k} rejected: ${hard.join('; ')}; the old lines are kept`); continue; }
     if (errs.length) log(`director lines for shot ${k} taken with craft problems: ${errs.join('; ')}`);
     s.lines = nl; relined.add(+k);
@@ -769,7 +782,7 @@ async function applyNotes(plan, stage, notes, dir) {
 }
 
 async function main() {
-  log(`asset_reel (MiniMax-M3, effort ${EFFORT}): "${brief.replace(/\s+/g, " ").slice(0, 140)}${brief.length > 140 ? "..." : ""}", ${seconds}s, ${rounds} director rounds`);
+  log(`asset_reel (${LLM.model}${LLM.provider ? ` via ${LLM.provider}` : ''}, effort ${EFFORT}): "${brief.replace(/\s+/g, " ").slice(0, 140)}${brief.length > 140 ? "..." : ""}", ${seconds}s, ${rounds} director rounds`);
   const stage = await launchStage(STAGE + '?cpu'); // validation browser: CPU canvas (see stage_asset.html)
   let plan;
   try {
@@ -790,7 +803,7 @@ async function main() {
     else {
       const story = await writer().writeStory();
       if (flag('--until') === 'script') {
-        const costs = report({ brief, template: TPL.name, calls }); fs.writeFileSync(`${base}-cost.txt`, costs + '\n');
+        const costs = report({ brief, template: TPL.name, model: LLM.model, calls }); fs.writeFileSync(`${base}-cost.txt`, costs + '\n');
         console.log(`\n${fs.readFileSync(path.join(WORK, 'script.md'), 'utf8')}\n\n${costs}`); log(`stopped after the script (--until script): ${path.join(WORK, 'script.md')}`); return;
       }
       vp = voiceAll(story); vp.catch(() => { }); // the lines are final: voice them while the production plan is written (awaited before the shots)
@@ -802,6 +815,7 @@ async function main() {
     log(`plan: "${plan.title}" style "${plan.style.name}", ${plan.assets.length} assets, ${plan.shots.length} shots, ${plan.shots.reduce((a, s) => a + s.lines.reduce((b, l) => b + words(l.text), 0), 0)} words`);
     if (!vp) { vp = voiceAll(plan); vp.catch(() => { }); }
     const photosP = PHOTOMODE() ? getPhotos(plan) : Promise.resolve(); // Commons search + M3's pick, while the kit and assets are made
+    photosP.catch(() => { }); // a rejection before anything awaits it must not exit with a raw stack; the await below still throws it
     const posesP = !NOASSETS && !D3MODE() && plan.assets.some(a => a.kind === 'character') ? planPoses(plan) : Promise.resolve({}); // runs while the kit is made
     if (D3MODE()) { // 3D: the engine's kit; characters are built from their look3d, so they need no drawing
       if (!plan.kit) { plan.kit = KIT3D; ckSave('kit.js', KIT3D); }
@@ -821,7 +835,7 @@ async function main() {
     if (NOASSETS) { plan.assets.forEach(a => { a.code = null; }); log('assets: none (--no-assets: every shot draws everything itself)'); }
     else log(`assets: ${plan.assets.length - todo().length} restored, ${todo().length} to draw`);
     for (let pass = 1; pass <= 2 && todo().length; pass++) // a failing asset is retried once more instead of stopping the run
-      await pool(todo().map(a => async () => { try { await (D3MODE() ? makeProp3d(plan, stage, a) : makeAsset(plan, stage, a)); } catch (e) { log(`asset ${a.id} failed (${e.message.slice(0, 80)}); will retry`); } }), 8); // all at once
+      await pool(todo().map(a => async () => { try { await (D3MODE() ? makeProp3d(plan, stage, a) : makeAsset(plan, stage, a)); } catch (e) { if (e.fatal) throw e; log(`asset ${a.id} failed (${e.message.slice(0, 80)}); will retry`); } }), 8); // all at once
     // a missing asset breaks every shot that uses it (they crash, retry and render black), so stop here instead of spending the rest of the run
     const missing = NOASSETS ? [] : plan.assets.filter(a => !a.code).map(a => a.id);
     if (missing.length) throw new Error(`no valid code for asset(s) ${missing.join(', ')} after 2 passes; see the "asset:" lines above. Finished steps are checkpointed: fix the cause and rerun the same command`);
@@ -833,7 +847,7 @@ async function main() {
     let tl = timeline(plan);
     plan.shots.forEach((s, i) => { s.code = ckLoad(`shot_${i + 1}.js`) || s.code; });
     for (let pass = 1; pass <= 2 && plan.shots.some(s => !s.code); pass++)
-      await pool(plan.shots.map((s, i) => [s, i]).filter(([s]) => !s.code).map(([, i]) => async () => { try { await makeShot(plan, stage, tl, i); if (plan.shots[i].code) ckSave(`shot_${i + 1}.js`, plan.shots[i].code); } catch (e) { log(`shot ${i + 1} failed (${e.message.slice(0, 80)}); will retry`); } }), 10); // all at once
+      await pool(plan.shots.map((s, i) => [s, i]).filter(([s]) => !s.code).map(([, i]) => async () => { try { await makeShot(plan, stage, tl, i); if (plan.shots[i].code) ckSave(`shot_${i + 1}.js`, plan.shots[i].code); } catch (e) { if (e.fatal) throw e; log(`shot ${i + 1} failed (${e.message.slice(0, 80)}); will retry`); } }), 10); // all at once
     // a shot no attempt could draw is blank in the reel: never silent, and the harness's shipped_failing gate counts it (QC4 Jupiter shot 3: 10 s of black)
     plan.shots.forEach((s, i) => { if (!s.code) log(`shot${i + 1}: no attempt passed every check and none runs; the shot ships blank (it failed: ${(shotErrors[i] || ['no code']).slice(0, 2).join('; ').replace(/\s+/g, ' ').slice(0, 200)})`); });
     if (NOTES_FILE) { tl = await applyNotes(plan, stage, JSON.parse(fs.readFileSync(path.resolve(NOTES_FILE), 'utf8')), dir); }
@@ -846,7 +860,7 @@ async function main() {
       dir = `${base}-v${CUT + r}`;
       tl = await applyNotes(plan, stage, notes, dir);
     }
-    const summary = { brief, template: TPL.name, seconds, final: dir, film_s: tl.total, minimax_calls: calls.length, input_tokens: calls.reduce((a, c) => a + c.input_tokens, 0), cached_tokens: calls.reduce((a, c) => a + c.cached, 0), output_tokens: calls.reduce((a, c) => a + c.output_tokens, 0), thinking_tokens: calls.reduce((a, c) => a + c.thinking, 0), llm_usd: +cost().toFixed(4), speech_usd: +speechUsd.toFixed(5), voice_model: voiceModel(VM).id, music_usd: +musicUsd.toFixed(4), audio: audioReport, wall_s: +((performance.now() - T0) / 1000).toFixed(0), calls };
+    const summary = { brief, template: TPL.name, model: LLM.model, ...(calls.find(c => c.provider) ? { provider: calls.find(c => c.provider).provider } : LLM.provider ? { provider: LLM.provider } : {}), seconds, final: dir, film_s: tl.total, minimax_calls: calls.length, input_tokens: calls.reduce((a, c) => a + c.input_tokens, 0), cached_tokens: calls.reduce((a, c) => a + c.cached, 0), output_tokens: calls.reduce((a, c) => a + c.output_tokens, 0), thinking_tokens: calls.reduce((a, c) => a + c.thinking, 0), llm_usd: +cost().toFixed(4), speech_usd: +speechUsd.toFixed(5), voice_model: voiceModel(VM).id, music_usd: +musicUsd.toFixed(4), audio: audioReport, wall_s: +((performance.now() - T0) / 1000).toFixed(0), calls };
     fs.writeFileSync(`${base}-summary.json`, JSON.stringify(summary, null, 2));
     const costs = report(summary); fs.writeFileSync(`${base}-cost.txt`, costs + '\n'); console.log(costs); // tokens and cost per phase
     log(`final: ${path.join(dir, 'reel.mp4')}`);

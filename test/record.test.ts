@@ -311,3 +311,18 @@ await test('report.md intake line has one period when the model ends its sentenc
   );
   assert.doesNotMatch(text, /\.\./);
 });
+
+await test('a run file without a model still parses; report.md names the model (#135)', () => {
+  const run = sampleRun('20261127-102030-sky');
+  const old = RunRecord.parse(JSON.parse(JSON.stringify(run)));
+  assert.equal(old.llm, undefined);
+  assert.match(renderReport(old), /Model: MiniMax-M3\./);
+  const named = RunRecord.parse({
+    ...run,
+    llm: { model: 'deepseek/deepseek-v4.1-flash-1017', provider: 'deepseek' },
+  });
+  assert.match(
+    renderReport(named),
+    /Model: deepseek\/deepseek-v4\.1-flash-1017 \(provider deepseek\)\./,
+  );
+});

@@ -14,14 +14,15 @@ import { copyFile, mkdir, readdir, readFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import type { Config, VoiceModelKey } from './config.ts';
-import { PRICE } from './minimax.ts';
+import { priceOfModel, MINIMAX_MODEL, type Llm } from '../engine/llm.mjs';
 import { pidAlive, renameWithRetry } from './proc.ts';
 import type { PhaseCost } from './record.ts';
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
 
 export interface RunCutOptions {
-  config: Pick<Config, 'varDir' | 'engineEntry'>;
+  /** `llm` is handed to the engine child (CUTROOM_LLM_MODEL, CUTROOM_LLM_PROVIDER); absent, the child reads the environment and env file itself. */
+  config: Pick<Config, 'varDir' | 'engineEntry'> & Partial<Pick<Config, 'llm'>>;
   runDir: string;
   briefFile: string;
   template: string;
@@ -61,6 +62,8 @@ export interface CutResult {
   creditsPath: string;
   /** Voice model id as the engine reports it (e.g. `heygen/heygen-voice-1-turbo:free`). */
   voiceModelId: string;
+  /** The provider the engine's calls report (OpenRouter), if any. */
+  llmProvider: string | null;
   filmS: number;
   wallS: number;
   minimaxCalls: number;
@@ -104,6 +107,7 @@ const Summary = z.object({
   film_s: z.number(),
   wall_s: z.number(),
   voice_model: z.string(),
+  provider: z.string().optional(),
   minimax_calls: z.number(),
   input_tokens: z.number(),
   cached_tokens: z.number(),
@@ -539,6 +543,7 @@ export async function parseOutputs(
     summaryPath,
     creditsPath: path.join(dir, 'CREDITS.md'),
     voiceModelId: summary.voice_model,
+    llmProvider: summary.provider ?? null,
     filmS: timeline.total,
     wallS: summary.wall_s,
     minimaxCalls: summary.minimax_calls,
@@ -568,12 +573,15 @@ export async function parseOutputs(
   };
 }
 
+// `model` and `cost_usd` are absent from files written before #135: those calls were MiniMax-M3, priced from the table.
 const CallsFile = z.object({
+  model: z.string().optional(),
   calls: z.array(
     z.object({
       input_tokens: z.number(),
       cached: z.number(),
       output_tokens: z.number(),
+      cost_usd: z.number().optional(),
     }),
   ),
 });
@@ -602,13 +610,31 @@ async function harvestCalls(runDir: string, cut: number): Promise<Spent> {
   const k = (await readdir(runDir)).filter((f) => f.startsWith(prefix)).length + 1;
   const text = await setAsideCalls(runDir, `${prefix}${String(k)}.json`);
   if (text === null) return spent;
-  for (const c of CallsFile.parse(JSON.parse(text)).calls) {
+  const file = CallsFile.parse(JSON.parse(text));
+  const model = file.model ?? MINIMAX_MODEL;
+  const price = priceOfModel(model);
+  for (const c of file.calls) {
+    if (c.cost_usd === undefined && price === undefined) {
+      throw new Error(`cannot price the interrupted calls of ${model}: no price in engine/llm.mjs`);
+    }
+    // cached tokens are not part of input_tokens, so each is priced once
     spent.usd +=
-      (c.input_tokens * PRICE.in + c.cached * PRICE.cached + c.output_tokens * PRICE.out) / 1e6;
+      c.cost_usd ??
+      ((price?.in ?? 0) * c.input_tokens +
+        (price?.cached ?? 0) * c.cached +
+        (price?.out ?? 0) * c.output_tokens) /
+        1e6;
     spent.tokensIn += c.input_tokens + c.cached;
     spent.tokensOut += c.output_tokens;
   }
   return spent;
+}
+
+/** The engine child uses the harness's language model, whether it came from the environment or the env file. */
+function llmEnv(env: NodeJS.ProcessEnv, llm: Llm): void {
+  // always both, empty for "none": an empty value beats the env file's, so the child never reads another model from it
+  env['CUTROOM_LLM_MODEL'] = llm.model;
+  env['CUTROOM_LLM_PROVIDER'] = llm.provider ?? '';
 }
 
 /**
@@ -645,6 +671,7 @@ export async function runCut(opts: RunCutOptions): Promise<CutResult | VoiceRefu
     CUTROOM_ENV_FILE: process.env['CUTROOM_ENV_FILE'] ?? path.join(repoRoot, '.env'),
     ...opts.env,
   };
+  if (config.llm !== undefined) llmEnv(env, config.llm);
 
   await mkdir(runDir, { recursive: true });
   const held = await acquireLock(lockFile);

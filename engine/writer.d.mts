@@ -135,13 +135,27 @@ export interface Pad {
   tail: number;
   breath: number;
   end: number;
+  /** least silence after the line the cue lands in ("land: 1.2") */
+  land?: number;
+  /** "breath" was set by the template: no pause between lines is shorter */
+  least?: boolean;
 }
 export const PAD: Pad;
 export function padding(checks?: Record<string, string>): Pad;
 export interface TimedShot {
-  lines?: { gap_before?: number | null }[];
+  lines?: { text?: string; gap_before?: number | null }[];
   hold?: number;
+  device?: string;
+  cue?: { word?: string };
 }
+export function wordCap(seconds: number, checks?: Record<string, string>): number;
+/** A sentence the writer is asked to fix; `soft` problems never end a run. */
+export type StoryProblem = string | (string & { soft?: boolean });
+export function stepErrors(sp: unknown, n: number, facts?: number): StoryProblem[];
+export function roomErrors(
+  shots: { lines: { who: string; text: string }[] }[],
+  most?: number,
+): StoryProblem[];
 export function shotTimes(
   s: TimedShot,
   secs: number[],

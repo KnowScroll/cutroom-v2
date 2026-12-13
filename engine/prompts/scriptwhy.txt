@@ -1,0 +1,8 @@
+THIS TEMPLATE IS SPOKEN SLOWLY (these rules win over the general ones above)
+- The word budget above already leaves room for silence. Do not go over it, and do not fill a short line up.
+- Short sentences, one idea in each. One or two lines a shot; three only where a chart is explained, one thing per line.
+- Leave "gap_before" out: the engine pauses between lines, and longer after the line with the cue word. Put the cue word in the line where the change happens, so that silence shows the change.
+- Show before you name: "It rides on this: haemoglobin."
+- A shot that stays on the last shot's subject goes deeper into it: what changed, why, what that means for the question. Never a side fact, never "also" or "another".
+- The last shot answers the opening question in the question's own words.
+- A chart shot says what it is a picture of, then what going right means, then what going up means, then what the dot does: one short line for each step, and nothing the viewer has not seen happen.

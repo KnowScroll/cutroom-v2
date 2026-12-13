@@ -314,17 +314,32 @@ export function chartErrors(shots, { lines = [], facts = [], max = 2 } = {}) {
 // number). The way only goes forward, every stop is visited, and each stop is its own place: its own background
 export function journeyErrors(p, lines = []) {
   const J = p?.journey, shots = p?.shots || [], E = [], words = labelWords(lines.join(' ')), source = { words, numbers: numbersIn(lines.join(' ')) };
-  if (!Array.isArray(J) || J.length < 3 || J.length > 4 || !J.every(textOf)) return ['"journey" must be a list of 3 or 4 stops in order, each one or two plain words the script says (e.g. ["LUNGS", "BLOOD", "MUSCLE"]): the engine draws them along the top of every shot'];
+  if (!Array.isArray(J) || J.length < 2 || J.length > 4 || !J.every(textOf)) return ['"journey" must be a list of 2 to 4 stops in order, each one or two plain words the script says (e.g. ["LUNGS", "BLOOD", "MUSCLE"]): the engine draws them along the top of every shot'];
   J.forEach(t => E.push(...wordsProblem(textOf(t), 2, 12, source, 'the stop')));
   let last = 0; const place = {};
   shots.forEach((s, i) => {
     const k = s?.stop; if (!Number.isInteger(k) || k < 0 || k > J.length) { E.push(`shot ${i + 1} needs "stop": the number (1 to ${J.length}) of the journey stop it happens at, or 0 for the opening question and the answer`); return; }
-    if (!k) { if (i && i < shots.length - 1) E.push(`shot ${i + 1} has "stop": 0, but only the first and the last shot stand outside the journey`); return; }
+    if (!k) { if (last && i < shots.length - 1) E.push(`shot ${i + 1} has "stop": 0 in the middle of the journey: only the shots before the first stop and the last shot stand outside it`); return; }
     if (k < last) E.push(`shot ${i + 1} goes back from stop ${last} to stop ${k}: the journey only goes forward`); if (k > last + 1) E.push(`shot ${i + 1} jumps from stop ${last} to stop ${k}: visit every stop in order`);
     last = Math.max(last, k); (place[k] = place[k] || new Set()).add(s.background);
   });
+  if (shots.length > 2 && shots[0]?.background !== shots.at(-1)?.background) E.push(`the last shot is on "${shots.at(-1)?.background}" and the first on "${shots[0]?.background}": answer the question in the place where it was asked`);
   if (last < J.length) E.push(`no shot happens at the stop "${J[last]}": give it a shot or take it out of the journey`);
   for (let k = 2; k <= J.length; k++) for (const b of place[k] || []) if (place[k - 1]?.has(b)) E.push(`"${J[k - 2]}" and "${J[k - 1]}" are both on the background "${b}": the background is the place, so each stop has its own`);
+  return E;
+}
+// "close hero width" in a template's checks: each shot says how near we stand ("view"), so one size does not last the whole Reel. A hero
+// carried over a cut keeps its size, so the two shots share a view
+const VIEWS = ['wide', 'middle', 'close'];
+export function viewErrors(p) {
+  const E = [], shots = p?.shots || [], hero = p?.assets?.[0]?.id, has = s => !hero || !Array.isArray(s?.uses) || s.uses.includes(hero);
+  shots.forEach((s, i) => {
+    if (!VIEWS.includes(s?.view)) { E.push(`shot ${i + 1} needs "view": "wide" (the hero in its crowd), "middle" (the whole hero) or "close" (one part of it, larger than the frame)`); return; }
+    if (i > 1 && [s, shots[i - 1], shots[i - 2]].every(has) && s.view === shots[i - 1]?.view && s.view === shots[i - 2]?.view) E.push(`shots ${i - 1} to ${i + 1} show the hero "${s.view}": go closer or wider in one of them`);
+    const next = shots[i + 1]; if (next && s.carry?.length && next.view !== s.view) E.push(`shot ${i + 1} ("${s.view}") carries something into shot ${i + 2} ("${next.view}"), which shows it at another size: carry nothing over a change of view`);
+    if (s.chart && s.view === 'close') E.push(`shot ${i + 1} has a chart, so its view is "wide" or "middle"`);
+  });
+  if (shots.length > 4 && !shots.some(s => s?.view === 'close')) E.push('no shot is "close": show the one moment everything hangs on from near by');
   return E;
 }
 // the palette's fixed jobs: the stage colours the strip, tags, boards and charts by these names, so a thing keeps one colour all Reel
@@ -344,4 +359,22 @@ export function carriedHeroErrors(p, width) {
   const hero = p?.assets?.[0]; if (!hero || !Array.isArray(width) || !(width[0] > 0)) return [];
   return (p.shots || []).flatMap((s, i) => (s?.chart || p.shots[i + 1]?.chart ? [] : (Array.isArray(s?.carry) ? s.carry : []).filter(c => c?.thing === hero.id && +c.scale > 0 && c.scale * hero.w < width[0] * 1080)
     .map(c => `shot ${i + 1} carries "${hero.id}" only ${Math.round(c.scale * hero.w)} px wide: the hero is never shown small for context; carry it at ${Math.round(width[0] * 1080)} px or more (scale ${(width[0] * 1080 / hero.w).toFixed(2)}), or carry nothing`)));
+}
+
+// ---------- the hero carried out of a shot at a place outside its payoff band (#140) ----------
+// The stage judges the hero's centre on the payoff frames (55%, 80% and the end of the shot) that come before it reaches the carried
+// place, so the shot centres it first and moves it last. The latest arrival leaves the 0.8 s a cued change needs and the shot's hold.
+// Returns { t55, arrive, text }: the sentence the shot writer gets. When the 55% frame falls after the latest arrival, the move is not timed to a cue (the 0.8 s and the hold are enforced only for cued changes), so a quick move right after the 55% frame still passes.
+export function centreFirstNote(dur, hold = 0, band = null) {
+  const t55 = 0.55 * dur, arrive = Math.floor((dur - Math.max(0.8, +hold || 0)) * 10) / 10, gap = arrive - t55, f = x => x.toFixed(1);
+  const lead = `That place is outside the hero's payoff band${band ? ` (centre y ${band[0]} to ${band[1]})` : ''}, so draw the hero centred in the band first, still there at 55% of the shot (${f(t55)} s), and move it to the carried place last`;
+  if (gap >= 0.5) return { t55, arrive, text: `${lead}, arriving by ${f(arrive)} s and staying there to the last frame` };
+  if (gap > 0) return { t55, arrive, text: `${lead}; this shot is short, so make it a quick move (about ${f(gap)} s) starting right after ${f(t55)} s, arriving by ${f(arrive)} s and staying there to the last frame` };
+  return { t55, arrive, text: `${lead}; keep it centred until just after ${f(t55)} s, then make a quick move of about 0.3 s, not timed to a cue, and hold it at the carried place to the last frame` };
+}
+
+// the entry of a shot's carry that puts the hero (thing) on screen largest: the carry check holds the hero to it
+export function heroCarryOut(carry, id) {
+  const hs = (Array.isArray(carry) ? carry : []).filter(c => c && c.label == null && c.thing === id && Number.isFinite(+c.x) && Number.isFinite(+c.y) && +c.scale > 0);
+  return hs.length ? hs.reduce((m, c) => (+c.scale > +m.scale ? c : m)) : null;
 }

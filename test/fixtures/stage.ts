@@ -105,7 +105,7 @@ export interface Shot {
   ck?: Record<string, unknown>;
   chart?: unknown; // the chart the plan declares for this shot (h.chart draws it)
   stop?: number; // the shot's stop on the journey
-  journey?: string[]; // the Reel's stops (the stage draws them as a strip)
+  journey?: string[] | undefined; // the Reel's stops (the stage draws them as a strip)
 }
 
 const Result = z.object({ ok: z.boolean(), errors: z.array(z.string()) });

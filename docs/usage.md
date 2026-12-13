@@ -105,7 +105,7 @@ Jobs run one at a time in the order they were posted. Ctrl+C or SIGTERM on `serv
 - **One subject, one question.** "Why is a day on Venus longer than its year?" works better than a list of topics.
 - **Say what kind of reel you want** when it isn't obvious: "a funny 30-second sketch about...", "explain to a 10-year-old...". Intake reads the audience, goal and tone from the request.
 - **Name a template when you know which one fits.** Intake picks one otherwise, and sometimes picks badly. In CP5 it routed a scale question to a template that failed; the same request with `template: kurzgesagt` worked.
-- **Length:** the CLI clamps `--seconds` to 30-90; the API returns 400 outside 30-90. Without a length, intake uses one the request states, else picks 30-90 s for the subject (45 s if it gives none).
+- **Length:** the CLI clamps `--seconds` to 30-90; the API returns 400 outside 30-90. Without a length, intake uses one the request states, else picks 30-90 s for the subject (45 s if it gives none). A template with `length: <a> - <b>` under `## checks` keeps it in that range (`breakdown-explainer`: 70-80 s).
 - **Fit:** check the intake's `fit` in the report. `none` means no template really suits the request, and the report flags it (the CP5 ad request got a poor-fitting template with fit `none`). Rephrase the request or name a template.
 - **Plain text only.** The request goes into the engine as the brief, so put no instructions to the harness in it.
 
@@ -115,7 +115,7 @@ These are the originals in `templates/`. A job always uses the working copy in `
 
 | template                        | use it for                                                                                  | not for                                                   |
 | ------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `breakdown-explainer`           | one real physical thing (organ, machine, device, structure) or a procedure, part by part    | abstract ideas, stories, history, comedy                  |
+| `breakdown-explainer`           | "how does it do that?": one thing followed through an organ, machine, device or procedure  | abstract ideas, stories, history, comedy                  |
 | `comic-story`                   | a character living through a real experience (a condition, habit, job), with true facts     | machines or anatomy part by part                          |
 | `countryball-map-story`         | wars, independence, borders, empires, treaties: countries on a map                          | machines, biology, personal stories                       |
 | `dan-koe`                       | ideas, principles, mental models, habits, life and work lessons (minimal line art)          | machines, history, news, products, data, stories          |
@@ -146,6 +146,30 @@ Each template's `## about` section in `templates/<name>.md` is the full descript
 - **Deleted original:** the working copy is left (and kept in the manifest) until you remove it by hand.
 
 New templates and fixes to originals are developer work in Claude Code: the `/new-template` and `/fix-template` skills.
+
+## Language model
+
+Every creative step and every review call uses one language model, MiniMax-M3 on api.minimax.io unless you set `CUTROOM_LLM_MODEL`. Both settings go in the environment or in `.env` (`CUTROOM_ENV_FILE`); the engine gets the same values as the harness.
+
+| setting                | meaning                                                                                                                                      |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CUTROOM_LLM_MODEL`    | Unset: MiniMax-M3, key `MINIMAX_API_KEY`. A value with a `/` is an OpenRouter model id (openrouter.ai/api/v1/messages), key `OPENROUTER_API_KEY`. |
+| `CUTROOM_LLM_PROVIDER` | Optional OpenRouter provider slug. The request carries `provider: {only: [slug], allow_fallbacks: false}`, so no other provider answers. A provider your OpenRouter account excludes (for example, under its setting against training on paid data) answers HTTP 404, so the job stops: pick one your account allows. |
+
+Example, the whole job on DeepSeek served by DeepInfra (fp8):
+
+```
+CUTROOM_LLM_MODEL=deepseek/deepseek-v4.1-flash-1017
+CUTROOM_LLM_PROVIDER=deepinfra/fp8
+OPENROUTER_API_KEY=...
+```
+
+- Only the chosen service's key is needed; a missing one is named (`missing OPENROUTER_API_KEY`), never printed.
+- Cost: the price the response reports (OpenRouter's `usage.cost`) when there is one, else the table in `engine/llm.mjs` (USD per million tokens: MiniMax-M3 in 0.30, cached 0.06, out 1.20; `deepseek/deepseek-v4.1-flash-1017` in 0.15, cached 0.003, out 0.60). A model with no table entry is refused at start; add its prices to the table first.
+- Thinking is off by default and `--effort` turns it on, the same two request forms for both services (`thinking: {type: "disabled"}`, or `thinking: {type: "adaptive"}` with `output_config: {effort}`). OpenRouter maps them to its `reasoning` setting: [docs](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens).
+- `run.json` has `llm: {model, provider}` and `report.md` a `Model:` line. The provider is the pinned one, else the one the response names. Run files from before this have no `llm` and count as MiniMax-M3.
+- OpenRouter out of credits (HTTP 402), a rejected key (401), a flagged request (403) or an excluded provider (404) stops the job at once with a message naming OpenRouter; the engine keeps its finished checkpoints, so a resume continues. The MiniMax Token Plan wait (error 2056) applies to MiniMax only.
+- The fixed prompts, checks and approval rules do not change with the model.
 
 ## Voices
 
@@ -241,7 +265,7 @@ With the API, `reel.mp4` and `report` serve the same files, so you never need th
 
 | symptom                                                          | cause and fix                                                                                                                                  |
 | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `missing MINIMAX_API_KEY` / `missing CUTROOM_API_TOKEN`          | The key is not in `.env`, or `CUTROOM_ENV_FILE` points at the wrong file.                                                                      |
+| `missing MINIMAX_API_KEY` / `missing OPENROUTER_API_KEY` / `missing CUTROOM_API_TOKEN` | The key is not in `.env`, or `CUTROOM_ENV_FILE` points at the wrong file.                                                                      |
 | A job stays `queued`                                             | The worker is busy with an earlier job, or no `serve` is running on this `CUTROOM_VAR`. (A job waiting for another process's engine shows `running`, stage `cut-<n>`, with `engine.wait` in events.jsonl.) |
 | `HTTP 402` ... `budget` in `engine-<n>.log`                      | The voice provider is out of credit. The job falls back to the next voice; top up OpenRouter or add `ELEVENLABS_API_KEY`.                      |
 | Job `failed`: "no usable script" / "no usable fact sheet"        | The engine's writer could not fit the request to the template. Re-post naming a better template, or narrow the request.                        |

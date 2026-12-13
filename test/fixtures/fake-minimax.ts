@@ -4,10 +4,16 @@ import type { AddressInfo } from 'node:net';
 export type Step =
   | { kind: 'stream'; chunks: string[]; usage: Record<string, unknown> }
   | { kind: 'reset' }
+  /** A 200 stream written as given (SSE comments, an error event, a usage with a cost). */
+  | { kind: 'raw'; parts: string[] }
   | { kind: 'http'; status: number; body: string };
 
 export interface FakeRequest {
   authorization: string | undefined;
+  url: string | undefined;
+  headers: Record<string, string | string[] | undefined>;
+  /** The body exactly as sent. */
+  raw: string;
   body: unknown;
 }
 
@@ -20,6 +26,8 @@ export interface FakeMiniMax {
 const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 
 /** The wire format captured from one real MiniMax-M3 call (2026-11-27), text only. */
+export const sseEvent = sse;
+
 export function streamBody(chunks: string[], usage: Record<string, unknown>): string[] {
   return [
     sse('message_start', {
@@ -67,10 +75,20 @@ export async function startFakeMiniMax(script: Step[]): Promise<FakeMiniMax> {
     req.setEncoding('utf8');
     req.on('data', (d: string) => (raw += d));
     req.on('end', () => {
-      requests.push({ authorization: req.headers.authorization, body: JSON.parse(raw) as unknown });
+      requests.push({
+        authorization: req.headers.authorization,
+        url: req.url,
+        headers: req.headers,
+        raw,
+        body: JSON.parse(raw) as unknown,
+      });
       const step = script[Math.min(requests.length - 1, script.length - 1)];
       if (step === undefined || step.kind === 'reset') {
         req.socket.destroy();
+      } else if (step.kind === 'raw') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' });
+        for (const part of step.parts) res.write(part);
+        res.end();
       } else if (step.kind === 'http') {
         res.writeHead(step.status, { 'Content-Type': 'application/json' });
         res.end(step.body);

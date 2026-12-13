@@ -814,8 +814,10 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
   };
 
   const calls: HarnessCall[] = [];
+  let reportedProvider: string | null = null; // who served a call, when the service says (OpenRouter)
   const counted = async (req: M3Request): Promise<M3Result> => {
     const res = await m3(req);
+    reportedProvider ??= res.provider ?? null;
     calls.push({
       step: req.step,
       tokens_in: res.usage.input + res.usage.cached,
@@ -1055,6 +1057,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
           written = { cut: run, model };
         }
         cut = written.cut;
+        reportedProvider ??= cut.llmProvider;
         voiceKey = written.model;
         pending = undefined;
         tried.add(voiceKey);
@@ -1298,6 +1301,10 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
     loop_end: loopEnd,
     voice_switches: switches,
     harness_calls: calls,
+    llm: {
+      model: config.llm.model,
+      provider: config.llm.provider ?? reportedProvider,
+    },
     selected:
       chosen === undefined
         ? null
