@@ -2465,3 +2465,117 @@ await test('review lines more than 15% past the word budget are refused; within-
     /keep this shot's lines to at most \d+ words/,
   );
 });
+
+// ---------- #151: the model names the supplied facts f1, f2, ... instead of their ids ----------
+const SUP151 = SUPPLIED.map((x, i) => ({ id: ['s1', 's2', 's3'][i] ?? '', text: x.text }));
+const NAMED = (payoff: string, extra: Fact[] = []): FactSheet => ({
+  ...SHEET,
+  payoff,
+  facts: [...BASE.map((x) => ({ ...x, source: 'supplied' as const })), ...extra, ...derivedOf()],
+});
+const env151 = { ...env, supplied: SUP151 };
+
+await test('supplied facts named f1, f2, f5: each takes the id of the supplied text, the payoff follows', () => {
+  const f = pinSupplied(structuredClone(NAMED('f2')), SUP151);
+  assert.deepEqual(
+    f.facts.map((x) => [x.id, x.source]),
+    [
+      ['s1', 'supplied'],
+      ['s2', 'supplied'],
+      ['s3', 'supplied'],
+      ['f3', 'derived'],
+      ['f4', 'derived'],
+      ['f6', 'derived'],
+    ],
+  );
+  assert.equal(f.payoff, 's2');
+  assert.deepEqual(factErrors({ ...f, yardstick: '' }, env151), []);
+  // spacing and edges do not matter, wording does
+  const spaced = structuredClone(NAMED('f4'));
+  spaced.facts[0] = { ...BASE[0], text: '  A grain of  sand is about 1 mm\nacross ' } as Fact;
+  assert.equal(pinSupplied(spaced, SUP151).facts[0]?.id, 's1');
+  const near = structuredClone(NAMED('f4'));
+  near.facts[0] = { ...BASE[0], text: 'A grain of sand is about 1 mm wide' } as Fact;
+  pinSupplied(near, SUP151);
+  assert.equal(near.facts[0].id, 'f1', 'a near match is no match');
+  assert.ok(
+    factErrors(near, env151).some((e) =>
+      /fact f1 is not one of the supplied facts/.test(String(e)),
+    ),
+  );
+});
+
+await test('supplied facts by text: a derived fact on a supplied id, or an id used twice, is not guessed', () => {
+  // a derived fact on s2 holds that id: the supplied text stays f2 and is told to use s2
+  const clash = structuredClone(NAMED('f4'));
+  clash.facts[3] = { ...(clash.facts[3] as Fact), id: 's2' };
+  pinSupplied(clash, SUP151);
+  assert.deepEqual(
+    clash.facts.map((x) => x.id),
+    ['s1', 'f2', 's3', 's2', 'f4', 'f6'],
+  );
+  const errs = factErrors(clash, env151).map(String);
+  assert.ok(
+    errs.some((e) => /fact f2 is not one of the supplied.*use s2 for this text/.test(e)),
+    errs.join('\n'),
+  );
+  assert.ok(errs.some((e) => /derived fact s2 uses the id of a supplied fact/.test(e)));
+  // f2 twice: no reference to it can be followed
+  const twice = structuredClone(NAMED('f4'));
+  twice.facts.push({ ...(BASE[1] as Fact), source: 'supplied' });
+  assert.ok(pinSupplied(twice, SUP151).facts.filter((x) => x.id === 'f2').length === 2);
+  // the model's own f-ids may also name derived facts: f1..f3 supplied, f4 and f6 derived, nothing moves but the supplied
+  const mixed = structuredClone(SHEET) as FactSheet;
+  mixed.facts = [
+    ...BASE.map((x) => ({ ...x, source: 'supplied' as const })),
+    ...SHEET.facts.filter((x) => x.source === 'derived'),
+  ];
+  mixed.payoff = 'f6';
+  pinSupplied(mixed, SUP151);
+  assert.deepEqual(
+    mixed.facts.map((x) => x.id),
+    ['s1', 's2', 's3', 'f3', 'f4', 'f6'],
+  );
+  assert.equal(mixed.payoff, 'f6');
+});
+
+await test('supplied facts named f1: the sheet is taken, with the example in the prompt showing supplied ids', async () => {
+  const swap = (id: string): string => ({ f1: 's1', f2: 's2', f5: 's3' })[id] ?? id;
+  const spine = { ...SPINE, shots: SPINE.shots.map((x) => ({ ...x, facts: x.facts.map(swap) })) };
+  const sheetOut = NAMED('f4');
+  const ok = checked({
+    facts: ['s1', 's2', 's3', 'f3', 'f4', 'f6'].map((id) => ({ id, verdict: 'ok' })),
+  });
+  const real = await readFile(
+    path.join(import.meta.dirname, '../engine/prompts/facts.txt'),
+    'utf8',
+  );
+  const { story, calls, logs } = await runWriter(
+    { ...reviewed({ shots: [] }), facts: sheetOut, spine, factcheck: ok, 'factcheck-2': ok },
+    BRIEF,
+    {},
+    { supplied: SUP151, prompt: (n) => (n === 'facts' ? real : `PROMPT ${n}`) },
+  );
+  assert.deepEqual(
+    story.facts.map((x) => x.id),
+    ['s1', 's2', 's3', 'f3', 'f4', 'f6'],
+  );
+  assert.ok(!calls.some((c) => c.step === 'facts#2'), 'accepted at the first answer');
+  assert.ok(!logs.some((l) => /facts rejected/.test(l)), logs.join('\n'));
+  const system = calls.find((c) => c.step === 'facts#1')?.system ?? '';
+  assert.match(system, /\{"id": "s1", "text"/);
+  assert.match(system, /"source": "supplied" \| "derived"/);
+  assert.ok(!system.includes('"id": "f1"'));
+  // without supplied facts the request is byte for byte the prompt's own
+  const plain = await runWriter(
+    reviewed({ shots: [] }),
+    BRIEF,
+    {},
+    { prompt: (n) => (n === 'facts' ? real : `PROMPT ${n}`) },
+  );
+  assert.ok((plain.calls.find((c) => c.step === 'facts#1')?.system ?? '').startsWith(real));
+  assert.ok(
+    real.includes('{"id": "f1", "text"') &&
+      real.includes('"source": "reference" | "brief" | "general" | "derived"'),
+  );
+});
