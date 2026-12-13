@@ -263,3 +263,22 @@ export function overrideCarries(shots, shotNotes, relined, recheck, log = () => 
   settleCarries(shots, first, (j, r) => apply(j, r, 'the label was carried in and its lines do not say it'));
   return { recarried };
 }
+
+// ---------- the order a drawing's errors are fixed in (asset_reel make) ----------
+// Runtime or syntax first (nothing else can be judged until the code runs), then layout (size, place, overlap of things, carried
+// things, off-frame), then text (spill, overlap, not said, size), then timing and motion, then finish. An error no pattern knows
+// goes after layout, before text, never last. Every error is kept; equal ranks keep the validator's order.
+const ERROR_RANKS = [
+  [0, /SyntaxError|runtime error|crashed|not defined|is not a function|forbidden browser global|nearly blank|draws nothing visible/i],
+  [1, /carried (?:across the cut|in from the shot before)|the hero "|fills only|the things in this shot are small|the reel opens on|never visible|paints its whole|solid rectangle|drawn \d+ times in one frame|anchored at \d+ places|is not anchored while talking|speech bubbles|is under R 3|in state .* it draws from|the largest subject/i],
+  [4, /after the voice starts saying|before the voice says|while its thing .* is not visible/i],
+  [3, /^(?:text|the label|label) "|^the number "|^"[^"]*" appears at|spills out|squeezed to|is only \d+ px; use at least|never says|sits on the photo|outside the picture band|under the narrator caption|not a number \(NaN\)|draws the text|the storyboard pins the real/i],
+  [4, /h\.cue\(|the change timed to|not animated|barely acts|acting beats|not deterministic|is still under way/i],
+  [5, /too slow|header|slice/i],
+];
+const errorRank = e => (ERROR_RANKS.find(([, re]) => re.test(e)) || [2])[0];
+export const orderErrors = errors => errors.map((e, i) => [e, i]).sort((a, b) => errorRank(a[0]) - errorRank(b[0]) || a[1] - b[1]).map(([e]) => e);
+
+// ---------- the simpler-drawing request (asset_reel make, shots only) ----------
+// template: engine/prompts/simpler.txt with {ERRORS} and {KEEP}; keep: one line for each thing the shot's own data says must stay
+export const simplerRequest = (template, errors, keep) => template.replace('{ERRORS}', () => orderErrors(errors).map(e => `- ${e}`).join('\n')).replace('{KEEP}', () => keep.map(k => `- ${k}`).join('\n'));

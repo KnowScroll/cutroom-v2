@@ -72,3 +72,7 @@ export function overrideCarries(
   recheck: Set<number>,
   log?: (line: string) => void,
 ): { recarried: Set<number> };
+// the errors of a drawing in the order they should be fixed (runtime, layout, unknown, text, timing and motion, finish); none dropped
+export function orderErrors(errors: string[]): string[];
+// engine/prompts/simpler.txt filled with the remaining errors (ordered) and the must-stay lines
+export function simplerRequest(template: string, errors: string[], keep: string[]): string;
