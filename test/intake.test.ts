@@ -349,6 +349,8 @@ await test('a quote of parts that are invented, out of order, gapped, partial wo
     'organs and body processes, people', // "people" is in the "Not for" sentence only
     'people, history or places', // all of it is in "Not for"
     ',  ,',
+    ',',
+    '.',
   ]) {
     const r = await covered(covers);
     assert.deepEqual([r.fit, r.asked], ['none', 2], covers);

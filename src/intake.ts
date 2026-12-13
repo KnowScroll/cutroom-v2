@@ -144,12 +144,13 @@ function findPhrase(text: string, phrase: string, from: number): number {
  * machines, devices, procedures, and any ..."). Otherwise the part that is missing (the whole quote when it is one part).
  */
 function missingPart(covers: string, text: string): string | null {
-  if (findPhrase(text, covers, 0) !== -1) return null;
+  // a part with no letter or digit (a lone ",") says nothing
   const parts = covers
     .split(',')
     .map(quoted)
-    .filter((p) => p !== '');
+    .filter((p) => /[\p{L}\p{N}]/u.test(p));
   if (parts.length === 0) return covers;
+  if (findPhrase(text, covers, 0) !== -1) return null;
   let at = 0;
   for (const part of parts) {
     const i = findPhrase(text, part, at);
