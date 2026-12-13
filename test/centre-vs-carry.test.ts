@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
+import { centreFirstNote, heroCarryOut } from '../engine/plan_checks.mjs';
 import { openStage, validateShot, type Asset, type Stage } from './fixtures/stage.ts';
 
 // cutroom-v2 #140 (DeepSeek haemoglobin run 20261213-160012, cut 4 shots 4 and 6): the plan carries the hero OUT of the shot at
@@ -118,6 +119,54 @@ await test('a carry out inside the band keeps the old rule: the last frame is ju
     errors.some((e) => /is centred at y 5\d\d at the end of the shot/.test(e)),
     errors.join('\n'),
   );
+});
+
+await test('a hero that is tiny in the band at 55% and large and high at 80% fails: the frame in the band must be full size', async () => {
+  const tiny = shotCode(
+    `if (lt < 3.5) { ${at(540, 900, 0.28)} } else if (lt < 4.4) { ${at(540, 500, 0.72)} } else { ${at(850, 500, 0.28)} }`,
+  );
+  const errors = await run(tiny);
+  const e = errors.find((x) => /carried out of this shot at y 500/.test(x));
+  assert.ok(e, errors.join('\n'));
+  assert.match(e, /too small/);
+  assert.match(e, /full size/);
+});
+
+await test('with two carried-out entries for the hero, the largest one is the place the shot must reach', async () => {
+  const small = { ...rec.carry[0], x: 300, y: 400, scale: 0.1 };
+  const errors = await run(neverCentred, { carryOut: [small, ...rec.carry] });
+  assert.ok(
+    errors.some((e) => /carried out of this shot at y 500, outside the payoff band/.test(e)),
+    errors.join('\n'),
+  );
+  assert.equal(heroCarryOut([small, ...rec.carry], hero.id)?.scale, 0.28);
+  assert.equal(heroCarryOut([{ ...small, y: Number.NaN }], hero.id), null);
+});
+
+await test('the error names the 80% time only when it is before the arrival, and a long hold moves the arrival earlier', async () => {
+  const errors = await run(neverCentred, { carryHold: 1.5 });
+  const e = errors.find((x) => /carried out of this shot/.test(x));
+  assert.ok(e, errors.join('\n'));
+  assert.match(e, /arriving by 3\.9 s/);
+  assert.doesNotMatch(e, /80%/);
+  const plain = (await run(neverCentred)).find((x) => /carried out of this shot/.test(x));
+  assert.match(plain ?? '', /or 4\.3 s \(80%\)/);
+});
+
+await test('the writer note asks only what fits: 5.4 s and 2.5 s shots, and one too short to do both', () => {
+  const long = centreFirstNote(5.4, 0.5, [850, 1000]);
+  assert.equal(long.possible, true);
+  assert.match(long.text, /still there at 55% of the shot \(3\.0 s\)/);
+  assert.match(long.text, /arriving by 4\.6 s/);
+  assert.doesNotMatch(long.text, /80%/);
+  const short = centreFirstNote(2.5, 0.5, [850, 1000]);
+  assert.equal(short.possible, true);
+  assert.match(short.text, /quick move \(about 0\.3 s\)/);
+  assert.match(short.text, /arriving by 1\.7 s/);
+  const tooShort = centreFirstNote(2, 1, [850, 1000]);
+  assert.equal(tooShort.possible, false);
+  assert.match(tooShort.text, /too short for both/);
+  assert.equal(centreFirstNote(5.4, 2).text.includes('arriving by 3.4 s'), true);
 });
 
 await stage.close();

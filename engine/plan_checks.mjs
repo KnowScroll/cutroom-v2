@@ -263,3 +263,21 @@ export function overrideCarries(shots, shotNotes, relined, recheck, log = () => 
   settleCarries(shots, first, (j, r) => apply(j, r, 'the label was carried in and its lines do not say it'));
   return { recarried };
 }
+
+// ---------- the hero carried out of a shot at a place outside its payoff band (#140) ----------
+// The stage judges the hero's centre on the payoff frames (55%, 80% and the end of the shot) that come before it reaches the carried
+// place, so the shot centres it first and moves it last. The latest arrival leaves the 0.8 s a cued change needs and the shot's hold.
+// Returns { t55, arrive, possible, text }: the sentence the shot writer gets; possible is false when the 55% frame falls after the latest arrival.
+export function centreFirstNote(dur, hold = 0, band = null) {
+  const t55 = 0.55 * dur, arrive = Math.floor((dur - Math.max(0.8, +hold || 0)) * 10) / 10, gap = arrive - t55, f = x => x.toFixed(1);
+  const lead = `That place is outside the hero's payoff band${band ? ` (centre y ${band[0]} to ${band[1]})` : ''}, so draw the hero centred in the band first, still there at 55% of the shot (${f(t55)} s), and move it to the carried place last`;
+  if (gap >= 0.5) return { t55, arrive, possible: true, text: `${lead}, arriving by ${f(arrive)} s and staying there to the last frame` };
+  if (gap > 0) return { t55, arrive, possible: true, text: `${lead}; this shot is short, so make it a quick move (about ${f(gap)} s) starting right after ${f(t55)} s, arriving by ${f(arrive)} s and staying there to the last frame` };
+  return { t55, arrive, possible: false, text: `${lead}, but this ${f(dur)} s shot is too short for both: the latest arrival (${f(arrive)} s, leaving the hold and the 0.8 s a cued change needs) is before the 55% frame (${f(t55)} s), so no frame can show the hero centred and then moved. Centre it as long as you can and arrive by ${f(Math.max(0.1, arrive))} s; the plan needs a longer shot or a carry inside the band` };
+}
+
+// the entry of a shot's carry that puts the hero (thing) on screen largest: the carry check holds the hero to it
+export function heroCarryOut(carry, id) {
+  const hs = (Array.isArray(carry) ? carry : []).filter(c => c && c.label == null && c.thing === id && Number.isFinite(+c.x) && Number.isFinite(+c.y) && +c.scale > 0);
+  return hs.length ? hs.reduce((m, c) => (+c.scale > +m.scale ? c : m)) : null;
+}

@@ -17,7 +17,7 @@ import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, vo
 import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, rateMoved, lineNoteErrors } from './writer.mjs';
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
-import { placeErrors, subjectErrors, carryLabelErrors, overrideCarries, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows } from './plan_checks.mjs';
+import { placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows } from './plan_checks.mjs';
 
 const MODEL = 'MiniMax-M3', PRICE = { in: 0.30, cached: 0.06, out: 1.20 };
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
@@ -626,10 +626,10 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
     const heroBox = hero.code && !D3MODE() ? (await page.evaluate((code, spec, kit) => window.validateAsset(code, spec, kit).box, hero.code, hero, plan.kit)) : null;
     // "subject size: off": shots may hold a quote, a map or a number instead of an asset (documentary reels), so no subject size or opening rule
     // "numbers: said": every number on screen is one the shot's lines say (stage_asset.html validateShot)
-    const sc = { hero: ck['subject size'] === 'off' ? null : hero.id, heroBox, acting: +ck['acting beat'] || 0, heroSize: range(ck['hero size']), heroWidth: range(ck['hero width']), heroCentreY: range(ck['hero centre y']), labels: ck.labels || null, uses: s.uses || [], scenery: plan.assets.filter(a => a.kind === 'scenery').map(a => a.id), carryIn: plan.shots[i - 1]?.carry || [], carryOut: s.carry || [], numbers: ck.numbers || null };
+    const sc = { hero: ck['subject size'] === 'off' ? null : hero.id, heroBox, acting: +ck['acting beat'] || 0, heroSize: range(ck['hero size']), heroWidth: range(ck['hero width']), heroCentreY: range(ck['hero centre y']), labels: ck.labels || null, uses: s.uses || [], scenery: plan.assets.filter(a => a.kind === 'scenery').map(a => a.id), carryIn: plan.shots[i - 1]?.carry || [], carryOut: s.carry || [], carryHold: +s.hold || 0, numbers: ck.numbers || null };
     // the hero carried out at a place outside its payoff band: validateShot judges the centre before the move (centre first, carry last)
-    const heroOut = sc.heroCentreY && (s.carry || []).find(c => c && c.label == null && c.thing === hero.id && c.scale > 0), outCy = heroOut && heroOut.y + (heroBox ? heroBox.oy * hero.h * heroOut.scale : 0);
-    const carryNote = heroOut && (outCy < sc.heroCentreY[0] - 20 || outCy > sc.heroCentreY[1] + 20) ? `. That place is outside the hero's payoff band (centre y ${sc.heroCentreY[0]} to ${sc.heroCentreY[1]}), so draw the hero centred in the band first, still there at 55% and 80% of the shot, and move it to the carried place last, arriving 0.8 s or more before the end` : '';
+    const heroOut = sc.heroCentreY && heroCarryOut(s.carry, hero.id), outCy = heroOut && heroOut.y + (heroBox ? heroBox.oy * hero.h * heroOut.scale : 0);
+    const carryNote = heroOut && (outCy < sc.heroCentreY[0] - 20 || outCy > sc.heroCentreY[1] + 20) ? `. ${centreFirstNote(sh.dur, s.hold, sc.heroCentreY).text}` : '';
     const validate0 = c => page.evaluate((code, shot, t, k) => window.validateShot(code, shot, t, k), c, { ...sh, code: null }, { ...tl, shots: [], photos: undefined }, sc);
     // "numbers: reference": every number written on screen must appear in the fetched reference or the brief (M3 invented values to fill a beat)
     const validateN = ck.numbers !== 'reference' ? validate0 : async c => { const res = await validate0(c); const bad = numbersNotIn((res.stats && res.stats.shown) || []); if (bad.length) { res.errors = [...res.errors, `the number(s) ${bad.map(b => `"${b}"`).join(', ')} on screen are not in the reference: show only numbers the reference states (with their unit), or leave the number out`]; res.ok = false; } return res; };
