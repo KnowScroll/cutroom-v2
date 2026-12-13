@@ -1317,8 +1317,12 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       for (let i = 0; i < pans.length; i++) for (let j = i + 1; j < pans.length; j++) if (area(pans[i], pans[j]) > 0.15 * Math.min(size(pans[i]), size(pans[j])))
         texts.set(`poverlap:${Math.round(pans[i].y0 / 40)}:${Math.round(pans[j].y0 / 40)}`, `two panels overlap at lt=${t.toFixed(2)}s (y ${Math.round(pans[i].y0)} to ${Math.round(pans[i].y1)} and y ${Math.round(pans[j].y0)} to ${Math.round(pans[j].y1)}): show one panel at a time in each place, replacing the old one, or stack them with a gap`);
       const tx = TRACK.texts.filter(x => x.alpha > 0.3 && x.text.trim() && x.scale >= 0.9);
+      // an overlap with a text that should have faded: the shot's other texts are faded out in this frame but this one is at full opacity
+      // (it sets ctx.globalAlpha itself instead of multiplying the fade's alpha), so say so
+      const stale = (p, q) => { const gone = TRACK.texts.filter(x => x.alpha <= 0.05 && x.text.trim() && x.size >= 12 && x.x1 > 0 && x.x0 < W && x.y1 > 0 && x.y0 < H && x.text !== p.text && x.text !== q.text), sm = [p, q].sort((a, b) => size(a) - size(b))[0];
+        return gone.length && sm.alpha >= 0.95 ? `. If "${sm.text}" belongs to what fades out here: ${[...new Set(gone.map(x => `"${x.text.trim()}"`))].slice(0, 3).join(', ')} are drawn in this frame at opacity 0, but "${sm.text}" is at full opacity, so it ignores the fade (a ctx.globalAlpha = ... inside the faded group replaces the group's alpha): set ctx.globalAlpha = (its own alpha) * (the group's fade alpha), never just its own` : ''; };
       for (let i = 0; i < tx.length; i++) for (let j = i + 1; j < tx.length; j++) if (tx[i].text !== tx[j].text && !(tx[i].aid && tx[i].aid === tx[j].aid) && area(tx[i], tx[j]) > 0.2 * Math.min(size(tx[i]), size(tx[j])))
-        texts.set(`toverlap:${tx[i].text}|${tx[j].text}`, `text "${tx[i].text}" overlaps text "${tx[j].text}" at lt=${t.toFixed(2)}s: give each line its own space (measure them and place them apart)${[tx[i], tx[j]].filter(keptLabel).map(x => keptNote(`the label "${x.text}"`)).join('')}`);
+        texts.set(`toverlap:${tx[i].text}|${tx[j].text}`, `text "${tx[i].text}" overlaps text "${tx[j].text}" at lt=${t.toFixed(2)}s: give each line its own space (measure them and place them apart)${stale(tx[i], tx[j])}${[tx[i], tx[j]].filter(keptLabel).map(x => keptNote(`the label "${x.text}"`)).join('')}`);
       // identity and the caption band (on the drawn part of each thing): one character drawn twice, words under the narrator caption;
       // then the overlaps. 2D reels only: 3D staging has its own checks (stage3d.js), and these were never replayed on 3D shots
       for (const a of TRACK.assets) if (shows(a)) seenIds.add(a.id);
@@ -1407,6 +1411,8 @@ window.validateShot = (code, shot, tl, ck = {}) => {
         const fix = side === 'in' ? 'draw it exactly so from lt = 0, already in place with no entrance, and change it only after that' : 'keep it exactly so through the last frame';
         const pOf = a => { if (!a.ps) { try { a.ps = JSON.parse(a.sig || '{}'); } catch { a.ps = {}; } } return a.ps; }, same = (v, w) => (typeof w === 'number' ? Math.abs(+v - w) <= 0.05 * Math.max(1, Math.abs(w)) : String(v).toLowerCase() === String(w).toLowerCase());
         const wordsOf = s => String(s).toLowerCase().split(/\s+/).filter(Boolean), mid = b => [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+        // a carried label drawn mid-entrance (a pop-in at scale 0.6, a fade-in) is the usual miss: name it
+        const entering = ws => { const x = T.texts.find(x => x.text.trim() && (x.scale < 0.9 || x.alpha <= 0.02) && wordsOf(x.text).some(w => ws.includes(w))); return x ? ` ("${x.text.trim()}" is drawn at scale ${x.scale.toFixed(2)}, opacity ${x.alpha.toFixed(2)}: an entrance still running; pass an entrance time already past its end (k = 1) for a label carried in)` : ''; };
         for (const c of list) {
           const op = c.alpha == null ? 1 : +c.alpha, ops = op < 1 ? `, opacity ${op}` : '';
           // a label's words may be drawn as several texts (a counter's value and its unit, a wrapped line): the nearest that hold them
@@ -1414,7 +1420,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
             for (const x of T.texts.filter(x => x.alpha > 0.02 && x.scale >= 0.9 && dist(x) < 200 && wordsOf(x.text).some(w => left.has(w))).sort((p, q) => dist(p) - dist(q))) if (wordsOf(x.text).some(w => left.has(w))) { got.push(x); wordsOf(x.text).forEach(w => left.delete(w)); }
             const box = got.length ? { x0: Math.min(...got.map(x => x.x0)), x1: Math.max(...got.map(x => x.x1)), y0: Math.min(...got.map(x => x.y0)), y1: Math.max(...got.map(x => x.y1)) } : null, al = got.length ? Math.min(...got.map(x => x.alpha)) : 0;
             const bad = left.size ? [] : [dist(box) > 60 && `at x ${Math.round(mid(box)[0])}, y ${Math.round(mid(box)[1])}`, Math.abs(al - op) > 0.25 && `at opacity ${al.toFixed(2)}`].filter(Boolean);
-            if (left.size || bad.length) texts.set(`carry:${side}:label:${ws.join(' ')}`, `the label "${c.label}" is carried across the cut at x ${c.x}, y ${c.y}${ops} (${how}), but ${at} ${left.size ? 'does not show it in full' : `shows it ${bad.join(', ')}`}: ${fix}`); continue; }
+            if (left.size || bad.length) texts.set(`carry:${side}:label:${ws.join(' ')}`, `the label "${c.label}" is carried across the cut at x ${c.x}, y ${c.y}${ops} (${how}), but ${at} ${left.size ? 'does not show it in full' : `shows it ${bad.join(', ')}`}${left.size ? entering(ws) : ''}: ${fix}`); continue; }
           const id = [c.look?.which, c.look?.who].find(v => v != null), all = T.assets.filter(a => a.id === c.thing && a.alpha > 0.02 && shows({ ...a, alpha: 1 }));
           const mine = all.filter(a => id == null || [pOf(a).which, a.who].some(v => v != null && same(v, id))).sort((p, q) => Math.hypot(p.cx - c.x, p.cy - c.y) - Math.hypot(q.cx - c.x, q.cy - c.y));
           const a = mine[0], name = `"${c.thing}"${id != null ? ` (${id})` : ''}`, plan = `at x ${c.x}, y ${c.y}, scale ${c.scale}${ops}`, k = `carry:${side}:${c.thing}:${id}`;
@@ -1437,9 +1443,13 @@ window.validateShot = (code, shot, tl, ck = {}) => {
         for (let tt = 0.05; tt < sh.dur - 0.02; tt += 0.1) { const f = frameAt(tt); if (f) scan.push(f); }
         // a label or number lands with its words: on screen by 0.5 s after the voice has said them. A counter counts from its first
         // value, and only words that stay (3 checked frames) are judged, not the values a counter rolls through
-        const first = new Map(), seen = new Map(); scan.forEach((f, i) => { for (const t of new Set(f.texts.map(x => x.text.trim()))) { if (!first.has(t)) first.set(t, i); seen.set(t, (seen.get(t) || 0) + 1); } });
+        const first = new Map(), seen = new Map(), early = new Map(), norm = t => t.trim().toLowerCase().replace(/\s+/g, ' '); scan.forEach((f, i) => { for (const t of new Set(f.texts.map(x => x.text.trim()))) { if (!first.has(t)) first.set(t, i); seen.set(t, (seen.get(t) || 0) + 1); } });
+        // the same words in another case or place (a unit over a column, then again under the big number) are one label: if any form of it
+        // was on screen by the due time (and stayed 3 checked frames), a later form is not late. A label never shown on time still is
+        for (const [text, i0] of first) if (seen.get(text) >= 3) early.set(norm(text), Math.min(early.has(norm(text)) ? early.get(norm(text)) : Infinity, scan[i0].t));
         for (const [text, i0] of first) {
           const w = seen.get(text) >= 3 && labelWord(text, said, nums); if (!w) continue; const due = w.e + 0.5; if (due >= sh.dur - 0.05) continue;
+          if (early.get(norm(text)) <= due) continue;
           const sk = skel(text), has = f => !!f && f.texts.some(x => x.text.trim() === text || (sk.includes('#') && skel(x.text) === sk));
           let i = i0; while (i > 0 && sk.includes('#') && has(scan[i - 1])) i--;
           if (scan[i].t <= due || has(frameAt(due))) continue;
