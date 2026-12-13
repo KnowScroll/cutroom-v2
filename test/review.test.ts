@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { z } from 'zod';
 import { runCut, type CutResult } from '../src/engine.ts';
 import { createM3 } from '../src/minimax.ts';
-import type { Gate, ShippedStep } from '../src/record.ts';
+import { mustFixNotes, type Gate, type ShippedStep } from '../src/record.ts';
 import { rereviewCut } from '../src/rereview.ts';
 import { reviewCut, type ReviewResult } from '../src/review.ts';
 import { startFakeMiniMax, type Step } from './fixtures/fake-minimax.ts';
@@ -636,4 +636,108 @@ await test('a fact error whose true part restates the claim is asked once more; 
   assert.equal(fine.bodies.length, 1);
   assert.deepEqual(ok(fine.result).restated, []);
   assert.equal(ok(fine.result).review.first_fact_errors, undefined, 'only kept after a re-ask');
+});
+
+// Job 6 (20261213-141647): the review twice returned template_patch entries without "reason" and the job died (#129).
+const patchOf = (o: Record<string, unknown>): Record<string, unknown> => ({
+  section: 'shots',
+  op: 'append',
+  text: 'Keep every row inside x 60-1020.',
+  ...o,
+});
+
+await test('a missing, null or blank reason gets a default and the entry stays, with no second ask (#129)', async () => {
+  const sent = {
+    ...valid,
+    template_patch: [patchOf({}), patchOf({ reason: null }), patchOf({ reason: '  ' })],
+  };
+  const { result, bodies } = await review([answer(sent)]);
+  const r = ok(result);
+  assert.equal(bodies.length, 1);
+  assert.deepEqual(
+    r.review.template_patch?.map((p) => p.reason),
+    ['no reason given', 'no reason given', 'no reason given'],
+  );
+  assert.equal(r.review.unusable_patches, undefined);
+  const named = await review([answer({ ...valid, template_patch: [patchOf({ reason: 'edge' })] })]);
+  assert.equal(ok(named.result).review.template_patch?.[0]?.reason, 'edge');
+});
+
+await test('an unusable patch entry is asked once; a usable second answer is kept whole (#129)', async () => {
+  const bad = { ...valid, template_patch: [patchOf({ op: 'replace' }), patchOf({ text: ' ' })] };
+  const { result, bodies } = await review([answer(bad), answer(valid)]);
+  const r = ok(result);
+  assert.equal(bodies.length, 2);
+  const [, retry] = bodies;
+  assert.ok(retry !== undefined);
+  assert.match(
+    lastUser(retry),
+    /^Not usable: template_patch cannot be used: .*template_patch\[0\]: is a replace without old; template_patch\[1\]: has no text/s,
+  );
+  assert.equal(r.review.template_patch?.length, 1);
+  assert.equal(r.review.unusable_patches, undefined);
+});
+
+await test('an entry still unusable in the second answer is left out, recorded, and still blocks approval (#129)', async () => {
+  const entries = [
+    patchOf({ reason: 'ok' }),
+    { section: 'shots', op: 'delete', text: 'x', reason: 'r' },
+    patchOf({ section: '' }),
+    'not an object',
+  ];
+  // approve true and nothing else wrong: the unusable entries alone keep the cut unapproved
+  const sent = { ...approved, template_patch: entries };
+  const { result, bodies, outDir } = await review([answer(sent), answer(sent)], [], cut, []);
+  const r = ok(result);
+  assert.equal(bodies.length, 2, 'asked once, not forever');
+  assert.equal(r.review.template_patch?.length, 1);
+  assert.equal(r.review.unusable_patches?.length, 3);
+  assert.deepEqual(r.review.unusable_patches[0]?.entry, entries[1]);
+  assert.match(r.review.unusable_patches[1]?.problem ?? '', /template_patch\[2\]: has no section/);
+  assert.equal(r.review.approve, true);
+  assert.deepEqual(mustFixNotes(r.review), ['template patch']);
+  const file = JSON.parse(await readFile(path.join(outDir, 'review-1.json'), 'utf8')) as {
+    unusable_patches: unknown[];
+  };
+  assert.equal(file.unusable_patches.length, 3);
+
+  // only unusable entries, no usable one: still a template patch for approval
+  const only = { ...approved, template_patch: [entries[1]] };
+  const o = ok((await review([answer(only), answer(only)], [], cut, [])).result);
+  assert.deepEqual(o.review.template_patch, []);
+  assert.deepEqual(mustFixNotes(o.review), ['template patch']);
+  // the model cannot send the record itself
+  const forged = { ...approved, unusable_patches: [] };
+  assert.equal(
+    ok((await review([answer(forged)], [], cut, [])).result).review.unusable_patches,
+    undefined,
+  );
+});
+
+await test('a malformed approve, scores, notes or fact_errors is still refused, even beside a tolerated patch (#129)', async () => {
+  const lenient = [patchOf({})];
+  for (const [what, body, why] of [
+    ['approve', { ...valid, approve: 'yes' }, /approve/],
+    ['scores', { ...valid, scores: { ...valid.scores, hook: 9 } }, /scores\.hook/],
+    ['notes', { ...valid, notes: { shots: { '9': 'x' } } }, /shots are 1 to 2/],
+    ['notes type', { ...valid, notes: { shots: { '1': 5 } } }, /notes/],
+    ['fact_errors', { ...valid, fact_errors: 'one' }, /fact_errors/],
+  ] as const) {
+    const sent = { ...body, template_patch: lenient };
+    const { result } = await review([answer(sent)]);
+    assert.ok(result instanceof Error, what);
+    assert.match(result.message, new RegExp(`no usable answer twice: .*${why.source}`, 's'), what);
+  }
+});
+
+await test('null or blank optional fields are absent, never a refusal (#129)', async () => {
+  const sent = {
+    ...valid,
+    template_patch: null,
+    severity: null,
+    notes: { ...valid.notes, lines: { '1': [{ who: 'narrator', text: 'x', tone: null }] } },
+  };
+  const r = ok((await review([answer(sent)])).result);
+  assert.equal(r.review.template_patch, undefined);
+  assert.equal(r.review.notes.lines?.['1']?.[0]?.tone, undefined);
 });
