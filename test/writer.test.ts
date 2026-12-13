@@ -1094,7 +1094,10 @@ await test('one why: few steps that are each shown and explained, linked by so o
 await test('one why: the spine and script steps are told so, with fewer steps in a shorter reel; other templates are not', async () => {
   const paced = { story: 'one why', 'steps at most': '3', 'words per second': '2.1' };
   const spineAt = async (checks: Record<string, string>, seconds: number, budget: number) => {
-    const answers = { facts: SHEET, spine: { ...SPINE, why: 'atoms are small' } };
+    const answers: Record<string, unknown> = {
+      facts: SHEET,
+      spine: { ...SPINE, why: 'atoms are small' },
+    };
     const calls: { step: string; system: string; user: string }[] = [];
     await assert.rejects(
       runWriter(answers, BRIEF, checks, {
@@ -1103,7 +1106,7 @@ await test('one why: the spine and script steps are told so, with fewer steps in
         range: () => [6, 10],
         m3: (step, system, messages) => {
           calls.push({ step, system, user: JSON.stringify(messages[0]) });
-          const answer = answers[step.replace(/#\d+$/, '') as keyof typeof answers];
+          const answer = answers[step.replace(/#\d+$/, '')];
           return answer ? Promise.resolve(JSON.stringify(answer)) : Promise.reject(new Error(step));
         },
       }),
