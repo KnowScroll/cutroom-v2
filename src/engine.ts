@@ -81,6 +81,16 @@ export interface CutResult {
   passingSteps: string[];
 }
 
+/** `until: 'stills'` stops the engine after one still per shot and a contact sheet (--until stills, #146). What it leaves: the stills and the contact sheet, and what the invocations so far spent (the continuation counts it). */
+export interface StillsResult {
+  kind: 'stills';
+  cut: number;
+  files: string[];
+  sheet: string;
+  voiceModelId: string;
+  spent: Spent;
+}
+
 export interface VoiceRefused {
   kind: 'voice_refused';
   model: VoiceModelKey;
@@ -115,6 +125,18 @@ const Summary = z.object({
   llm_usd: z.number(),
   speech_usd: z.number(),
   music_usd: z.number(),
+});
+
+const StillsFile = z.object({
+  files: z.array(z.string()).min(1),
+  sheet: z.string(),
+  voice_model: z.string(),
+  input_tokens: z.number(),
+  cached_tokens: z.number(),
+  output_tokens: z.number(),
+  llm_usd: z.number(),
+  speech_usd: z.number(),
+  wall_s: z.number(),
 });
 
 const Timeline = z.object({
@@ -641,7 +663,13 @@ function llmEnv(env: NodeJS.ProcessEnv, llm: Llm): void {
  * Run the engine for one cut under var/engine.lock. A voice refusal returns `VoiceRefused` (no rerun); any other
  * non-zero exit reruns the same command once (the engine resumes); a second failure throws with the log tail.
  */
-export async function runCut(opts: RunCutOptions): Promise<CutResult | VoiceRefused> {
+export async function runCut(
+  opts: RunCutOptions & { until: 'stills' },
+): Promise<StillsResult | VoiceRefused>;
+export async function runCut(opts: RunCutOptions): Promise<CutResult | VoiceRefused>;
+export async function runCut(
+  opts: RunCutOptions & { until?: 'stills' },
+): Promise<CutResult | StillsResult | VoiceRefused> {
   const { config, runDir, cut } = opts;
   const lockFile = path.join(config.varDir, 'engine.lock');
   const logPath = path.join(runDir, `engine-${String(cut)}.log`);
@@ -664,6 +692,7 @@ export async function runCut(opts: RunCutOptions): Promise<CutResult | VoiceRefu
   if (cut !== 1) args.push('--cut', String(cut));
   if (opts.notesFile !== undefined) args.push('--apply-notes', opts.notesFile);
   if (opts.factsFile !== undefined) args.push('--facts-file', opts.factsFile);
+  if (opts.until !== undefined) args.push('--until', opts.until);
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     CUTROOM_VAR: config.varDir,
@@ -711,6 +740,23 @@ export async function runCut(opts: RunCutOptions): Promise<CutResult | VoiceRefu
       const { code } = await runEngineOnce(args, env, logPath, held, state);
       if (stopping()) return await untilExit;
       const thisRun = readFileSync(logPath, 'utf8').slice(before);
+      if (code === 0 && opts.until === 'stills') {
+        const stills = await readJson(path.join(runDir, 'reel-stills.json'), StillsFile);
+        await setAsideCalls(runDir, `calls-${String(cut)}-stills.json`);
+        return {
+          kind: 'stills',
+          cut,
+          files: stills.files,
+          sheet: stills.sheet,
+          voiceModelId: stills.voice_model,
+          spent: {
+            usd: earlier.usd + stills.llm_usd + stills.speech_usd,
+            tokensIn: earlier.tokensIn + stills.input_tokens + stills.cached_tokens,
+            tokensOut: earlier.tokensOut + stills.output_tokens,
+            wallS: earlier.wallS + stills.wall_s,
+          },
+        };
+      }
       if (code === 0) {
         const result = await parseOutputs(runDir, cut, logPath);
         // The summary already counts these calls. Left in place, the next invocation would re-count them as lost

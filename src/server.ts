@@ -169,7 +169,8 @@ async function status(res: ServerResponse, o: ServerOptions, job: Job): Promise<
   }
   sendJson(res, 200, {
     id: job.id,
-    status: job.status,
+    // a run waiting for its stills (made with the CLI's --stills, never through this API) keeps the documented values
+    status: job.status === 'waiting' ? 'running' : job.status,
     stage: job.stage,
     created: job.created,
     started: job.started,

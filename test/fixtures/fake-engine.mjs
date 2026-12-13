@@ -19,6 +19,7 @@
 //   FAKE_ENGINE_LINES_KEPT=<shots>  line-noted shots whose kept code passes against the new lines (the real engine's line)
 //   FAKE_ENGINE_CALL_MODEL=<id>     the model named in calls.json (default: none, like a file written before #135)
 //   FAKE_ENGINE_CALL_COST=<usd>     the cost the service reported for the calls.json call (cost_usd)
+//   --until stills                  stop after the stills (no music, no reel), as the engine does
 //   FAKE_ENGINE_FLAT_FRAMES=<cuts>  a reel of one flat colour (fails frame gates); otherwise a moving picture that passes
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -165,6 +166,27 @@ for (const id of workAssets) {
 }
 ensure('shot_1.js', `// shot 1 (cut ${cut})`);
 ensure('shot_2.js', `// shot 2 (cut ${cut})`);
+
+// --until stills (#146): the stills and the contact sheet, then stop before any music or video; the voice is "paid" here
+if (flag('--until') === 'stills') {
+  const stills = `${out}-stills`;
+  fs.mkdirSync(stills, { recursive: true });
+  const files = ['shot-01.jpg', 'shot-02.jpg'].map((f) => path.join(stills, f));
+  for (const f of [...files, path.join(stills, 'contact-sheet.jpg')]) write(f, 'a still');
+  write(`${out}-stills.json`, {
+    files,
+    sheet: path.join(stills, 'contact-sheet.jpg'),
+    voice_model: `fake/${voice}`,
+    input_tokens: 4000,
+    cached_tokens: 100,
+    output_tokens: 500,
+    llm_usd: 0.005,
+    speech_usd: 0.002,
+    wall_s: 1,
+  });
+  log('stopped after the stills (--until stills): 2 stills and the contact sheet');
+  process.exit(0);
+}
 
 if (notesFile) {
   const notes = JSON.parse(fs.readFileSync(notesFile, 'utf8'));

@@ -31,11 +31,39 @@ node src/cli.ts make "Why is Point Nemo so remote?" --template globe-zoom-explai
 
 `make` runs in the foreground, prints progress, and ends with the run folder and the report path. Exit code 0 means the job is done; 1 means it failed (the error is printed).
 
+### Approve the look before the video is made
+
+A reel costs most of its money after the drawing: the music and the render. To see the look first, add `--stills`. It is off by default, and the HTTP API never sets it.
+
+```sh
+node src/cli.ts make "How does a microwave oven actually heat your food?" --stills
+```
+
+The run does the intake, script, voice, plan and drawing, then stops. It saves one full-size still per shot (at the cue word plus 0.8 s, the moment the review looks at; 55% of the shot when it has no cue) and a contact sheet with the shot numbers, prints their paths and the cost so far, and ends with the line to continue. No music is bought and no video is made.
+
+```
+contact sheet: ...\runs\<id>\reel-stills\contact-sheet.jpg
+still: ...\runs\<id>\reel-stills\shot-01.jpg
+cost so far: $0.214
+to finish this run from its saved work: cutroom continue <id>
+```
+
+Open the sheet. If you like the look, finish the same run:
+
+```sh
+node src/cli.ts continue <id>
+```
+
+`continue` takes the script, voice, plan, kit, assets and shots from the run's checkpoints, buys the music, renders, and then the normal review and fix rounds follow. The cost so far is counted in the job's total as "earlier attempts". The voice is made before the stop (it is needed for the timing) and kept in `$CUTROOM_VAR/cache/voice`, so it costs once. If you do not like the look, start a new `make`; a waiting run costs nothing more and is left as it is.
+
+A run waiting for you has `status: waiting` and `stage: stills` (`status <id>`). It is not failed and not done, and `serve` never takes it or resumes it at start. The HTTP API shows such a run as `running` at stage `stills` and has no result for it.
+
 Other commands:
 
 | command                       | what it does                                                                        |
 | ----------------------------- | ----------------------------------------------------------------------------------- |
 | `node src/cli.ts status <id>` | Prints the job's status, stage, error and folder.                                   |
+| `node src/cli.ts continue <id>` | Finishes a run that is waiting for its stills (`make --stills`).                  |
 | `node src/cli.ts sync`        | Brings `$CUTROOM_VAR/templates` in line with `templates/` and prints what changed.  |
 | `node src/cli.ts serve`       | Starts the HTTP API and the queue worker.                                           |
 
@@ -202,6 +230,7 @@ $CUTROOM_VAR/
       run.json                  the full record (design §7): every cut, gate, review, round, voice switch, cost
       job.json                  status, stage, timestamps, error (what the API's status route reads)
       reel-v<n>/reel.mp4        cut n: 1080x1920, 30 fps, AAC; the selected one is named in report.md
+      reel-stills/              only with `make --stills`: shot-<k>.jpg and contact-sheet.jpg
       reel-v<n>/CREDITS.md      the sources and licences used in that cut
       reel-v<n>/audio.json      voice and music measures (pitch spread, music fit, voice over music)
       review-<n>/shot<k>.jpg    the frames the review looked at

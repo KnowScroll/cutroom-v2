@@ -13,6 +13,7 @@ import https from 'node:https';
 import http from 'node:http';
 import { resolveLlm, mergeUsage, llmBody, llmHeaders, llmUsd, llmHttpError } from './llm.mjs';
 import { report } from './cost_report.mjs';
+import { saveStills } from './stills.mjs';
 import { pathToFileURL } from 'node:url';
 import { HERE, VAR, TEMPLATE_DIR, SR, log, sha1, clamp, slugify, stamp, run, pool, withRetry, loadKeys, decodeMono, trimSilence, renderVideo, addSfx, writeWavStereo, extractJson, extractCode, launchStage, BANNED } from './lib.mjs';
 import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, voiceRate, recordRate, voiceCheck, wordTimes, MUSIC_FEELS, pickMusic, mixReel } from './audio.mjs';
@@ -833,6 +834,13 @@ async function main() {
       await pool(plan.shots.map((s, i) => [s, i]).filter(([s]) => !s.code).map(([, i]) => async () => { try { await makeShot(plan, stage, tl, i); if (plan.shots[i].code) ckSave(`shot_${i + 1}.js`, plan.shots[i].code); } catch (e) { if (e.fatal) throw e; log(`shot ${i + 1} failed (${e.message.slice(0, 80)}); will retry`); } }), 10); // all at once
     // a shot no attempt could draw is blank in the reel: never silent, and the harness's shipped_failing gate counts it (QC4 Jupiter shot 3: 10 s of black)
     plan.shots.forEach((s, i) => { if (!s.code) log(`shot${i + 1}: no attempt passed every check and none runs; the shot ships blank (it failed: ${(shotErrors[i] || ['no code']).slice(0, 2).join('; ').replace(/\s+/g, ' ').slice(0, 200)})`); });
+    // --until stills: one still per shot at its payoff and a contact sheet, then stop: no music is bought and no video is rendered. The voice is
+    // already made and cached (var/cache/voice), so the continuation takes it from there for free; the harness reads <out>-stills.json
+    if (flag('--until') === 'stills') {
+      const st = await saveStills(timeline(plan), `${base}-stills`, stage), costs = report({ brief, template: TPL.name, model: LLM.model, calls }); fs.writeFileSync(`${base}-cost.txt`, costs + '\n');
+      fs.writeFileSync(`${base}-stills.json`, JSON.stringify({ files: st.files, sheet: st.sheet, voice_model: voiceModel(VM).id, ...(calls.find(c => c.provider) ? { provider: calls.find(c => c.provider).provider } : LLM.provider ? { provider: LLM.provider } : {}), input_tokens: calls.reduce((a, c) => a + c.input_tokens, 0), cached_tokens: calls.reduce((a, c) => a + c.cached, 0), output_tokens: calls.reduce((a, c) => a + c.output_tokens, 0), llm_usd: +cost().toFixed(4), speech_usd: +speechUsd.toFixed(5), wall_s: +((performance.now() - T0) / 1000).toFixed(0) }, null, 2));
+      console.log(costs); log(`stopped after the stills (--until stills): ${st.files.length} stills and the contact sheet ${st.sheet}`); return;
+    }
     if (NOTES_FILE) { tl = await applyNotes(plan, stage, JSON.parse(fs.readFileSync(path.resolve(NOTES_FILE), 'utf8')), dir); }
     else tl = await produce(plan, dir);
     for (let r = 1; r <= (NOTES_FILE ? 0 : rounds); r++) {

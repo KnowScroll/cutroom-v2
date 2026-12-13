@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { MaxSeconds, SuppliedFacts, orderProblems, storedResearch } from './contract.ts';
 import { loadConfig, requireApiToken } from './config.ts';
-import { runJob } from './job.ts';
+import { continueStills, runJob, type StillsWaiting } from './job.ts';
 import { createM3 } from './minimax.ts';
 import { startWorker } from './queue.ts';
 import { rereviewCut } from './rereview.ts';
@@ -24,7 +24,8 @@ const originalsDir = path.resolve(import.meta.dirname, '..', 'templates');
 const usage = `cutroom: turn a request into a vertical reel
 
 Usage:
-  cutroom make "<request>" [--template <kind>] [--seconds <n>] [--max-seconds <n>] [--facts <file.json>] [--research true|false]
+  cutroom make "<request>" [--template <kind>] [--seconds <n>] [--max-seconds <n>] [--facts <file.json>] [--research true|false] [--stills]
+  cutroom continue <id>
   cutroom serve
   cutroom status <id>
   cutroom review <run-folder> --cut <n>
@@ -32,6 +33,8 @@ Usage:
 
 Commands:
   make     run one job in the foreground; prints the run folder and the report path
+           --stills stops after one still per shot (no music, no video) so you can approve the look
+  continue finish a run that is waiting for its stills, from its saved work; nothing paid for is bought again
   serve    the HTTP API and the queue worker (CUTROOM_HOST:CUTROOM_PORT, needs CUTROOM_API_TOKEN)
   status   print a job's status, stage and error
   review   review finished cut <n> of a recorded run again; writes review-<n>-rerun.json beside the originals, keeps them
@@ -47,6 +50,7 @@ async function make(args: string[]): Promise<number> {
       'max-seconds': { type: 'string' },
       facts: { type: 'string' },
       research: { type: 'string' },
+      stills: { type: 'boolean' },
     },
     allowPositionals: true,
   });
@@ -106,16 +110,32 @@ async function make(args: string[]): Promise<number> {
       ...(seconds === undefined ? {} : { seconds }),
       ...order.data,
       ...storedResearch({ facts: order.data.facts, research }),
+      ...(values.stills === true ? { stills: true } : {}),
     },
     m3,
     log: (line) => process.stdout.write(`${line}\n`),
   });
+  if ('kind' in run) return printStills(run);
   const folder = runDir(config.varDir, run.id);
   process.stdout.write(`run folder: ${folder}\nreport: ${path.join(folder, 'report.md')}\n`);
   if (run.status === 'failed') {
     process.stderr.write(`job failed: ${run.error ?? 'no error recorded'}\n`);
     return 1;
   }
+  return 0;
+}
+
+function printStills(run: StillsWaiting): number {
+  process.stdout.write(
+    `${[
+      'stopped at the stills: no music bought, no video made',
+      `run: ${run.id} (waiting for your approval)`,
+      `contact sheet: ${run.sheet}`,
+      ...run.files.map((f) => `still: ${f}`),
+      `cost so far: $${run.usd.toFixed(3)}`,
+      `to finish this run from its saved work: cutroom continue ${run.id}`,
+    ].join('\n')}\n`,
+  );
   return 0;
 }
 
@@ -130,6 +150,34 @@ function m3Of(config: ReturnType<typeof loadConfig>): ReturnType<typeof createM3
     ...(endpoint === undefined || endpoint === '' ? {} : { endpoint }),
     log: (line) => process.stderr.write(`${line}\n`),
   });
+}
+
+async function continueRun(args: string[]): Promise<number> {
+  const id = args[0];
+  if (id === undefined || !JOB_ID.test(id)) {
+    process.stderr.write('continue: usage: cutroom continue <id>\n');
+    return 2;
+  }
+  const config = loadConfig();
+  let run;
+  try {
+    run = await continueStills({
+      config,
+      id,
+      m3: m3Of(config),
+      log: (line) => process.stdout.write(`${line}\n`),
+    });
+  } catch (e) {
+    process.stderr.write(`continue: ${e instanceof Error ? e.message : String(e)}\n`);
+    return 1;
+  }
+  const folder = runDir(config.varDir, run.id);
+  process.stdout.write(`run folder: ${folder}\nreport: ${path.join(folder, 'report.md')}\n`);
+  if (run.status === 'failed') {
+    process.stderr.write(`job failed: ${run.error ?? 'no error recorded'}\n`);
+    return 1;
+  }
+  return 0;
 }
 
 async function review(args: string[]): Promise<number> {
@@ -192,6 +240,9 @@ async function status(args: string[]): Promise<number> {
     return 1;
   }
   process.stdout.write(`${job.id}\nstatus: ${job.status}\nstage: ${job.stage}\n`);
+  if (job.status === 'waiting') {
+    process.stdout.write(`waiting for your approval of the stills: cutroom continue ${job.id}\n`);
+  }
   if (job.error !== null) process.stdout.write(`error: ${job.error}\n`);
   process.stdout.write(`folder: ${runDir(config.varDir, id)}\n`);
   return job.status === 'failed' ? 1 : 0;
@@ -227,6 +278,8 @@ async function serve(): Promise<number> {
 const [command, ...rest] = process.argv.slice(2);
 if (command === 'make') {
   process.exitCode = await make(rest);
+} else if (command === 'continue') {
+  process.exitCode = await continueRun(rest);
 } else if (command === 'serve') {
   process.exitCode = await serve();
 } else if (command === 'status') {
