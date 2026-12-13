@@ -5,4 +5,5 @@ THIS TEMPLATE IS SPOKEN SLOWLY (these rules win over the general ones above)
 - Show before you name: "It rides on this: haemoglobin."
 - A shot that stays on the last shot's subject goes deeper into it: what changed, why, what that means for the question. Never a side fact, never "also" or "another".
 - The last shot answers the opening question in the question's own words.
-- A chart shot says what it is a picture of, then what going right means, then what going up means, then what the dot does: one short line for each step, and nothing the viewer has not seen happen.
+- When a step begins in a new place, its first line says that place's name in one or two plain words ("in your lungs", "inside the handle"). The strip along the top may only show names the script says.
+- A chart shot (beat "picture") says what it is a picture of, then what going right means, then what going up means, then what the dot does: one short line for each step, and nothing the viewer has not seen happen.

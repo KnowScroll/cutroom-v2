@@ -279,6 +279,10 @@ function wordsProblem(t, words, chars, source, where) {
   if (nums.length) E.push(`${where} "${t}" has the number ${nums.join(', ')}, which neither the script nor the facts state`);
   return E;
 }
+// an idea that asks for a chart in words ("a line graph of...", "draw a chart", "the x axis"), not one that only has the word ("rather than
+// as a chart", "no axes", "the two axes of the gearbox")
+const CHART_ASKED = /\b(?:line|bar|pie) (?:graph|chart)s?\b|\b(?:graph|chart)s? (?:of|shows?|showing|with|plots?|draws?|appears?)\b|\b(?:draw|show|plot|add|animate)(?:s|ing)? (?:a|an|the|its) (?:[\w-]+ )?(?:graph|chart)\b|\b[xy][- ]axis\b|\bcurve on (?:a|the) (?:graph|chart)\b|\bh\.(?:graph|chart)\b/gi;
+const asksForChart = idea => [...String(idea || '').matchAll(CHART_ASKED)].some(m => !/\b(?:no|not|never|without|rather than|instead of)\b[^.;:]{0,30}$/i.test(m.input.slice(0, m.index)));
 const CHART_SHAPES = ['rise', 'fall', 's-curve', 'levels-off', 'speeds-up', 'dies-away', 'hump'];
 // problems with the charts the plan declares: shots[i].chart = {x: {name, low, high, places?}, y: {name, low, high}, lines: [{name?, shape
 // or points, mid?, colour?}], dot?}. lines: the script's words (all shots); facts: the fact sheet's texts; max: charts per Reel
@@ -287,7 +291,7 @@ export function chartErrors(shots, { lines = [], facts = [], max = 2 } = {}) {
   const n = shots.filter(s => s?.chart).length; if (n > max) E.push(`${n} shots have a chart, at most ${max}: show the thing itself doing it in the others`);
   shots.forEach((s, i) => {
     const at = `shot ${i + 1}'s chart`, c = s?.chart;
-    if (!c) { if (/\b(?:(?:line |bar )?(?:graph|chart)s?|curve on|x[- ]axis|y[- ]axis|axes)\b/i.test(String(s?.idea || ''))) E.push(`shot ${i + 1}'s idea has a chart or graph but the shot declares none: either add "chart" with both axes named, or (better) show the thing itself doing it and take the chart out of the idea`); return; }
+    if (!c) { if (asksForChart(s?.idea)) E.push(`shot ${i + 1}'s idea has a chart or graph but the shot declares none: either add "chart" with both axes named, or (better) show the thing itself doing it and take the chart out of the idea`); return; }
     if (typeof c !== 'object' || Array.isArray(c)) { E.push(`${at} must be an object: {"x": {"name", "low", "high"}, "y": {"name", "low", "high"}, "lines": [{"shape"}], "dot"}`); return; }
     for (const [k, way] of [['x', 'going right'], ['y', 'going up']]) {
       const a = c[k];
@@ -314,12 +318,15 @@ export function chartErrors(shots, { lines = [], facts = [], max = 2 } = {}) {
 // number). The way only goes forward, every stop is visited, and each stop is its own place: its own background
 export function journeyErrors(p, lines = []) {
   const J = p?.journey, shots = p?.shots || [], E = [], words = labelWords(lines.join(' ')), source = { words, numbers: numbersIn(lines.join(' ')) };
-  if (!Array.isArray(J) || J.length < 2 || J.length > 4 || !J.every(textOf)) return ['"journey" must be a list of 2 to 4 stops in order, each one or two plain words the script says (e.g. ["LUNGS", "BLOOD", "MUSCLE"]): the engine draws them along the top of every shot'];
+  if (!Array.isArray(J) || J.length > 4 || !J.every(textOf)) return ['"journey" must be a list of 2 to 4 stops in order, each one or two plain words the script says (e.g. ["LUNGS", "BLOOD", "MUSCLE"]): the engine draws them along the top. With one step, or no real places, it has one stop or is [], and no strip is drawn'];
+  // under two stops there is no way to show; a Reel that walks through several places still has to name them
+  const places = new Set(shots.map(s => s?.background).filter(b => b && b !== shots[0]?.background));
+  if (J.length < 2 && places.size > 2) E.push(`the Reel goes to ${places.size} places (${[...places].map(b => `"${b}"`).join(', ')}) but "journey" has ${J.length ? 'one stop' : 'none'}: name the stops the script says, or keep the step in one place`);
   J.forEach(t => E.push(...wordsProblem(textOf(t), 2, 12, source, 'the stop')));
   let last = 0; const place = {};
   shots.forEach((s, i) => {
-    const k = s?.stop; if (!Number.isInteger(k) || k < 0 || k > J.length) { E.push(`shot ${i + 1} needs "stop": the number (1 to ${J.length}) of the journey stop it happens at, or 0 for the opening question and the answer`); return; }
-    if (!k) { if (last && i < shots.length - 1) E.push(`shot ${i + 1} has "stop": 0 in the middle of the journey: only the shots before the first stop and the last shot stand outside it`); return; }
+    const k = s?.stop; if (!Number.isInteger(k) || k < 0 || k > J.length) { E.push(`shot ${i + 1} needs "stop": ${J.length ? `the number (1 to ${J.length}) of the journey stop it happens at, or ` : ''}0 for ${J.length ? 'the shots before the first stop, a chart and the answer' : 'every shot, as the journey has no stops'}`); return; }
+    if (!k) { if (last && i < shots.length - 1 && !s.chart) E.push(`shot ${i + 1} has "stop": 0 in the middle of the journey: only the shots before the first stop, a chart and the last shot stand outside it`); return; }
     if (k < last) E.push(`shot ${i + 1} goes back from stop ${last} to stop ${k}: the journey only goes forward`); if (k > last + 1) E.push(`shot ${i + 1} jumps from stop ${last} to stop ${k}: visit every stop in order`);
     last = Math.max(last, k); (place[k] = place[k] || new Set()).add(s.background);
   });
@@ -361,6 +368,35 @@ export function carriedHeroErrors(p, width) {
     .map(c => `shot ${i + 1} carries "${hero.id}" only ${Math.round(c.scale * hero.w)} px wide: the hero is never shown small for context; carry it at ${Math.round(width[0] * 1080)} px or more (scale ${(width[0] * 1080 / hero.w).toFixed(2)}), or carry nothing`)));
 }
 
+// ---------- the order a drawing's errors are fixed in (asset_reel make) ----------
+// Runtime or syntax first (nothing else can be judged until the code runs), then layout (size, place, overlap of things, carried
+// things, off-frame), then text (spill, overlap, not said, size), then timing and motion, then finish. An error no pattern knows
+// goes after layout, before text, never last. Every error is kept; equal ranks keep the validator's order.
+// A drawing that does not compile or run: nothing else can be judged, and it never ships when a drawing that runs exists. The messages
+// of the stage (validateShot, validateAsset, validateKit: stage_asset.html), the 3D stages (buildAsset must return) and the engine's own.
+const CANNOT_RUN = /SyntaxError|runtime error|crashed|not defined|is not a function|forbidden browser global|nearly blank|makeKit failed|makeKit must return|buildAsset must return/i;
+// quoted text (a label, a word of the code) never decides: text "THE MARKET CRASHED" overlaps ... is not a crash
+const unquoted = e => e.replace(/"[^"]*"/g, '""');
+export const cannotRun = errors => errors.some(e => CANNOT_RUN.test(unquoted(e)));
+// An asset that draws nothing in its first state: it runs, so it ships as a last resort when no other try runs (it still counts as failing)
+export const drawsNothing = errors => errors.some(e => /draws nothing visible/.test(unquoted(e)));
+const ERROR_RANKS = [
+  [0, new RegExp(`${CANNOT_RUN.source}|draws nothing visible`, 'i')],
+  // text first: these messages mention a carried-in thing (a stale label, a number carried in) and are not carry errors
+  [3, /^the number "|overlaps (?:text|the label)/i],
+  [1, /carried (?:across the cut|in from the shot before)|the hero "|fills only|the things in this shot are small|the reel opens on|never visible|never opens the subject|paints its whole|solid rectangle|drawn \d+ times in one frame|anchored at \d+ places|is not anchored while talking|speech bubbles|is under R 3|in state .* it draws from|the largest subject/i],
+  [4, /after the voice starts saying|before the voice says|while its thing .* is not visible/i],
+  [3, /^(?:text|the label|label) "|^"[^"]*" appears at|spills out|squeezed to|is only \d+ px; use at least|never says|sits on the photo|outside the picture band|under the narrator caption|not a number \(NaN\)|draws the text|the storyboard pins the real/i],
+  [4, /h\.cue\(|the change timed to|not animated|barely acts|acting beats|not deterministic|is still under way/i],
+  [5, /too slow|header|slice/i],
+];
+const errorRank = e => (ERROR_RANKS.find(([r, re]) => re.test(r === 0 ? unquoted(e) : e)) || [2])[0];
+export const orderErrors = errors => errors.map((e, i) => [e, i]).sort((a, b) => errorRank(a[0]) - errorRank(b[0]) || a[1] - b[1]).map(([e]) => e);
+
+// ---------- the simpler-drawing request (asset_reel make, shots only) ----------
+// template: engine/prompts/simpler.txt with {ERRORS} and {KEEP}; keep: one line for each thing the shot's own data says must stay
+export const simplerRequest = (template, errors, keep) => template.replace('{ERRORS}', () => orderErrors(errors).map(e => `- ${e}`).join('\n')).replace('{KEEP}', () => keep.map(k => `- ${k}`).join('\n'));
+
 // ---------- the hero carried out of a shot at a place outside its payoff band (#140) ----------
 // The stage judges the hero's centre on the payoff frames (55%, 80% and the end of the shot) that come before it reaches the carried
 // place, so the shot centres it first and moves it last. The latest arrival leaves the 0.8 s a cued change needs and the shot's hold.
@@ -378,3 +414,45 @@ export function heroCarryOut(carry, id) {
   const hs = (Array.isArray(carry) ? carry : []).filter(c => c && c.label == null && c.thing === id && Number.isFinite(+c.x) && Number.isFinite(+c.y) && +c.scale > 0);
   return hs.length ? hs.reduce((m, c) => (+c.scale > +m.scale ? c : m)) : null;
 }
+
+// the template's checks as they hold for one shot: a chart shot gives its top half to the chart, a close view runs past the frame, and
+// the puzzle shot fits its hero inside one half of the picture. validateShot and mustStay both read the hero's size and place from here
+export const shotChecks = (ck = {}, s = {}) => ({ ...ck,
+  ...(s.beat === 'puzzle' && ck['puzzle hero width'] ? { 'hero width': ck['puzzle hero width'] } : {}),
+  ...(s.chart ? { 'hero width': ck['chart hero width'] || ck['hero width'], 'hero centre y': ck['chart hero centre y'] || ck['hero centre y'] } : {}),
+  ...(s.view === 'close' && ck['close hero width'] ? { 'hero width': ck['close hero width'], 'hero centre y': undefined } : {}) });
+// a prompt without the bare line graph (h.graph), for a template whose charts are declared and drawn by h.chart
+export const withoutGraph = text => text.replace(/A number that changes over time is a line graph drawn with h\.graph[^;\n]*; a journey/g, 'A journey').split('\n').filter(l => !/^- h\.graph\(/.test(l)).join('\n');
+
+// what a shot must keep when it is drawn again simpler (asset_reel make, try 3), from the shot's own data; null for 3D and low-poly reels,
+// whose checks (a new host pose on every sentence, the slice, the closed subject) fight "fewer things": they keep the plain retry text.
+// s: the plan's shot (cue, uses, carry, demo); prev: the shot before; hero: the hero asset id the stage judges (null when it does not);
+// scenery: ids of scenery assets; ck: the template's checks; carryNote: the centre-first sentence when the hero is carried out outside its
+// band; carried: the engine's text of a carry list; speakers: who speaks in each line; mine: the pinned [kind, id] pairs of a documentary reel.
+export function mustStay({ s, i, prev, notes, hero, scenery = [], ck = {}, carryNote = '', carried, speakers = [], mine = [], d3 = false, strip = false }) {
+  if (d3) return null;
+  const boards = ck.journey === 'strip' || ck.charts === 'explained';
+  const uses = s.uses || [], heroUsed = !!hero && uses.includes(hero), heroActs = heroUsed && !scenery.includes(hero);
+  const ranges = [ck['hero width'] && `width ${ck['hero width']} of the frame`, ck['hero size'] && `larger side ${ck['hero size']} of the frame`, ck['hero centre y'] && `centre y ${ck['hero centre y']} px`].filter(Boolean).join(', ');
+  const who = [...new Set(speakers.filter(w => w !== 'narrator'))];
+  return [
+    heroUsed && (ranges ? `the hero "${hero}" at its size and place at its payoff (${ranges})${carryNote ? ': centre it first, carry it last (see the last frame below)' : ''}` : `the hero "${hero}", large enough that the things on screen together span at least a quarter of the frame width`),
+    i === 0 && hero && 'the subject on screen from the first words, together at least a quarter of the frame width',
+    notes && "what the director's note in the first message asked for in this redraw, exactly as asked",
+    s.cue?.word && `the change on the cue word "${s.cue.word}" (h.cue(${JSON.stringify(s.cue.word)}))${s.cue.show ? `: ${String(s.cue.show).replace(/[.\s]+$/, '')}` : ''}, settled at least 0.8 s before the shot ends`,
+    prev?.carry?.length && `in the FIRST frame (lt = 0), in full, with no entrance, at exactly this place, scale and state: ${carried(prev.carry)}`,
+    s.carry?.length && `in the LAST frame, in full, at exactly this place, scale and state: ${carried(s.carry)}${carryNote ? `; ${carryNote.replace(/^\.\s*/, '')}` : ''}`,
+    s.demo && `the demonstration as the storyboard gives it: first frame ${s.demo.start}; last frame ${s.demo.end}${prev?.carry?.length ? ' (where the carried-in things and the first frame disagree, the carried places win)' : ''}`,
+    uses.length && `every asset the storyboard shows here, visible (not under 30% opacity, scale above 0): ${uses.join(', ')}`,
+    +ck['acting beat'] > 0 && heroActs && `the hero's acting: about one new expression, pose or move for every ${ck['acting beat']} s of the shot`,
+    who.length && `each speaking character anchored while talking (who: '<id>' on h.asset, or h.anchor): ${who.join(', ')}`,
+    ck.charts === 'explained' && s.chart && 'the declared chart whole, drawn with h.chart (all its names, ends, places and its dot), built in order: one axis as the voice says it, the other axis, the curve, then the dot moves once; nothing drawn on the card',
+    strip && 'nothing but the background above y 320: the engine draws the journey strip there',
+    boards && s.beat === 'question' && 'the question on h.board, from the first frame',
+    boards && s.beat === 'answer' && 'the answer on h.board, as the voice says it',
+    mine.length && `the storyboard's pinned ${mine.map(([f, id]) => `${f} "${id}" drawn with h.${f}('${id}', ...)`).join(', ')}`,
+  ].filter(Boolean);
+}
+
+// the engine's words for a carry list (a carried label or an asset placement), as the shot writer and the simpler request give them
+export const carried = list => (list || []).map(c => `${c.label != null ? `the label "${c.label}" centred at x ${c.x}, y ${c.y}` : `h.asset('${c.thing}', ${c.x}, ${c.y}, ${c.scale}${c.look && Object.keys(c.look).length ? `, ${JSON.stringify(c.look)}` : ''})`}${c.alpha != null && c.alpha < 1 ? ` at opacity ${c.alpha}` : ''}`).join('; ');

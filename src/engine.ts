@@ -75,7 +75,7 @@ export interface CutResult {
   audio: AudioNumbers;
   /** Log lines where a validator rejected something (`rejected:`, `craft pass rejected (`), without the timestamp. */
   rejections: string[];
-  /** Steps the engine shipped although no attempt passed every check ("using the last one that runs"). */
+  /** Steps the engine shipped although no attempt passed every check ("using the best one that runs"; older logs say "last"). */
   failingSteps: FailingStep[];
   /** Steps whose kept code this cut's validator passed again (asset_reel.mjs makeShot recheck, make after a failed redraw). */
   passingSteps: string[];
@@ -496,7 +496,7 @@ export function parseLog(log: string): {
   for (const raw of log.split('\n')) {
     const line = stripStamp(raw.trimEnd());
     const last =
-      /^(\S+): no attempt passed every check(?:; using the last one that runs| and none runs; the shot ships blank) \(it failed: (.*)\)$/.exec(
+      /^(\S+): no attempt passed every check(?:; using the (?:last|best) one that runs| and none runs; the shot ships blank) \(it failed: (.*)\)$/.exec(
         line,
       );
     if (last?.[1] !== undefined && last[2] !== undefined) {

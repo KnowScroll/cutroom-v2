@@ -5,4 +5,5 @@ THIS TEMPLATE TELLS ONE WHY, SLOWLY (these rules win over the general ones above
 - Keep the question open: after it, show why it is a puzzle, or the guess a viewer would make and where it fails. The answer comes only in the last shot or the one before it.
 - A new name comes only when the story needs it, after the thing has been seen.
 - If the sheet does not say why something happens, say only that it happens. Never fill the gap with a reason of your own.
+- The "picture" beat has "device": "graph" and shows again, in one chart, what the steps showed. No other beat has that device.
 - "hold": 0 everywhere but the answer. The engine already leaves a silence after every change.

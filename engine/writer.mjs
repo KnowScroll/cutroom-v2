@@ -59,7 +59,7 @@ export function shotTimes(s, secs, pad, last) {
   let t = pad.lead;
   // the line the change lands in (the last one when the cue is not known yet, as in the first word budget)
   const ls = s.lines || [], hit = ls.findIndex(l => s.cue?.word && l.text && says(l.text, s.cue.word)), key = hit < 0 ? ls.length - 1 : hit;
-  const land = i => (pad.land && (i === key || s.device === 'graph') ? pad.land : 0);
+  const land = i => (pad.land && (i === key || s.device === 'graph' || s.chart) ? pad.land : 0);
   const lines = ls.map((l, i) => { t += i ? Math.max(l.gap_before ?? pad.breath, pad.least ? pad.breath : 0, land(i - 1)) : (+l.gap_before || 0); const start = t; t += secs[i] || 0; return { start, end: t }; });
   return { lines, dur: t + Math.max(pad.tail, last ? pad.end : 0, land(ls.length - 1)) + Math.max(0, Math.min(2, +s.hold || 0)) };
 }
@@ -352,6 +352,7 @@ export function repeatErrors(shots) {
 
 // "story: one why": the spine as steps. A step is a "show" shot with the "why" and "so" shots right after it; n: the most steps, facts: the most
 // sheet facts the whole story may use. More steps than n is refused; the rest is asked for and never ends a run
+export const stepsFor = (seconds, most = 3) => Math.max(1, Math.min(most, Math.floor((seconds - 25) / 15)));
 export function stepErrors(sp, n, facts = 0) {
   const E = [], beats = (sp?.shots || []).map(s => String(s.beat || '').toLowerCase()), shows = beats.map((b, i) => (b === 'show' ? i : -1)).filter(i => i >= 0);
   if (!String(sp?.why || '').trim()) E.push('say the one reason that answers the question in "why" (one plain sentence); every step serves it');
@@ -359,6 +360,7 @@ export function stepErrors(sp, n, facts = 0) {
   beats.forEach((b, i) => { if ((b === 'why' || b === 'so') && !['show', 'why', 'so'].includes(beats[i - 1])) E.push(soft(`shot ${i + 1} ("${b}") follows no "show" shot: first show the thing happen, then say why, then what it means for the question`)); });
   for (const i of shows) if (!['why', 'so'].includes(beats[i + 1])) E.push(soft(`the step in shot ${i + 1} is shown and then left: stay with it for a "why" or a "so" shot (same place, same thing, closer or slower) before anything new`));
   (sp?.shots || []).forEach((s, i) => { if (i && !/^\W*(so|but|because)\b/i.test(String(s.link || ''))) E.push(soft(`shot ${i + 1}: "link" must start with "so", "but" or "because": if only "and" or "also" fits, the shot is a new topic, so leave it out`)); });
+  beats.forEach((b, i) => { if (b === 'picture' && sp.shots[i].device !== 'graph') E.push(soft(`shot ${i + 1} is the "picture" beat, so its "device" is "graph": the engine then leaves a silence after each of its lines`)); });
   const used = new Set((sp?.shots || []).flatMap(s => s.facts || []));
   if (facts && used.size > facts) E.push(soft(`the story uses ${used.size} facts, at most ${facts}: keep those the one why needs; the sheet is there to choose from, not to cover`));
   return E;
@@ -556,7 +558,7 @@ export function createWriter(E) {
   const budgetFor = (shots, cast) => Math.min(Math.floor((seconds - E.padOf(shots)) * wps(cast)), wordCap(seconds, ck()));
   // "story: one why": one question, one reason, few steps that each get room (stepErrors); a shorter reel gets fewer steps, not a faster voice
   const ONEWHY = () => String(ck().story || '').toLowerCase() === 'one why';
-  const stepLimit = () => Math.max(1, Math.min(+ck()['steps at most'] || 3, Math.floor((seconds - 25) / 15)));
+  const stepLimit = () => stepsFor(seconds, +ck()['steps at most'] || 3);
   // with supplied facts M3 sees aliases for the caller's ids in everything it reads, and its answers are mapped back to real ids
   // (the fact sheet's own answer in checkSheet, every other answer here); without supplied facts nothing changes
   const AL = aliasable(E.supplied) ? E.supplied : null;
@@ -680,7 +682,7 @@ export function createWriter(E) {
     // as many shots as the word budget carries at about 10 words a shot, within the template's range (14 fixed shots left 7 words
     // a shot for a 96-word budget, and no fit could cut the draft that far)
     const each = ONEWHY() ? 14 : 10, carry = Math.max(smin, Math.min(smax, Math.floor(E.budget / each))), lo = ONEWHY() ? Math.max(smin, carry - 2) : Math.min(Math.max(smin, 6), carry), hi = ONEWHY() ? carry : Math.min(smax, Math.max(smin, 8), carry);
-    const user = `Brief: ${briefFor(brief)}\nTarget length: ${seconds} seconds: ${lo === hi ? lo : `${lo} to ${hi}`} shots, about ${E.budget} spoken words in all (at least about ${each} words a shot: plan no more shots than the words can carry).${ONEWHY() ? ` At most ${stepLimit()} step${stepLimit() > 1 ? 's' : ''} ("show" shots) in a reel this long.` : ''}\n\nFACT SHEET\nQuestion: ${f.question}\nAnswer: ${f.answer}\nPayoff fact: ${f.payoff}\nYardstick: ${f.yardstick || '(none)'}\n${factList(f)}\n\nReturn only the JSON object.`;
+    const user = `Brief: ${briefFor(brief)}\nTarget length: ${seconds} seconds: ${lo === hi ? lo : `${lo} to ${hi}`} shots, about ${E.budget} spoken words in all (at least about ${ONEWHY() ? Math.min(each, Math.floor(E.budget / hi)) : each} words a shot: plan no more shots than the words can carry).${ONEWHY() ? ` At most ${stepLimit()} step${stepLimit() > 1 ? 's' : ''} ("show" shots) in a reel this long.` : ''}\n\nFACT SHEET\nQuestion: ${f.question}\nAnswer: ${f.answer}\nPayoff fact: ${f.payoff}\nYardstick: ${f.yardstick || '(none)'}\n${factList(f)}\n\nReturn only the JSON object.`;
     const messages = [{ role: 'user', content: user }];
     if (redo) messages.push({ role: 'assistant', content: JSON.stringify(redo.sp) }, { role: 'user', content: `The scriptwriter wrote this script on your spine:\n\n${redo.script}\n\nA test viewer who knows nothing about the topic and asked for this reel watched it ("answers_request": whether it answers the request as asked; "lost": where it lost the thread):\n${JSON.stringify(redo.viewer, null, 1)}\n\nThe fact checker found: ${redo.fix.length ? JSON.stringify(redo.fix, null, 1) : 'nothing wrong'}.\n\nBuild the spine again so the story answers the request as asked (a "why" needs its cause, a "how far" its distance) and the viewer can follow it from the question to the answer: reorder, merge, split, add or cut shots, and change their points, facts and links, as the story needs. Return the complete JSON.` });
     const step = redo ? 'spine-revise' : 'spine', sp = await ask(step, system, messages, o => spineErrors(o, f), redo ? 3 : 4);

@@ -146,11 +146,14 @@ export interface TimedShot {
   lines?: { text?: string; gap_before?: number | null }[];
   hold?: number;
   device?: string;
+  chart?: unknown;
   cue?: { word?: string };
 }
 export function wordCap(seconds: number, checks?: Record<string, string>): number;
 /** A sentence the writer is asked to fix; `soft` problems never end a run. */
 export type StoryProblem = string | (string & { soft?: boolean });
+/** The most steps a Reel of this length has room for. */
+export function stepsFor(seconds: number, most?: number): number;
 export function stepErrors(sp: unknown, n: number, facts?: number): StoryProblem[];
 export function roomErrors(
   shots: { lines: { who: string; text: string }[] }[],

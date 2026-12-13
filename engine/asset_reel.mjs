@@ -19,7 +19,7 @@ import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, vo
 import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, wordCap, rateMoved, lineNoteErrors } from './writer.mjs';
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
-import { placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors } from './plan_checks.mjs';
+import { orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
 
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
 const argv = process.argv.slice(2), flag = k => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
@@ -62,7 +62,7 @@ let TPL = null; // { name, base, own }
 const tplFile = ref => /\.md$/i.test(ref) ? path.resolve(ref) : path.join(TDIR, `${ref}.md`);
 const useTemplate = ref => { TPL = { ref, name: path.basename(ref).replace(/\.md$/i, ''), base: parseMd(path.join(TDIR, '_base.md')), own: parseMd(tplFile(ref)) }; };
 // the guide for one step: the named sections, base rules first, then this kind of reel's rules
-const guide = (...keys) => `REEL TEMPLATE "${TPL.name}". Follow these directions exactly; they override any general habit.\n\n` + keys.map(k => { const t = [TPL.base[k], TPL.own[k]].filter(Boolean).join('\n\n'); return t ? `## ${k.toUpperCase()}\n${t}` : ''; }).filter(Boolean).join('\n\n');
+const guide = (...keys) => `REEL TEMPLATE "${TPL.name}". Follow these directions exactly; they override any general habit.\n\n` + keys.map(k => { const t = [EXPLAIN('charts') && TPL.base[k] ? withoutGraph(TPL.base[k]) : TPL.base[k], TPL.own[k]].filter(Boolean).join('\n\n'); return t ? `## ${k.toUpperCase()}\n${t}` : ''; }).filter(Boolean).join('\n\n');
 async function pickTemplate() {
   const names = templateNames(), want = flag('--template');
   if (want && /\.md$/i.test(want)) { if (!fs.existsSync(want)) throw new Error(`no template file ${want}`); return want; }
@@ -347,20 +347,25 @@ const bannedIn = c => { const s = codeOnly(c); for (const m of s.matchAll(new Re
 // --look-images a.jpg,b.jpg: frames of a reference reel shown to the kit, asset and shot steps as the look to match (reference-lab test 3)
 const LOOK_IMAGES = (flag('--look-images') || '').split(',').filter(Boolean).map(f => img(`data:image/jpeg;base64,${fs.readFileSync(f).toString('base64')}`));
 const LOOK_NOTE = 'Reference frames from the reel whose LOOK to match: drawing style, pixel size, outlines, shading, texture, palette relations, type and UI. Match the look only. Never copy its subject, objects, text, numbers, handles or layout.';
-async function make(label, system, firstUser, validate, craftAsk, prevCode = null) {
+// keep: only shots pass it (the lines of what must stay, from the shot's own data). A shot whose first two tries are rejected is then asked
+// to be drawn again simpler (try 3, engine/prompts/simpler.txt) and gets one more try (4) to fix what is left; the kit and the assets stay at 3.
+async function make(label, system, firstUser, validate, craftAsk, prevCode = null, keep = null) {
   const look = LOOK_IMAGES.length && /^(kit|asset:|shot\d)/.test(label) && !label.endsWith('-rev');
   const messages = [{ role: 'user', content: look ? [{ type: 'text', text: firstUser }, { type: 'text', text: LOOK_NOTE }, ...LOOK_IMAGES] : firstUser }];
   let code = null, res = null, lastRunnable = null;
-  for (let a = 1; a <= 3; a++) {
+  const tries = keep ? 4 : 3;
+  for (let a = 1; a <= tries; a++) {
     const text = await m3(`${label}#${a}`, system, messages);
     const c = extractCode(text), bad = bannedIn(c);
     res = bad ? { ok: false, errors: [`uses the forbidden browser global "${bad}" in code (comments and strings are fine; the page has no ${bad} for you)`] } : await validate(c);
+    if (!res.ok) res.errors = orderErrors(res.errors);
     log(`${label} attempt ${a}: ${res.ok ? 'valid' : 'rejected: ' + res.errors.slice(0, 3).join('; ')}`);
     if (res.ok) { code = c; messages.push({ role: 'assistant', content: text }); break; }
-    if (c && !res.errors.some(e => /SyntaxError|runtime error|crashed|not defined|is not a function|nearly blank|forbidden browser global/i.test(e))) lastRunnable = { code: c, errors: res.errors };
-    messages.push({ role: 'assistant', content: text || '(empty)' }, { role: 'user', content: `The validator rejected it:\n- ${res.errors.join('\n- ')}\nReturn the complete corrected code.` });
+    if (c && !cannotRun(res.errors)) { const blank = drawsNothing(res.errors); if (!lastRunnable || (blank ? 1 : 0) < (lastRunnable.blank ? 1 : 0) || ((blank ? 1 : 0) === (lastRunnable.blank ? 1 : 0) && res.errors.length <= lastRunnable.errors.length)) lastRunnable = { code: c, errors: res.errors, a, blank }; } // the fewest errors ships, the later of equals
+    messages.push({ role: 'assistant', content: text || '(empty)' }, { role: 'user', content: keep && a === 2 ? simplerRequest(prompt('simpler'), res.errors, keep) : `The validator rejected it:\n- ${res.errors.join('\n- ')}\nReturn the complete corrected code.` });
   }
-  if (!code && !prevCode && lastRunnable) log(`${label}: no attempt passed every check; using the last one that runs (it failed: ${lastRunnable.errors.slice(0, 2).join('; ').slice(0, 200)})`);
+  const ships = () => log(`${label}: shipping try ${lastRunnable.a} of ${tries}, the runnable one with the fewest errors (${lastRunnable.errors.length})`);
+  if (!code && !prevCode && lastRunnable) { ships(); log(`${label}: no attempt passed every check; using the best one that runs (it failed: ${lastRunnable.errors.slice(0, 2).join('; ').slice(0, 200)})`); }
   if (!code && prevCode) { // a redraw that never passed is never silent (27 of 164 redraws kept the old code unannounced, findings §P)
     // the old code is checked against the step as it is now (its lines may have changed): kept while it still passes (the note is
     // not applied: a rejection the review reads), else it ships failing in the line the shipped_failing gate counts, replaced by the
@@ -368,7 +373,8 @@ async function make(label, system, firstUser, validate, craftAsk, prevCode = nul
     const bad = bannedIn(prevCode), old = bad ? { ok: false, errors: [`uses the forbidden browser global "${bad}" in code`] } : await validate(prevCode);
     const errs = es => es.slice(0, 2).join('; ').replace(/\s+/g, ' ').slice(0, 200), tried = errs((lastRunnable || res).errors);
     if (old.ok) { log(`${label} rejected: no redraw passed every check (${tried}), so the note is not applied; the previous code still passes and is kept`); return { code: prevCode, preview: null, crafted: false }; }
-    log(`${label}: no attempt passed every check; using the last one that runs (it failed: ${lastRunnable ? `${tried}; the previous code fails too: ${errs(old.errors)}` : `the previous code is kept and fails now: ${errs(old.errors)}`})`);
+    if (lastRunnable) ships();
+    log(`${label}: no attempt passed every check; using the best one that runs (it failed: ${lastRunnable ? `${tried}; the previous code fails too: ${errs(old.errors)}` : `the previous code is kept and fails now: ${errs(old.errors)}`})`);
     return { code: lastRunnable ? lastRunnable.code : prevCode, preview: null, crafted: false };
   }
   if (!code) return { code: lastRunnable?.code || null, preview: null, crafted: false, errors: (lastRunnable || res).errors };
@@ -460,7 +466,6 @@ const cast3d = plan => plan.assets.map(a => a.kind === 'character' ? { actor: a.
 const kitApiLp = plan => `Style kit API (kit), for the 2D layer drawn AFTER h.d3.render(): kit.palette = ${JSON.stringify(plan.style.palette)}; kit.header(ctx, n, total, text, {k}) draws the step header at the top left ("n/total" in the accent colour, then the text in white with a dark outline, wrapped to two lines; total 0 shows n alone); kit.title(ctx, text, x, y, {size, color, align, k}) draws outlined text centred on x, y; kit.panel(ctx, x, y, w, hgt) draws a wooden sign board (only with text on it); k = seconds since the text appeared (leave it out to simply show it). Sets (h.d3.set): ${plan.style.backgrounds.map(b => `"${b.name}" (${b.set?.kind || 'studio'})`).join(', ')}.`;
 // what the script asks of a shot (writer): the point the picture must make, its device, the word its change lands on, its silent hold
 // and the plan's demonstration (first and last frame) and what carries over each cut (prev: the shot before)
-const carried = list => (list || []).map(c => `${c.label != null ? `the label "${c.label}" centred at x ${c.x}, y ${c.y}` : `h.asset('${c.thing}', ${c.x}, ${c.y}, ${c.scale}${c.look && Object.keys(c.look).length ? `, ${JSON.stringify(c.look)}` : ''})`}${c.alpha != null && c.alpha < 1 ? ` at opacity ${c.alpha}` : ''}`).join('; ');
 const shotStory = (s, prev, carryNote = '') => [s.point && `Point (the claim the picture must make the viewer understand): ${s.point}`, s.device && `Device: ${s.device}${DEVICES[s.device] ? ` (${DEVICES[s.device]})` : ''}`,
   s.demo && `Demonstration: ${s.demo.how}\nFirst frame: ${s.demo.start}\nLast frame: ${s.demo.end}`,
   previousShotShows(prev),
@@ -638,16 +643,12 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
   const page = await stage.newPage(), s = plan.shots[i], sh = tl.shots[i];
   try {
     if (PHOTOMODE() && tl.photos?.length) await page.evaluate(p => window.loadPhotos(p), tl.photos);
-    const ck = checks(), hero = NOASSETS ? { id: null } : plan.assets[0];
+    const ck = checks(), own = shotChecks(ck, s), strip = EXPLAIN('journey') && plan.journey?.length > 1, hero = NOASSETS ? { id: null } : plan.assets[0];
     const heroBox = hero.code && !D3MODE() ? (await page.evaluate((code, spec, kit) => window.validateAsset(code, spec, kit).box, hero.code, hero, plan.kit)) : null;
     // "subject size: off": shots may hold a quote, a map or a number instead of an asset (documentary reels), so no subject size or opening rule
     // "numbers: said": every number on screen is one the shot's lines say (stage_asset.html validateShot)
-    const sc = { hero: ck['subject size'] === 'off' ? null : hero.id, heroBox, acting: +ck['acting beat'] || 0, heroSize: range(ck['hero size']), heroWidth: range(ck['hero width']), heroCentreY: range(ck['hero centre y']), labels: ck.labels || null, uses: s.uses || [], scenery: plan.assets.filter(a => a.kind === 'scenery').map(a => a.id), carryIn: plan.shots[i - 1]?.carry || [], carryOut: s.carry || [], carryHold: +s.hold || 0, numbers: ck.numbers || null };
-    if (EXPLAIN('journey')) sc.journey = true; if (EXPLAIN('charts')) sc.charts = true;
-    // a chart shot gives its top half to the chart, so its hero has its own size and place ("chart hero width", "chart hero centre y")
-    if (s.chart) { sc.heroWidth = range(ck['chart hero width']) || sc.heroWidth; sc.heroCentreY = range(ck['chart hero centre y']) || sc.heroCentreY; }
-    // a close view ("view": "close") shows one part of the hero, so it may run past the frame and its centre is free
-    if (s.view === 'close' && ck['close hero width']) { sc.heroWidth = range(ck['close hero width']); sc.heroCentreY = null; }
+    const sc = { hero: ck['subject size'] === 'off' ? null : hero.id, heroBox, acting: +ck['acting beat'] || 0, heroSize: range(ck['hero size']), heroWidth: range(own['hero width']), heroCentreY: range(own['hero centre y']), labels: ck.labels || null, uses: s.uses || [], scenery: plan.assets.filter(a => a.kind === 'scenery').map(a => a.id), carryIn: plan.shots[i - 1]?.carry || [], carryOut: s.carry || [], carryHold: +s.hold || 0, numbers: ck.numbers || null };
+    if (strip) sc.journey = true; if (EXPLAIN('charts')) sc.charts = true;
     // the hero carried out at a place outside its payoff band: validateShot judges the centre before the move (centre first, carry last)
     const heroOut = sc.heroCentreY && heroCarryOut(s.carry, hero.id), outCy = heroOut && heroOut.y + (heroBox ? heroBox.oy * hero.h * heroOut.scale : 0);
     const carryNote = heroOut && (outCy < sc.heroCentreY[0] - 20 || outCy > sc.heroCentreY[1] + 20) ? `. ${centreFirstNote(sh.dur, s.hold, sc.heroCentreY).text}` : '';
@@ -678,7 +679,9 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
       ? `NO ASSETS IN THIS REEL: h.asset is not available. Draw every character and object yourself with canvas code in this shot, in the art style, following these design notes exactly so they look the same in every shot (same shapes, proportions, colours, outline and face). Where the directions mention an asset or its params, draw that thing yourself in that state, and act the characters with your own drawing (pose, expression, gestures). Speakers and the design that represents each: ${JSON.stringify(cast)}\nDesign notes: ${JSON.stringify(assetCatalog(plan).map(({ id, kind, description, box, params }) => ({ id, kind, description, size: box, states: params.map(p => `${p.name}: ${p.description}`) })))}`
       : `Speakers and the asset that represents each: ${JSON.stringify(cast)}\nAssets (every one is yours to use; the storyboard shows ${JSON.stringify(s.uses || [])} in this shot, and each of those must be visible): ${JSON.stringify(assetCatalog(plan))}`}${evidence}${notes ? `\n\nThe director reviewed this shot and asks:\n${notes}\n\nCurrent code:\n\`\`\`js\n${s.code}\n\`\`\`` : ''}\n\nWrite draw.`;
     const craft = LPMODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: is the subject big and clearly the real thing, does the slice open it where the line explains it and does the one label point at the right part, is the host beside it (never inside it) in a pose that fits the sentence, is the header readable?' : D3MODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: does everyone stand where a person could stand, face whom they deal with, does each camera setup show the right person clearly, do the expressions match the lines, do the insert panels read? Fix staging with positions, facing, poses and camera types.' : 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge staging, hero size, depth, motion and payoff timing against the template directions and the storyboard.';
-    const r = await make(`shot${i + 1}${notes ? '-rev' : ''}`, `${prompt(D3MODE() ? 'shot3d' : 'shot')}${PHOTOMODE() ? `\n\n${prompt('shotphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('shotexplain')}` : ''}\n\n${guide('look', 'motion', 'shots')}`, user, validate, craft, s.code);
+    // what must stay when the shot is drawn again simpler (make, try 3); 3D and low-poly reels keep the plain retry text (plan_checks mustStay)
+    const keep = mustStay({ s, i, prev: plan.shots[i - 1], notes, hero: sc.hero, scenery: sc.scenery, ck: own, strip, carryNote, carried, speakers: sh.lines.map(l => l.who), mine, d3: D3MODE() });
+    const r = await make(`shot${i + 1}${notes ? '-rev' : ''}`, `${EXPLAIN('charts') ? withoutGraph(prompt('shot')) : prompt(D3MODE() ? 'shot3d' : 'shot')}${PHOTOMODE() ? `\n\n${prompt('shotphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('shotexplain')}` : ''}\n\n${guide('look', 'motion', 'shots')}`, user, validate, craft, s.code, keep);
     if (r.code) s.code = r.code; else shotErrors[i] = r.errors;
   } finally { await page.close(); }
 }

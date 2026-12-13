@@ -203,7 +203,7 @@ if (inCut('FAKE_ENGINE_FAILING_SHOT')) {
   const reason =
     'after kit.bg you paint a solid rectangle over 92% of the frame, which hides the background';
   log(`shot2 attempt 1: rejected: ${reason}`);
-  log(`shot2: no attempt passed every check; using the last one that runs (it failed: ${reason})`);
+  log(`shot2: no attempt passed every check; using the best one that runs (it failed: ${reason})`);
 }
 
 fs.mkdirSync(dir, { recursive: true });
