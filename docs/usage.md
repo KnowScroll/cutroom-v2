@@ -135,7 +135,7 @@ These are the originals in `templates/`. A job always uses the working copy in `
 
 Each template's `## about` section in `templates/<name>.md` is the full description, and it is what intake reads when it chooses.
 
-**Retired** templates (`retired: yes` under `## checks` in the original or the working copy: `lowpoly-chain-explainer`, `mirror-parable`) are never offered or picked by intake or by an intake round. Name one with `--template` or the order's `template` and it still works; so do resume and re-review. The engine's own template pick (when you run the engine by hand without `--template`) ignores the mark.
+**Retired** templates (`retired: yes` under `## checks` in the original or the working copy: `lowpoly-chain-explainer`, `mirror-parable`) are never offered or picked by intake or by an intake round. Name one with `--template` or the order's `template` and it still works; so do resume and re-review. The engine's own template pick (when you run the engine by hand without `--template`) ignores the mark. To bring one back, remove the mark from the original and from any working copy the sync kept (a patched copy keeps its own mark).
 
 **Working copies and patches.** The harness never writes to `templates/`. A template round patches the working copy and keeps the version before the patch in `$CUTROOM_VAR/templates/history/<name>/<k>.md`, with `<k>.json` holding the patch, its reason and before/after grades. Later jobs on that var use the patched copy. To go back to the original, delete `$CUTROOM_VAR/templates/<name>.md` and run `node src/cli.ts sync`: a missing copy is copied fresh from the original.
 

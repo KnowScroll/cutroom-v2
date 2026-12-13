@@ -780,7 +780,9 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
   const why = [
     patches.length > 0
       ? `${String(record.rejected_patches.length)} patch(es) rejected`
-      : 'no patch',
+      : (i.review.unusable_patches?.length ?? 0) > 0
+        ? `${String(i.review.unusable_patches?.length)} patch(es) unusable`
+        : 'no patch',
     checked.ignored.length > 0
       ? `${String(checked.ignored.length)} note(s) not usable`
       : 'no notes',
@@ -1144,6 +1146,13 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
             cut: n,
             errors: reviewed.restated,
             why: 'the true part restated the claim; the review was asked once more and its second answer kept',
+          });
+        }
+        if ((review.unusable_patches?.length ?? 0) > 0) {
+          await event('review', 'review.patch_unusable', {
+            cut: n,
+            patches: review.unusable_patches,
+            why: 'set aside as unusable: not applied, and the cut stays unapproved like any template patch (D26)',
           });
         }
         log(`review ${String(n)}: ${review.approve ? 'approve' : 'fixes wanted'}`);
