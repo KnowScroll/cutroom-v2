@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { resolveLlm, type Llm } from '../engine/llm.mjs';
 
 // Engine --voice-model keys: VOICE_MODELS in engine/audio.mjs ('local' added for #85).
 // The orchestrator checks this list against the imported engine/audio.mjs (issue #2).
@@ -34,7 +35,11 @@ export const DEFAULT_VOICE_MODELS: readonly VoiceModelKey[] = [
 const repoRoot = path.resolve(import.meta.dirname, '..');
 
 export interface Config {
-  minimaxApiKey: string;
+  /** The language model (CUTROOM_LLM_MODEL, CUTROOM_LLM_PROVIDER; unset: MiniMax-M3), engine/llm.mjs. */
+  llm: Llm;
+  /** The key of `llm`'s service: MINIMAX_API_KEY for MiniMax, OPENROUTER_API_KEY for an OpenRouter model. */
+  llmApiKey: string;
+  minimaxApiKey: string | undefined;
   openrouterApiKey: string | undefined;
   elevenlabsApiKey: string | undefined;
   apiToken: string | undefined;
@@ -76,14 +81,22 @@ function parseVoiceModels(raw: string | undefined): readonly VoiceModelKey[] {
 /** Parse an environment into a typed config. Errors name the key, never a value. */
 export function parseConfig(env: Env): Config {
   const minimaxApiKey = optional(env, 'MINIMAX_API_KEY');
-  if (minimaxApiKey === undefined) throw new Error('missing MINIMAX_API_KEY');
+  const openrouterApiKey = optional(env, 'OPENROUTER_API_KEY');
+  const llm = resolveLlm({
+    CUTROOM_LLM_MODEL: optional(env, 'CUTROOM_LLM_MODEL'),
+    CUTROOM_LLM_PROVIDER: optional(env, 'CUTROOM_LLM_PROVIDER'),
+  });
+  const llmApiKey = llm.service === 'minimax' ? minimaxApiKey : openrouterApiKey;
+  if (llmApiKey === undefined) throw new Error(`missing ${llm.keyName}`);
 
   const port = portSchema.safeParse(optional(env, 'CUTROOM_PORT') ?? '8080');
   if (!port.success) throw new Error('CUTROOM_PORT: must be an integer from 1 to 65535');
 
   return {
+    llm,
+    llmApiKey,
     minimaxApiKey,
-    openrouterApiKey: optional(env, 'OPENROUTER_API_KEY'),
+    openrouterApiKey,
     elevenlabsApiKey: optional(env, 'ELEVENLABS_API_KEY'),
     apiToken: optional(env, 'CUTROOM_API_TOKEN'),
     voiceModels: parseVoiceModels(optional(env, 'CUTROOM_VOICE_MODELS')),

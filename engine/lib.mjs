@@ -17,10 +17,6 @@ const TEMPLATE_DIR = path.resolve(process.env.CUTROOM_TEMPLATE_DIR || path.join(
 const STAGE_URL = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
 const FONTS_URL = pathToFileURL(path.join(HERE, 'fonts')).href + '/'; // bundled open fonts, loaded by stage_asset.html
 const SR = 48000;
-const PRICES = { // USD per million tokens (list prices, research 11)
-  'MiniMax-M3.1-Flash': { in: 0.15, cached: 0.015, out: 0.60 },
-  'MiniMax-M3': { in: 0.30, cached: 0.06, out: 1.20 },
-};
 const KOKORO_USD_PER_CHAR = 0.00000062; // DeepInfra via OpenRouter (spike V1)
 const BANNED = /\b(Math\.random|Date|performance|document|window|globalThis|self|fetch|XMLHttpRequest|WebSocket|setTimeout|setInterval|requestAnimationFrame|eval|Function|import|localStorage|getImageData)\b/;
 const T0 = performance.now();
@@ -48,6 +44,8 @@ function loadKeys() {
     minimax: process.env.MINIMAX_API_KEY || vars.MINIMAX_API_KEY,
     openrouter: process.env.OPENROUTER_API_KEY || vars.OPENROUTER_API_KEY,
     elevenlabs: process.env.ELEVENLABS_API_KEY || vars.ELEVENLABS_API_KEY,
+    // the language model settings (engine/llm.mjs resolveLlm): the environment, else the env file, like the keys
+    llmEnv: Object.fromEntries(['CUTROOM_LLM_MODEL', 'CUTROOM_LLM_PROVIDER', 'CUTROOM_MINIMAX_URL'].map(k => [k, process.env[k] || vars[k]])),
   };
 }
 
@@ -104,28 +102,6 @@ async function launchStage(STAGE_URL_ = STAGE_URL) {
     return page;
   };
   return { browser, newPage };
-}
-
-// ---------------- MiniMax ----------------
-async function callMiniMax(key, { model, effort, system, messages, maxTokens }) {
-  const body = { model, max_tokens: maxTokens, system, messages };
-  if (/flash/i.test(model)) body.output_config = { effort };
-  const res = await fetch('https://api.minimax.io/anthropic/v1/messages', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(300000),
-  });
-  const txt = await res.text();
-  if (!res.ok) { const e = new Error(`MiniMax HTTP ${res.status}: ${txt.slice(0, 300)}`); e.noRetry = res.status < 500 && res.status !== 429; throw e; }
-  const j = JSON.parse(txt);
-  const text = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-  return { text, usage: j.usage || {}, stop: j.stop_reason };
-}
-
-function llmCost(model, u) {
-  const p = PRICES[model] || PRICES['MiniMax-M3'];
-  return ((u.input_tokens || 0) * p.in + (u.cache_read_input_tokens || 0) * p.cached + (u.output_tokens || 0) * p.out) / 1e6;
 }
 
 function extractJson(text) {
@@ -302,5 +278,5 @@ function writeWavStereo(file, L, R) {
   fs.writeFileSync(file, Buffer.concat([h, data]));
 }
 
-export { callMiniMax, extractJson, extractCode, llmCost, launchStage, BANNED };
+export { extractJson, extractCode, launchStage, BANNED };
 export { HERE, VAR, TEMPLATE_DIR, SR, KOKORO_USD_PER_CHAR, log, sha1, clamp, slugify, stamp, run, pool, withRetry, loadKeys, tts, decodeMono, trimSilence, renderVideo, music, addSfx, writeWavStereo };

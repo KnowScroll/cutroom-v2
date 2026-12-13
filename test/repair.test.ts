@@ -276,12 +276,13 @@ function runEngine(
   s: Awaited<ReturnType<typeof setup>>,
   fakeUrl: string,
 ): Promise<{ code: number | null; log: string }> {
-  // no keys at all: the env file is empty and none comes from the environment
+  // no real keys: the env file is empty and none comes from the environment; the engine needs the language model's key to start, and the fake server ignores it
   const env: NodeJS.ProcessEnv = {
     ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.endsWith('_API_KEY'))),
     CUTROOM_VAR: s.varDir,
     CUTROOM_TEMPLATE_DIR: s.tplDir,
     CUTROOM_ENV_FILE: s.env,
+    MINIMAX_API_KEY: 'fake-key-for-the-fake-server',
     FAKE_MINIMAX_URL: fakeUrl,
   };
   // the harness's --apply-notes command (design §4.1), with kokoro's voice cache and the synth bed

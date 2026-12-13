@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// fastreel asset_reel: every creative step is MiniMax-M3 (thinking off by default for speed; --effort low|medium|high|max turns adaptive thinking on).
+// fastreel asset_reel: every creative step is the language model (MiniMax-M3, or an OpenRouter model: CUTROOM_LLM_MODEL, engine/llm.mjs) (thinking off by default for speed; --effort low|medium|high|max turns adaptive thinking on).
 // template -> story writer (engine/writer.mjs: facts, spine, script, test viewer + fact check, revision) -> production plan
 // (art direction + storyboard for the finished script) -> style kit -> each asset drawn on its own (with a craft pass on its own render)
 // -> voices -> each shot animated from the assets (with a craft pass on its own frames) -> render -> M3 director rounds.
@@ -10,6 +10,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import https from 'node:https';
+import http from 'node:http';
+import { resolveLlm, llmBody, llmHeaders, llmUsd, llmHttpError } from './llm.mjs';
 import { report } from './cost_report.mjs';
 import { pathToFileURL } from 'node:url';
 import { HERE, VAR, TEMPLATE_DIR, SR, log, sha1, clamp, slugify, stamp, run, pool, withRetry, loadKeys, decodeMono, trimSilence, renderVideo, addSfx, writeWavStereo, extractJson, extractCode, launchStage, BANNED } from './lib.mjs';
@@ -19,7 +21,6 @@ import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
 import { placeErrors, subjectErrors, carryLabelErrors, overrideCarries, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows } from './plan_checks.mjs';
 
-const MODEL = 'MiniMax-M3', PRICE = { in: 0.30, cached: 0.06, out: 1.20 };
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
 const argv = process.argv.slice(2), flag = k => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
 // --no-assets (A/B test): the plan's assets stay as design notes, nothing is pre-drawn, and every shot draws every character and object itself
@@ -44,6 +45,10 @@ const padOf = shots => silenceOf(shots, pads());
 const budgetGuess = () => Math.floor((seconds - padOf(Array(7).fill({}))) * WPS); // first guess, assuming 7 one-line shots
 const base = path.resolve(flag('--out') || path.join(VAR, 'runs', `${slugify(brief)}-${stamp()}`));
 const T0 = performance.now(), calls = [], KEY = loadKeys();
+// the language model: one setting for the engine and the harness (engine/llm.mjs); a missing key or an unpriced model stops the run before any call
+let LLM; try { LLM = resolveLlm(KEY.llmEnv); } catch (e) { console.error(`FAILED: ${e.message}`); process.exit(1); }
+const LLM_KEY = LLM.service === 'minimax' ? KEY.minimax : KEY.openrouter;
+if (!LLM_KEY) { console.error(`FAILED: missing ${LLM.keyName} (the language model is ${LLM.model})`); process.exit(1); }
 const SFX = ['pop', 'whoosh', 'boom', 'knock', 'splash', 'thunder', 'zap'];
 const read = f => fs.readFileSync(path.join(HERE, f), 'utf8');
 const prompt = step => read(`engine/prompts/${step}.txt`); // the M3 system prompt of each step
@@ -117,14 +122,14 @@ const refBlock = () => (REF ? `\n\nREFERENCE (${SUPPLIED && !SUPPLIED.research ?
 const img = dataUrl => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: dataUrl.split(',')[1] } });
 
 // network-level failures (resets, timeouts) are retried with growing waits; HTTP 4xx errors are not.
-// Token Plan limit (error 2056): wait for the quota to come back, checking every 10 minutes for up to 24 hours.
+// Token Plan limit (error 2056, MiniMax only): wait for the quota to come back, checking every 10 minutes for up to 24 hours.
 let quotaWaits = 0;
 async function netRetry(fn) {
   const waits = [5, 15, 30, 60, 120];
   for (let a = 0; ; a++) {
     try { return await fn(); }
     catch (e) {
-      if (e.message.includes('(2056)') && quotaWaits++ < 144) { log('MiniMax Token Plan limit reached; waiting 10 min for quota (finished work is checkpointed)'); await new Promise(r => setTimeout(r, 600000)); a = -1; continue; }
+      if (LLM.service === 'minimax' && e.message.includes('(2056)') && quotaWaits++ < 144) { log('MiniMax Token Plan limit reached; waiting 10 min for quota (finished work is checkpointed)'); await new Promise(r => setTimeout(r, 600000)); a = -1; continue; }
       if (e.noRetry || a >= waits.length) throw e; log(`network/server error (${e.message.slice(0, 80)}); retrying in ${waits[a]}s`); await new Promise(r => setTimeout(r, waits[a] * 1000));
     }
   }
@@ -138,8 +143,8 @@ const ckLoad = name => { const f = path.join(WORK, name); return fs.existsSync(f
 // arrive within 300 s, and M3 at high effort can think longer than that.
 function m3Request(body) {
   return new Promise((resolve, reject) => {
-    const req = https.request('https://api.minimax.io/anthropic/v1/messages', { method: 'POST', headers: { Authorization: `Bearer ${KEY.minimax}`, 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' } }, res => {
-      const out = { content: [{ type: 'text', text: '' }], usage: {}, stop_reason: null }; let buf = '', err = '';
+    const req = (LLM.url.startsWith('http:') ? http : https).request(LLM.url, { method: 'POST', headers: llmHeaders(LLM, LLM_KEY) }, res => {
+      const out = { content: [{ type: 'text', text: '' }], usage: {}, stop_reason: null, provider: null }; let buf = '', err = '';
       res.setEncoding('utf8');
       res.on('data', d => {
         if (res.statusCode !== 200) { err += d; return; }
@@ -148,7 +153,7 @@ function m3Request(body) {
           const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
           if (!ln.startsWith('data:')) continue;
           let ev; try { ev = JSON.parse(ln.slice(5)); } catch { continue; }
-          if (ev.type === 'message_start') Object.assign(out.usage, ev.message?.usage);
+          if (ev.type === 'message_start') { Object.assign(out.usage, ev.message?.usage); if (typeof ev.message?.provider === 'string') out.provider = ev.message.provider; }
           else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') out.content[0].text += ev.delta.text;
           else if (ev.type === 'message_delta') { Object.assign(out.usage, ev.usage); out.stop_reason = ev.delta?.stop_reason ?? out.stop_reason; }
           else if (ev.type === 'error') err = JSON.stringify(ev);
@@ -156,13 +161,13 @@ function m3Request(body) {
       });
       res.on('end', () => {
         if (res.statusCode === 200 && !err) return resolve(out);
-        const e = new Error(`MiniMax HTTP ${res.statusCode}: ${err.slice(0, 300)}`); e.noRetry = res.statusCode < 500 && ![200, 429].includes(res.statusCode); reject(e);
+        const h = llmHttpError(LLM, res.statusCode, err), e = new Error(h.message); e.noRetry = !h.retryable; reject(e);
       });
       res.on('error', reject);
     });
     req.setTimeout(300000, () => req.destroy(new Error('stream stalled: nothing received for 300 s')));
     req.on('error', reject);
-    req.end(JSON.stringify({ ...body, stream: true }));
+    req.end(JSON.stringify(body));
   });
 }
 
@@ -170,17 +175,18 @@ async function m3(step, system, messages, maxTokens = 64000, efforts = [EFFORT])
   // if the whole budget goes to thinking with no answer, the next effort in the list (if any) gets one more try
   for (const effort of efforts) {
     const s = performance.now();
-    const r = await netRetry(() => m3Request({ model: MODEL, max_tokens: maxTokens, ...(effort === 'off' ? { thinking: { type: 'disabled' } } : { thinking: { type: 'adaptive' }, output_config: { effort } }), system, messages }));
+    const r = await netRetry(() => m3Request(llmBody(LLM, { maxTokens, effort, system, messages })));
     const text = (r.content || []).filter(b => b.type === 'text').map(b => b.text).join(''), u = r.usage || {};
-    calls.push({ step: `${step}${effort === EFFORT ? '' : `@${effort}`}`, input_tokens: u.input_tokens || 0, cached: u.cache_read_input_tokens || 0, output_tokens: u.output_tokens || 0, thinking: u.output_tokens_details?.thinking_tokens || 0, seconds: +((performance.now() - s) / 1000).toFixed(1) });
-    ckSave('calls.json', { brief, template: TPL?.name, calls }); // live cost log: a stopped run can still be reported (node engine/cost_report.mjs <out>-work/calls.json)
+    calls.push({ step: `${step}${effort === EFFORT ? '' : `@${effort}`}`, input_tokens: u.input_tokens || 0, cached: u.cache_read_input_tokens || 0, output_tokens: u.output_tokens || 0, thinking: u.output_tokens_details?.thinking_tokens || 0, seconds: +((performance.now() - s) / 1000).toFixed(1), ...(typeof u.cost === 'number' ? { cost_usd: u.cost } : {}), ...(r.provider ? { provider: r.provider } : {}) });
+    ckSave('calls.json', { brief, template: TPL?.name, model: LLM.model, calls }); // live cost log: a stopped run can still be reported (node engine/cost_report.mjs <out>-work/calls.json)
     log(`${step} [${effort}]: ${u.output_tokens} out (${u.output_tokens_details?.thinking_tokens || 0} thinking), ${calls.at(-1).seconds}s, stop=${r.stop_reason}`);
     if (text.trim() || r.stop_reason !== 'max_tokens') return text;
     log(`${step}: thinking used the whole ${maxTokens}-token budget with no answer`);
   }
   return '';
 }
-const cost = () => calls.reduce((a, c) => a + (c.input_tokens * PRICE.in + c.cached * PRICE.cached + c.output_tokens * PRICE.out) / 1e6, 0);
+// a call's cost: the service's own figure when the response had one (cost_usd), else tokens times the model's price (cached tokens are not in input_tokens)
+const cost = () => calls.reduce((a, c) => a + llmUsd(LLM, { input: c.input_tokens, cached: c.cached, output: c.output_tokens, cost: c.cost_usd }), 0);
 
 // ---------- plan: the writer (engine/writer.mjs) makes the script; the production plan adds the art direction and the storyboard ----------
 // the production plan's own checks (the lines, beats, holds and cues are the script's and are not changed here)
@@ -758,7 +764,7 @@ async function applyNotes(plan, stage, notes, dir) {
 }
 
 async function main() {
-  log(`asset_reel (MiniMax-M3, effort ${EFFORT}): "${brief.replace(/\s+/g, " ").slice(0, 140)}${brief.length > 140 ? "..." : ""}", ${seconds}s, ${rounds} director rounds`);
+  log(`asset_reel (${LLM.model}${LLM.provider ? ` via ${LLM.provider}` : ''}, effort ${EFFORT}): "${brief.replace(/\s+/g, " ").slice(0, 140)}${brief.length > 140 ? "..." : ""}", ${seconds}s, ${rounds} director rounds`);
   const stage = await launchStage(STAGE + '?cpu'); // validation browser: CPU canvas (see stage_asset.html)
   let plan;
   try {
@@ -779,7 +785,7 @@ async function main() {
     else {
       const story = await writer().writeStory();
       if (flag('--until') === 'script') {
-        const costs = report({ brief, template: TPL.name, calls }); fs.writeFileSync(`${base}-cost.txt`, costs + '\n');
+        const costs = report({ brief, template: TPL.name, model: LLM.model, calls }); fs.writeFileSync(`${base}-cost.txt`, costs + '\n');
         console.log(`\n${fs.readFileSync(path.join(WORK, 'script.md'), 'utf8')}\n\n${costs}`); log(`stopped after the script (--until script): ${path.join(WORK, 'script.md')}`); return;
       }
       vp = voiceAll(story); vp.catch(() => { }); // the lines are final: voice them while the production plan is written (awaited before the shots)
@@ -835,7 +841,7 @@ async function main() {
       dir = `${base}-v${CUT + r}`;
       tl = await applyNotes(plan, stage, notes, dir);
     }
-    const summary = { brief, template: TPL.name, seconds, final: dir, film_s: tl.total, minimax_calls: calls.length, input_tokens: calls.reduce((a, c) => a + c.input_tokens, 0), cached_tokens: calls.reduce((a, c) => a + c.cached, 0), output_tokens: calls.reduce((a, c) => a + c.output_tokens, 0), thinking_tokens: calls.reduce((a, c) => a + c.thinking, 0), llm_usd: +cost().toFixed(4), speech_usd: +speechUsd.toFixed(5), voice_model: voiceModel(VM).id, music_usd: +musicUsd.toFixed(4), audio: audioReport, wall_s: +((performance.now() - T0) / 1000).toFixed(0), calls };
+    const summary = { brief, template: TPL.name, model: LLM.model, ...(calls.find(c => c.provider) ? { provider: calls.find(c => c.provider).provider } : LLM.provider ? { provider: LLM.provider } : {}), seconds, final: dir, film_s: tl.total, minimax_calls: calls.length, input_tokens: calls.reduce((a, c) => a + c.input_tokens, 0), cached_tokens: calls.reduce((a, c) => a + c.cached, 0), output_tokens: calls.reduce((a, c) => a + c.output_tokens, 0), thinking_tokens: calls.reduce((a, c) => a + c.thinking, 0), llm_usd: +cost().toFixed(4), speech_usd: +speechUsd.toFixed(5), voice_model: voiceModel(VM).id, music_usd: +musicUsd.toFixed(4), audio: audioReport, wall_s: +((performance.now() - T0) / 1000).toFixed(0), calls };
     fs.writeFileSync(`${base}-summary.json`, JSON.stringify(summary, null, 2));
     const costs = report(summary); fs.writeFileSync(`${base}-cost.txt`, costs + '\n'); console.log(costs); // tokens and cost per phase
     log(`final: ${path.join(dir, 'reel.mp4')}`);

@@ -249,6 +249,8 @@ export const RunRecord = z.object({
   loop_end: z.string().default(''),
   voice_switches: z.array(VoiceSwitch),
   harness_calls: z.array(HarnessCall),
+  /** The language model of the whole run (#135); absent in run files written before it, which used MiniMax-M3. */
+  llm: z.object({ model: z.string(), provider: z.string().nullable() }).optional(),
   selected: z.object({ cut: z.number().int().positive(), why: z.string() }).nullable(),
   status: z.enum(['done', 'failed']),
   error: z.string().nullable(),
@@ -736,6 +738,7 @@ export function renderReport(run: RunRecord): string {
     '',
     `Total ${money(run.totals.usd)} (engine ${money(engine)}, harness ${money(harness)}), wall ${secs(run.totals.wall_s)}.`,
     `${String(run.totals.cuts)} cut(s), ${String(run.totals.harness_calls)} harness call(s), git ${run.git_commit}.`,
+    `Model: ${run.llm?.model ?? 'MiniMax-M3'}${run.llm?.provider == null ? '' : ` (provider ${run.llm.provider})`}.`,
     '',
   );
   return out.join('\n');
