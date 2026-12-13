@@ -72,8 +72,34 @@ export function overrideCarries(
   recheck: Set<number>,
   log?: (line: string) => void,
 ): { recarried: Set<number> };
+// the errors of a drawing in the order they should be fixed (runtime, layout, unknown, text, timing and motion, finish); none dropped
+export function orderErrors(errors: string[]): string[];
+// engine/prompts/simpler.txt filled with the remaining errors (ordered) and the must-stay lines
+export function simplerRequest(template: string, errors: string[], keep: string[]): string;
+
 
 // the sentence a shot writer gets when the hero is carried out at a place outside its payoff band: centre first, carry last
 export function centreFirstNote(dur: number, hold?: number, band?: number[] | null): { t55: number; arrive: number; text: string };
 // the carry entry that puts the hero on screen largest (null when the shot carries it nowhere)
 export function heroCarryOut(carry: unknown, id: string | null): { thing: string; x: number; y: number; scale: number } | null;
+// true when one of the errors says the drawing does not compile or run (a syntax or runtime error, a kit or 3D builder that returns nothing, a blank drawing)
+export function cannotRun(errors: string[]): boolean;
+// the lines of what a shot must keep when it is drawn again simpler; null for 3D and low-poly reels (they keep the plain retry text)
+export function mustStay(o: {
+  s: { cue?: { word?: string; show?: string }; uses?: string[]; carry?: unknown[]; demo?: { start?: string; end?: string } };
+  i: number;
+  prev?: { carry?: unknown[] };
+  notes?: string | null;
+  hero: string | null;
+  scenery?: string[];
+  ck?: Record<string, string | undefined>;
+  carryNote?: string;
+  carried: (list: unknown[] | undefined) => string;
+  speakers?: string[];
+  mine?: string[][];
+  d3?: boolean;
+}): string[] | null;
+// the engine's words for a carry list
+export function carried(list: unknown[] | undefined): string;
+// true when the errors say the drawing draws nothing in its first state (it runs, so it is the last resort to ship)
+export function drawsNothing(errors: string[]): boolean;

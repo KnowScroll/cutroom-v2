@@ -1,0 +1,11 @@
+Two tries did not pass the checks. Do not patch the code again. Start this shot again, simpler, with fewer things on screen, and return the complete new code.
+
+These errors were left in your last try:
+{ERRORS}
+
+MUST STAY. The checks and the storyboard need these, so the simpler drawing keeps every one of them:
+{KEEP}
+
+MAY GO. Cut as many of these as you need: extra labels that nothing above asks for, decoration, small props, extra moves that nothing above needs, particles the shot draws itself.
+
+Also: give the moves above one at a time (let one finish before the next starts), and keep text and things in separate areas of the frame, so nothing overlaps and no text spills.
