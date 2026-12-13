@@ -116,8 +116,46 @@ function scopeProblem(answer: ModelAnswer, about: string): string | null {
   if (covers === '') {
     return `"covers" is empty: no words of the description of ${answer.template} cover the subject`;
   }
-  if (!plain(about).includes(covers)) {
-    return `"covers" ("${answer.covers}") is not in the description of ${answer.template}; copy its exact words that cover the subject`;
+  const missing = missingPart(covers, scopeText(about));
+  if (missing !== null) {
+    return missing === covers
+      ? `"covers" ("${answer.covers}") is not in the description of ${answer.template}; copy its exact words that cover the subject`
+      : `"covers" ("${answer.covers}") holds "${missing}", which is not in the description of ${answer.template} (in that order, apart from its "Not for" sentence); copy its exact words that cover the subject`;
+  }
+  return null;
+}
+
+// The description without its "Not for ..." sentence: what it excludes never counts as cover.
+const scopeText = (about: string): string => plain(about).replace(/\bnot for\b.*?(?:\. |$)/, ' ');
+
+const isWordChar = (c: string | undefined): boolean => c !== undefined && /[a-z0-9]/.test(c);
+
+// Where `phrase` stands in `text` from `from` as whole words, or -1.
+function findPhrase(text: string, phrase: string, from: number): number {
+  for (let i = text.indexOf(phrase, from); i !== -1; i = text.indexOf(phrase, i + 1)) {
+    if (!isWordChar(text[i - 1]) && !isWordChar(text[i + phrase.length])) return i;
+  }
+  return -1;
+}
+
+/**
+ * Null when the quote holds: it stands whole in the description, or each of its comma-separated parts does, as a whole
+ * phrase and in order (M3 skipped list items: "organs and body processes, procedures, and any ..." for "... processes,
+ * machines, devices, procedures, and any ..."). Otherwise the part that is missing (the whole quote when it is one part).
+ */
+function missingPart(covers: string, text: string): string | null {
+  // a part with no letter or digit (a lone ",") says nothing
+  const parts = covers
+    .split(',')
+    .map(quoted)
+    .filter((p) => /[\p{L}\p{N}]/u.test(p));
+  if (parts.length === 0) return covers;
+  if (findPhrase(text, covers, 0) !== -1) return null;
+  let at = 0;
+  for (const part of parts) {
+    const i = findPhrase(text, part, at);
+    if (i === -1) return parts.length > 1 ? part : covers;
+    at = i + part.length;
   }
   return null;
 }
