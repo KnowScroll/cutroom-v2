@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { cannotRun, orderErrors, simplerRequest } from '../engine/plan_checks.mjs';
+import { cannotRun, drawsNothing, orderErrors, simplerRequest } from '../engine/plan_checks.mjs';
 import { openStage, validateAsset } from './fixtures/stage.ts';
 import { parseLog } from '../src/engine.ts';
 
@@ -122,7 +122,6 @@ await test('a kit that does not compile, a kit or a 3D builder that returns noth
     'makeKit failed: Unexpected identifier',
     'makeKit must return "bg"',
     'buildAsset must return k.group(...) (or one part)',
-    'draws nothing visible',
     'runtime error at lt=0.25s: x is not defined',
   ]) {
     assert.ok(cannotRun([e]), e);
@@ -156,7 +155,10 @@ await test('the stage reports a syntax-broken kit and a blank asset in words can
       h: 200,
       code: 'function drawAsset(ctx, p, h, kit) {}',
     });
-    assert.ok(!blank.ok && cannotRun(blank.errors), blank.errors.join(' | '));
+    assert.ok(
+      !blank.ok && drawsNothing(blank.errors) && !cannotRun(blank.errors),
+      blank.errors.join(' | '),
+    );
   } finally {
     await stage.close();
   }
@@ -167,3 +169,15 @@ declare global {
     validateKit: (code: string, style: unknown, ck: unknown) => unknown;
   }
 }
+
+await test('quoted text never reads as a crash or a blank, and a blank asset runs but is the last resort', () => {
+  const quoted =
+    'text "THE MARKET CRASHED" overlaps text "NOT DEFINED" at lt=1.00s: give each line its own space';
+  assert.ok(!cannotRun([quoted]));
+  assert.ok(!drawsNothing(['label "draws nothing visible" spills out of a panel']));
+  assert.ok(drawsNothing(['draws nothing visible']));
+  assert.ok(!cannotRun(['draws nothing visible']));
+  assert.ok(cannotRun(['uses the forbidden browser global "window" in code']));
+  assert.ok(cannotRun(['runtime error at lt=0.25s: thing "crashed" is unknown']));
+  assert.deepEqual(orderErrors([overlap, quoted])[1], quoted);
+});

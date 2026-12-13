@@ -529,6 +529,47 @@ await test(
   },
 );
 
+const blankAsset = 'function drawAsset(ctx, p, h, kit) {}';
+// a visible ball that runs and fails two checks (it overflows its box and paints the whole box)
+const messyAsset = `function drawAsset(ctx, p, h, kit) { ctx.beginPath(); ctx.arc(0, 0, 31, 0, 6.3); ctx.fillStyle = '#c00'; ctx.fill(); ctx.fillRect(-1000, -1000, 3000, 3000); }`;
+
+await test(
+  'an asset that draws nothing ships only when no other try runs; any visible try beats it (#143)',
+  { timeout: 300_000 },
+  async () => {
+    const all = await setup();
+    await rm(path.join(all.work, 'asset_ball.js'));
+    const fakeAll = await startFakeMiniMax([reply(blankAsset)]);
+    try {
+      const { log } = await runEngine(all, fakeAll.url, true);
+      assert.match(
+        log,
+        /asset:ball: shipping try 3 of 3, the runnable one with the fewest errors \(1\)/,
+      );
+      assert.equal(await readFile(path.join(all.work, 'asset_ball.js'), 'utf8'), blankAsset);
+    } finally {
+      await fakeAll.close();
+    }
+    const mixed = await setup();
+    await rm(path.join(mixed.work, 'asset_ball.js'));
+    const fakeMixed = await startFakeMiniMax([
+      reply(blankAsset),
+      reply(messyAsset),
+      reply(blankAsset),
+    ]);
+    try {
+      const { log } = await runEngine(mixed, fakeMixed.url, true);
+      assert.match(
+        log,
+        /asset:ball: shipping try 2 of 3, the runnable one with the fewest errors \(2\)/,
+      );
+      assert.equal(await readFile(path.join(mixed.work, 'asset_ball.js'), 'utf8'), messyAsset);
+    } finally {
+      await fakeMixed.close();
+    }
+  },
+);
+
 await test(
   'the kit and the assets still get three tries with the old fix message (#143)',
   { timeout: 300_000 },

@@ -101,3 +101,5 @@ export function mustStay(o: {
 }): string[] | null;
 // the engine's words for a carry list
 export function carried(list: unknown[] | undefined): string;
+// true when the errors say the drawing draws nothing in its first state (it runs, so it is the last resort to ship)
+export function drawsNothing(errors: string[]): boolean;

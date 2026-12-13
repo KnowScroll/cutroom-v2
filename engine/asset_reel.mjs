@@ -19,7 +19,7 @@ import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, vo
 import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, rateMoved, lineNoteErrors } from './writer.mjs';
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
-import { orderErrors, simplerRequest, cannotRun, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows } from './plan_checks.mjs';
+import { orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows } from './plan_checks.mjs';
 
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
 const argv = process.argv.slice(2), flag = k => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
@@ -352,7 +352,7 @@ async function make(label, system, firstUser, validate, craftAsk, prevCode = nul
     if (!res.ok) res.errors = orderErrors(res.errors);
     log(`${label} attempt ${a}: ${res.ok ? 'valid' : 'rejected: ' + res.errors.slice(0, 3).join('; ')}`);
     if (res.ok) { code = c; messages.push({ role: 'assistant', content: text }); break; }
-    if (c && !cannotRun(res.errors)) { if (!lastRunnable || res.errors.length <= lastRunnable.errors.length) lastRunnable = { code: c, errors: res.errors, a }; } // the fewest errors ships, the later of equals
+    if (c && !cannotRun(res.errors)) { const blank = drawsNothing(res.errors); if (!lastRunnable || (blank ? 1 : 0) < (lastRunnable.blank ? 1 : 0) || ((blank ? 1 : 0) === (lastRunnable.blank ? 1 : 0) && res.errors.length <= lastRunnable.errors.length)) lastRunnable = { code: c, errors: res.errors, a, blank }; } // the fewest errors ships, the later of equals
     messages.push({ role: 'assistant', content: text || '(empty)' }, { role: 'user', content: keep && a === 2 ? simplerRequest(prompt('simpler'), res.errors, keep) : `The validator rejected it:\n- ${res.errors.join('\n- ')}\nReturn the complete corrected code.` });
   }
   const ships = () => log(`${label}: shipping try ${lastRunnable.a} of ${tries}, the runnable one with the fewest errors (${lastRunnable.errors.length})`);

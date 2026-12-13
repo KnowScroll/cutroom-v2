@@ -270,10 +270,14 @@ export function overrideCarries(shots, shotNotes, relined, recheck, log = () => 
 // goes after layout, before text, never last. Every error is kept; equal ranks keep the validator's order.
 // A drawing that does not compile or run: nothing else can be judged, and it never ships when a drawing that runs exists. The messages
 // of the stage (validateShot, validateAsset, validateKit: stage_asset.html), the 3D stages (buildAsset must return) and the engine's own.
-const CANNOT_RUN = /SyntaxError|runtime error|crashed|not defined|is not a function|forbidden browser global|nearly blank|draws nothing visible|makeKit failed|makeKit must return|buildAsset must return/i;
-export const cannotRun = errors => errors.some(e => CANNOT_RUN.test(e));
+const CANNOT_RUN = /SyntaxError|runtime error|crashed|not defined|is not a function|forbidden browser global|nearly blank|makeKit failed|makeKit must return|buildAsset must return/i;
+// quoted text (a label, a word of the code) never decides: text "THE MARKET CRASHED" overlaps ... is not a crash
+const unquoted = e => e.replace(/"[^"]*"/g, '""');
+export const cannotRun = errors => errors.some(e => CANNOT_RUN.test(unquoted(e)));
+// An asset that draws nothing in its first state: it runs, so it ships as a last resort when no other try runs (it still counts as failing)
+export const drawsNothing = errors => errors.some(e => /draws nothing visible/.test(unquoted(e)));
 const ERROR_RANKS = [
-  [0, CANNOT_RUN],
+  [0, new RegExp(`${CANNOT_RUN.source}|draws nothing visible`, 'i')],
   // text first: these messages mention a carried-in thing (a stale label, a number carried in) and are not carry errors
   [3, /^the number "|overlaps (?:text|the label)/i],
   [1, /carried (?:across the cut|in from the shot before)|the hero "|fills only|the things in this shot are small|the reel opens on|never visible|never opens the subject|paints its whole|solid rectangle|drawn \d+ times in one frame|anchored at \d+ places|is not anchored while talking|speech bubbles|is under R 3|in state .* it draws from|the largest subject/i],
@@ -282,7 +286,7 @@ const ERROR_RANKS = [
   [4, /h\.cue\(|the change timed to|not animated|barely acts|acting beats|not deterministic|is still under way/i],
   [5, /too slow|header|slice/i],
 ];
-const errorRank = e => (ERROR_RANKS.find(([, re]) => re.test(e)) || [2])[0];
+const errorRank = e => (ERROR_RANKS.find(([r, re]) => re.test(r === 0 ? unquoted(e) : e)) || [2])[0];
 export const orderErrors = errors => errors.map((e, i) => [e, i]).sort((a, b) => errorRank(a[0]) - errorRank(b[0]) || a[1] - b[1]).map(([e]) => e);
 
 // ---------- the simpler-drawing request (asset_reel make, shots only) ----------
