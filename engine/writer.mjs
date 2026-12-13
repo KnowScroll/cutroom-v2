@@ -410,12 +410,16 @@ const suppliedByText = (supplied, text) => { const m = supplied.filter(y => flat
 function followText(f, supplied) {
   if (!Array.isArray(f?.facts) || !supplied?.length) return f;
   const count = id => f.facts.filter(x => x?.id === id).length;
-  const todo = f.facts.filter(x => x && x.source !== 'derived' && count(x.id) === 1).map(x => [x, suppliedByText(supplied, x.text)]).filter(([x, y]) => y && y.id !== x.id);
-  const moving = new Set(todo.map(([x]) => x)), held = new Set(f.facts.filter(x => !moving.has(x)).map(x => x?.id)), renamed = new Map();
-  for (const [x, y] of todo) { if (held.has(y.id)) continue; held.add(y.id); renamed.set(x, [x.id, y.id]); }
-  const payoff = f.payoff, was = [...renamed.values()].find(([from]) => from === payoff);
-  for (const [x, [, to]] of renamed) x.id = to;
-  if (was) f.payoff = was[1];
+  let todo = f.facts.filter(x => x && x.id != null && x.source !== 'derived' && count(x.id) === 1).map(x => [x, suppliedByText(supplied, x.text)]).filter(([x, y]) => y && y.id !== x.id);
+  // a move whose target is held is dropped, and its fact then holds its own id: repeat until no move is dropped
+  for (let blocked = true; blocked;) {
+    const moving = new Set(todo.map(([x]) => x)), held = new Set(f.facts.filter(x => !moving.has(x)).map(x => x?.id));
+    const next = todo.filter(([, y]) => { if (held.has(y.id)) return false; held.add(y.id); return true; });
+    blocked = next.length !== todo.length; todo = next;
+  }
+  const was = todo.find(([x]) => x.id === f.payoff && f.payoff != null);
+  for (const [x, y] of todo) x.id = y.id;
+  if (was) f.payoff = was[1].id;
   return f;
 }
 // pinSupplied puts a fact the model re-worded back to the supplied text, keepSupplied drops what is left that is not supplied

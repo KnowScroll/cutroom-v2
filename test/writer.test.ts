@@ -2579,3 +2579,111 @@ await test('supplied facts named f1: the sheet is taken, with the example in the
       real.includes('"source": "reference" | "brief" | "general" | "derived"'),
   );
 });
+
+// ---------- #151 review: matching by text never makes a duplicate id, never changes a text ----------
+const T151 = ['Alpha is first', 'Beta is second', 'Gamma is third', 'Delta is fourth'];
+const supOf = (texts: number[]) => texts.map((t, i) => ({ id: `s${i + 1}`, text: T151[t] ?? '' }));
+const factsOf = (rows: [string, number][]): Fact[] =>
+  rows.map(([id, t]) => ({ id, text: T151[t] ?? '', source: 'supplied' as const }));
+const dupIds = (f: FactSheet): string[] => {
+  const seen = new Set<string>();
+  return f.facts.flatMap((x) => (seen.has(x.id) ? [x.id] : (seen.add(x.id), [])));
+};
+
+await test('supplied facts by text: a blocked move leaves no duplicate id (reviewed cases)', () => {
+  const cases: [number[], [string, number][]][] = [
+    [
+      [0, 1, 2],
+      [
+        ['s1', 1],
+        ['s2', 2],
+        ['s3', 2],
+      ],
+    ],
+    [
+      [0, 1, 2, 3],
+      [
+        ['s1', 0],
+        ['s2', 2],
+        ['s3', 3],
+        ['s4', 3],
+      ],
+    ],
+    [
+      [0, 1, 2],
+      [
+        ['f1', 0],
+        ['s2', 0],
+        ['f2', 1],
+      ],
+    ],
+  ];
+  for (const [texts, rows] of cases) {
+    const f = pinSupplied(
+      { ...sheet([]), facts: factsOf(rows), payoff: rows[0]?.[0] ?? '' },
+      supOf(texts),
+    );
+    assert.deepEqual(dupIds(f), [], JSON.stringify(rows));
+    assert.ok(
+      !factErrors(f, { ...env, supplied: supOf(texts) }).some((e) => /used twice/.test(String(e))),
+      JSON.stringify(rows),
+    );
+  }
+  // the third case still moves what it safely can
+  const third = pinSupplied(
+    { ...sheet([]), facts: factsOf(cases[2]?.[1] ?? []), payoff: 'f1' },
+    supOf([0, 1, 2]),
+  );
+  assert.deepEqual(
+    third.facts.map((x) => x.id),
+    ['s1', 's2', 'f2'],
+  );
+  assert.equal(third.payoff, 's1');
+});
+
+await test('supplied facts by text: a fact without an id and a missing payoff are not joined', () => {
+  const f = pinSupplied(
+    {
+      ...sheet([]),
+      facts: [{ text: T151[0], source: 'supplied' } as Fact],
+      payoff: undefined as unknown as string,
+    },
+    supOf([0, 1, 2]),
+  );
+  assert.equal(f.payoff, undefined);
+  assert.equal(f.facts[0]?.id, undefined);
+});
+
+await test('supplied facts by text: for any mix of ids and texts, no new duplicate id and no text changes', () => {
+  let seed = 151;
+  const rnd = (n: number): number => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return Math.floor((seed / 2147483648) * n);
+  };
+  const IDS = ['s1', 's2', 's3', 's4', 'f1', 'f2', 'f3', 'd1'];
+  for (let n = 0; n < 500; n++) {
+    const texts = Array.from({ length: 2 + rnd(3) }, () => rnd(4));
+    const facts: Fact[] = Array.from({ length: 1 + rnd(6) }, () => {
+      const derivedFact = rnd(5) === 0;
+      return {
+        id: IDS[rnd(IDS.length)] ?? 'x',
+        text: T151[rnd(5)] ?? 'Not supplied',
+        source: derivedFact ? ('derived' as const) : ('supplied' as const),
+      };
+    });
+    const f = { ...sheet([]), facts, payoff: IDS[rnd(IDS.length)] ?? '' };
+    const before = new Set(dupIds(f)),
+      texts0 = facts.map((x) => x.text);
+    const after = structuredClone(f);
+    pinSupplied(after, supOf(texts));
+    // pinSupplied also puts the supplied text back on a fact with a supplied id; compare the matching step alone
+    const moved = after.facts.map((x, i) => [x.id, facts[i]?.id]);
+    for (const d of dupIds(after)) assert.ok(before.has(d), `${d} in ${JSON.stringify(f.facts)}`);
+    for (const [i, x] of f.facts.entries()) {
+      const was = moved[i]?.[1];
+      if (was !== x.id) assert.fail('input changed');
+      if (moved[i]?.[0] !== was)
+        assert.equal(after.facts[i]?.text, texts0[i], 'a moved fact keeps its text');
+    }
+  }
+});
