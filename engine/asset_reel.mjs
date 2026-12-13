@@ -798,6 +798,7 @@ async function main() {
     log(`plan: "${plan.title}" style "${plan.style.name}", ${plan.assets.length} assets, ${plan.shots.length} shots, ${plan.shots.reduce((a, s) => a + s.lines.reduce((b, l) => b + words(l.text), 0), 0)} words`);
     if (!vp) { vp = voiceAll(plan); vp.catch(() => { }); }
     const photosP = PHOTOMODE() ? getPhotos(plan) : Promise.resolve(); // Commons search + M3's pick, while the kit and assets are made
+    photosP.catch(() => { }); // a rejection before anything awaits it must not exit with a raw stack; the await below still throws it
     const posesP = !NOASSETS && !D3MODE() && plan.assets.some(a => a.kind === 'character') ? planPoses(plan) : Promise.resolve({}); // runs while the kit is made
     if (D3MODE()) { // 3D: the engine's kit; characters are built from their look3d, so they need no drawing
       if (!plan.kit) { plan.kit = KIT3D; ckSave('kit.js', KIT3D); }

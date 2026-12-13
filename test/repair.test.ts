@@ -275,6 +275,8 @@ const failing: Step = {
 function runEngine(
   s: Awaited<ReturnType<typeof setup>>,
   fakeUrl: string,
+  /** A plain run from the checkpoints (no --apply-notes), so a missing shot goes through the engine's shot loop. */
+  plainRun = false,
 ): Promise<{ code: number | null; log: string }> {
   // no real keys: the env file is empty and none comes from the environment; the engine needs the language model's key to start, and the fake server ignores it
   const env: NodeJS.ProcessEnv = {
@@ -291,8 +293,8 @@ function runEngine(
     pathToFileURL(path.join(repo, 'test', 'fixtures', 'minimax-redirect.ts')).href,
     path.join(repo, 'engine', 'asset_reel.mjs'),
     ...['--brief-file', s.brief, '--template', 'tiny', '--seconds', '12', '--rounds', '0'],
-    ...['--out', s.out, '--cut', '2', '--voice-model', 'kokoro', '--music-source', 'synth'],
-    ...['--apply-notes', s.notes],
+    ...['--out', s.out, '--voice-model', 'kokoro', '--music-source', 'synth'],
+    ...(plainRun ? [] : ['--cut', '2', '--apply-notes', s.notes]),
   ];
   const child = spawn(process.execPath, args, {
     cwd: repo,
@@ -391,21 +393,21 @@ await test(
 );
 
 await test(
-  'an HTTP 402 from the model service ends the engine run with its message instead of shipping blank shots (#135)',
+  'an HTTP 402 while the shot loop draws a missing shot ends the engine run with its message instead of shipping blank shots (#135)',
   { timeout: 300_000 },
   async () => {
     const s = await setup();
+    await rm(path.join(s.work, 'shot_2.js')); // the loop has to draw it
     const broke: Step = {
       kind: 'http',
       status: 402,
       body: '{"error":{"message":"Insufficient credits","code":402}}',
     };
-    const fake = await startFakeMiniMax([failing, broke]);
+    const fake = await startFakeMiniMax([broke]);
     try {
-      const { code, log } = await runEngine(s, fake.url);
+      const { code, log } = await runEngine(s, fake.url, true);
       assert.notEqual(code, 0, log);
       assert.match(log, /FAILED: .*HTTP 402/);
-      assert.ok(fake.requests.length >= 2, 'the first call was served, the second refused');
       assert.doesNotMatch(log, /shot \d+ failed/, 'the failure was not swallowed by the shot loop');
     } finally {
       await fake.close();
