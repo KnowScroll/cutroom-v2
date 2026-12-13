@@ -139,6 +139,7 @@ async function job(
       engineEnv,
       ...(opts.log === undefined ? {} : { log: opts.log }),
     });
+    if ('kind' in run) throw new Error('the job stopped at its stills');
     return { run, varDir, dir: runDir(varDir, run.id) };
   } finally {
     await fake.close();
