@@ -2688,3 +2688,79 @@ await test('supplied facts by text: for any mix of ids and texts, no new duplica
     }
   }
 });
+
+await test("supplied facts by text: a valid supplied id wins, even with another supplied fact's text", () => {
+  const supplied = [
+    { id: 's1', text: 'A is 10 m' },
+    { id: 's2', text: 'B is 30 m' },
+    { id: 's3', text: 'C is 40 m' },
+  ];
+  const f = pinSupplied(
+    {
+      ...sheet([]),
+      question: 'How long is B?',
+      answer: 'It is 30 m.',
+      yardstick: '',
+      payoff: 's2',
+      facts: [
+        { id: 's1', text: 'A is 10 m', source: 'supplied' },
+        { id: 's2', text: 'C is 40 m', source: 'supplied' },
+        { id: 's3', text: 'C is 40 m', source: 'supplied' },
+      ],
+    },
+    supplied,
+  );
+  assert.deepEqual(
+    f.facts.map((x) => [x.id, x.text]),
+    [
+      ['s1', 'A is 10 m'],
+      ['s2', 'B is 30 m'],
+      ['s3', 'C is 40 m'],
+    ],
+  );
+  assert.equal(f.payoff, 's2');
+  assert.deepEqual(factErrors(f, { ...env, supplied }), []);
+});
+
+await test('supplied facts by text: no sheet that passes without matching fails with it (numbers in the texts)', () => {
+  let seed = 7;
+  const rnd = (n: number): number => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return Math.floor((seed / 2147483648) * n);
+  };
+  const N = ['A is 10 m', 'B is 30 m', 'C is 40 m', 'D is 30 m'];
+  const IDS = ['s1', 's2', 's3', 's1', 's2', 's3', 'f1', 'd1'];
+  const sup = (k: number) =>
+    Array.from({ length: k }, (_, i) => ({ id: `s${String(i + 1)}`, text: N[i] ?? '' }));
+  let passed = 0;
+  for (let n = 0; n < 4000; n++) {
+    const supplied = sup(3 + rnd(2));
+    const facts: Fact[] = Array.from({ length: 3 + rnd(3) }, () => ({
+      id: IDS[rnd(IDS.length)] ?? 'x',
+      text: N[rnd(4)] ?? '',
+      source: 'supplied' as const,
+    }));
+    const f = {
+      ...sheet([]),
+      question: 'How long?',
+      answer: 'It is 30 m.',
+      yardstick: '',
+      facts,
+      payoff: IDS[rnd(IDS.length)] ?? '',
+    };
+    // what pinSupplied did before: by id alone
+    const old = structuredClone(f);
+    for (const x of old.facts) {
+      const y = supplied.find((s) => s.id === x.id);
+      if (y) x.text = y.text;
+    }
+    const without = factErrors(old, { ...env, supplied }).length === 0;
+    const withIt =
+      factErrors(pinSupplied(structuredClone(f), supplied), { ...env, supplied }).length === 0;
+    if (without) {
+      passed++;
+      assert.ok(withIt, JSON.stringify(f.facts));
+    }
+  }
+  assert.ok(passed > 20, `only ${String(passed)} sheets passed`);
+});

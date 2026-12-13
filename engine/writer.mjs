@@ -405,12 +405,13 @@ const flatText = t => String(t ?? '').trim().replace(/\s+/g, ' ');
 const suppliedByText = (supplied, text) => { const m = supplied.filter(y => flatText(y.text) === flatText(text)); return m.length === 1 ? m[0] : null; };
 // M3 names the supplied facts f1, f2, ... after the prompt's example (#151): a fact that is not derived and whose text is exactly a
 // supplied text takes that supplied fact's id, and the payoff follows it (a calc names quantities, never ids). Never a near match.
+// Only a fact whose id is not a supplied id moves: a valid supplied id wins, as before #151 (pinSupplied puts its text back).
 // Left alone, to fail the check with "use <id>": an id used twice on the sheet (a reference to it would be a guess), and a supplied
 // id another fact of the sheet already holds (a derived fact on it, or the same text twice)
 function followText(f, supplied) {
   if (!Array.isArray(f?.facts) || !supplied?.length) return f;
   const count = id => f.facts.filter(x => x?.id === id).length;
-  let todo = f.facts.filter(x => x && x.id != null && x.source !== 'derived' && count(x.id) === 1).map(x => [x, suppliedByText(supplied, x.text)]).filter(([x, y]) => y && y.id !== x.id);
+  let todo = f.facts.filter(x => x && x.id != null && x.source !== 'derived' && count(x.id) === 1 && !supplied.some(y => y.id === x.id)).map(x => [x, suppliedByText(supplied, x.text)]).filter(([x, y]) => y && y.id !== x.id);
   // a move whose target is held is dropped, and its fact then holds its own id: repeat until no move is dropped
   for (let blocked = true; blocked;) {
     const moving = new Set(todo.map(([x]) => x)), held = new Set(f.facts.filter(x => !moving.has(x)).map(x => x?.id));
