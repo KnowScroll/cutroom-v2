@@ -420,6 +420,17 @@ function readAnswer(json: string, shots: number, assetIds: readonly string[]): R
       const { usable, unusable } = sortPatches(list);
       obj.template_patch = usable;
       if (unusable.length > 0) obj.unusable_patches = unusable;
+    } else if (
+      sent !== undefined &&
+      sent !== null &&
+      nonBlank(sent) === undefined &&
+      typeof sent === 'string'
+    ) {
+      // a blank string is absent, as before (record.ts isBlank)
+    } else if (sent !== undefined && sent !== null) {
+      // a string, number or boolean where a list belongs: one unusable entry, so it blocks approval like any patch
+      obj.template_patch = [];
+      obj.unusable_patches = [{ entry: sent, problem: 'template_patch is not a list' }];
     }
     input = obj;
   }

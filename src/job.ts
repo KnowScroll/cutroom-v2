@@ -1149,7 +1149,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord> {
           await event('review', 'review.patch_unusable', {
             cut: n,
             patches: review.unusable_patches,
-            why: 'still unusable in the second answer: not applied, and the cut stays unapproved like any template patch (D26)',
+            why: 'set aside as unusable: not applied, and the cut stays unapproved like any template patch (D26)',
           });
         }
         log(`review ${String(n)}: ${review.approve ? 'approve' : 'fixes wanted'}`);

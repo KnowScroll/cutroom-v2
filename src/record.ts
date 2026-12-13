@@ -148,7 +148,7 @@ export const Review = z.strictObject({
     z.array(TemplatePatch).optional(),
   ),
   /**
-   * Entries of the review's template_patch that were still unusable in the second answer (#129). They are not applied,
+   * Entries of the review's template_patch that could not be used (#129), set aside as unusable. They are not applied,
    * but they count as a template patch for approval (D26), so tolerance never approves a cut.
    */
   unusable_patches: z.array(UnusablePatch).optional(),

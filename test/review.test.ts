@@ -704,6 +704,35 @@ await test('an unusable patch entry is never asked again: recorded at once, the 
   }
 });
 
+await test('a template_patch that is not a list is one unusable entry, never a refusal; null and blank are absent (#129)', async () => {
+  for (const sent of ['fix the look', 5, true, false]) {
+    const { result, bodies } = await review(
+      [answer({ ...approved, template_patch: sent })],
+      [],
+      cut,
+      [],
+    );
+    const r = ok(result);
+    assert.equal(bodies.length, 1, String(sent));
+    assert.deepEqual(r.review.template_patch, [], String(sent));
+    assert.deepEqual(r.review.unusable_patches?.[0]?.entry, sent);
+    assert.deepEqual(mustFixNotes(r.review), ['template patch'], String(sent));
+    assert.equal(
+      isApproved(CutRecord.parse({ ...fakeRecord, review: r.review })),
+      false,
+      String(sent),
+    );
+  }
+  for (const sent of [null, '', '  ']) {
+    const r = ok(
+      (await review([answer({ ...approved, template_patch: sent })], [], cut, [])).result,
+    );
+    assert.equal(r.review.unusable_patches, undefined);
+    assert.deepEqual(mustFixNotes(r.review), []);
+    assert.equal(isApproved(CutRecord.parse({ ...fakeRecord, review: r.review })), true);
+  }
+});
+
 await test('a replace with empty text is a deletion and is usable; a single object is a list of one (#129)', async () => {
   const del = patchOf({ op: 'replace', old: 'x', text: '' });
   const r = ok((await review([answer({ ...valid, template_patch: [del] })])).result);
