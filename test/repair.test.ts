@@ -389,3 +389,26 @@ await test(
     }
   },
 );
+
+await test(
+  'an HTTP 402 from the model service ends the engine run with its message instead of shipping blank shots (#135)',
+  { timeout: 300_000 },
+  async () => {
+    const s = await setup();
+    const broke: Step = {
+      kind: 'http',
+      status: 402,
+      body: '{"error":{"message":"Insufficient credits","code":402}}',
+    };
+    const fake = await startFakeMiniMax([failing, broke]);
+    try {
+      const { code, log } = await runEngine(s, fake.url);
+      assert.notEqual(code, 0, log);
+      assert.match(log, /FAILED: .*HTTP 402/);
+      assert.ok(fake.requests.length >= 2, 'the first call was served, the second refused');
+      assert.doesNotMatch(log, /shot \d+ failed/, 'the failure was not swallowed by the shot loop');
+    } finally {
+      await fake.close();
+    }
+  },
+);

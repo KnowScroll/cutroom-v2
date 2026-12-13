@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import https from 'node:https';
 import http from 'node:http';
-import { resolveLlm, llmBody, llmHeaders, llmUsd, llmHttpError } from './llm.mjs';
+import { resolveLlm, mergeUsage, llmBody, llmHeaders, llmUsd, llmHttpError } from './llm.mjs';
 import { report } from './cost_report.mjs';
 import { pathToFileURL } from 'node:url';
 import { HERE, VAR, TEMPLATE_DIR, SR, log, sha1, clamp, slugify, stamp, run, pool, withRetry, loadKeys, decodeMono, trimSilence, renderVideo, addSfx, writeWavStereo, extractJson, extractCode, launchStage, BANNED } from './lib.mjs';
@@ -101,7 +101,7 @@ async function getReference() {
     try {
       const text = await m3('reference', 'You name English Wikipedia articles. Reply with only a JSON array of exact article titles.', [{ role: 'user', content: `Brief: ${brief}\nName 1 to 3 English Wikipedia articles holding the facts this short reel needs: first the article about the brief's exact subject (the event, person, thing or idea itself, for example the event's own article rather than a general history), then its key person or object if that has its own article (for a procedure, the organ or machine it is done to). Never a generic article about an everyday thing that only appears in the story. Most important first.` }], 400);
       return await fetchArticles(JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1)).slice(0, 3), { request: requestOf(brief) });
-    } catch (e) { log(`reference: skipped (${e.message.slice(0, 80)})`); return ''; }
+    } catch (e) { if (e.fatal) throw e; log(`reference: skipped (${e.message.slice(0, 80)})`); return ''; }
   } })).trim();
   log(`reference: ${ref.length} chars${SUPPLIED ? ` (${SUPPLIED.facts.length} supplied facts, research ${research ? 'on' : 'off'})` : ''}`); ckSave('reference.txt', ref); return ref;
 }
@@ -153,15 +153,15 @@ function m3Request(body) {
           const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
           if (!ln.startsWith('data:')) continue;
           let ev; try { ev = JSON.parse(ln.slice(5)); } catch { continue; }
-          if (ev.type === 'message_start') { Object.assign(out.usage, ev.message?.usage); if (typeof ev.message?.provider === 'string') out.provider = ev.message.provider; }
+          if (ev.type === 'message_start') { mergeUsage(out.usage, ev.message?.usage); if (typeof ev.message?.provider === 'string') out.provider = ev.message.provider; }
           else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') out.content[0].text += ev.delta.text;
-          else if (ev.type === 'message_delta') { Object.assign(out.usage, ev.usage); out.stop_reason = ev.delta?.stop_reason ?? out.stop_reason; }
+          else if (ev.type === 'message_delta') { mergeUsage(out.usage, ev.usage); out.stop_reason = ev.delta?.stop_reason ?? out.stop_reason; }
           else if (ev.type === 'error') err = JSON.stringify(ev);
         }
       });
       res.on('end', () => {
         if (res.statusCode === 200 && !err) return resolve(out);
-        const h = llmHttpError(LLM, res.statusCode, err), e = new Error(h.message); e.noRetry = !h.retryable; reject(e);
+        const h = llmHttpError(LLM, res.statusCode, err), e = new Error(h.message); e.noRetry = !h.retryable; e.fatal = [401, 402, 403, 404].includes(res.statusCode); reject(e); // fatal: no retry or other attempt can fix it, so no step may swallow it
       });
       res.on('error', reject);
     });
@@ -177,6 +177,7 @@ async function m3(step, system, messages, maxTokens = 64000, efforts = [EFFORT])
     const s = performance.now();
     const r = await netRetry(() => m3Request(llmBody(LLM, { maxTokens, effort, system, messages })));
     const text = (r.content || []).filter(b => b.type === 'text').map(b => b.text).join(''), u = r.usage || {};
+    if (!u.input_tokens && !u.output_tokens) log(`${step}: the service reported no usage; this call counts as 0 tokens`);
     calls.push({ step: `${step}${effort === EFFORT ? '' : `@${effort}`}`, input_tokens: u.input_tokens || 0, cached: u.cache_read_input_tokens || 0, output_tokens: u.output_tokens || 0, thinking: u.output_tokens_details?.thinking_tokens || 0, seconds: +((performance.now() - s) / 1000).toFixed(1), ...(typeof u.cost === 'number' ? { cost_usd: u.cost } : {}), ...(r.provider ? { provider: r.provider } : {}) });
     ckSave('calls.json', { brief, template: TPL?.name, model: LLM.model, calls }); // live cost log: a stopped run can still be reported (node engine/cost_report.mjs <out>-work/calls.json)
     log(`${step} [${effort}]: ${u.output_tokens} out (${u.output_tokens_details?.thinking_tokens || 0} thinking), ${calls.at(-1).seconds}s, stop=${r.stop_reason}`);
@@ -436,7 +437,7 @@ const photoData = plan => (plan.pics || []).filter(p => p.file && fs.existsSync(
 async function getPhotos(plan) {
   const saved = ckLoad('photos.json'); if (saved) { plan.pics = JSON.parse(saved); log(`photos: ${plan.pics.length} restored from checkpoint`); return; }
   try { plan.pics = await findPhotos(plan.photos || [], WORK, { m3, img, extractJson }); }
-  catch (e) { log(`photos: search failed (${e.message.slice(0, 100)}); the shots draw everything`); plan.pics = []; }
+  catch (e) { if (e.fatal) throw e; log(`photos: search failed (${e.message.slice(0, 100)}); the shots draw everything`); plan.pics = []; }
   ckSave('photos.json', plan.pics); log(`photos: ${plan.pics.length} of ${(plan.photos || []).length} found`);
 }
 function d3Data(plan) {
@@ -816,7 +817,7 @@ async function main() {
     if (NOASSETS) { plan.assets.forEach(a => { a.code = null; }); log('assets: none (--no-assets: every shot draws everything itself)'); }
     else log(`assets: ${plan.assets.length - todo().length} restored, ${todo().length} to draw`);
     for (let pass = 1; pass <= 2 && todo().length; pass++) // a failing asset is retried once more instead of stopping the run
-      await pool(todo().map(a => async () => { try { await (D3MODE() ? makeProp3d(plan, stage, a) : makeAsset(plan, stage, a)); } catch (e) { log(`asset ${a.id} failed (${e.message.slice(0, 80)}); will retry`); } }), 8); // all at once
+      await pool(todo().map(a => async () => { try { await (D3MODE() ? makeProp3d(plan, stage, a) : makeAsset(plan, stage, a)); } catch (e) { if (e.fatal) throw e; log(`asset ${a.id} failed (${e.message.slice(0, 80)}); will retry`); } }), 8); // all at once
     // a missing asset breaks every shot that uses it (they crash, retry and render black), so stop here instead of spending the rest of the run
     const missing = NOASSETS ? [] : plan.assets.filter(a => !a.code).map(a => a.id);
     if (missing.length) throw new Error(`no valid code for asset(s) ${missing.join(', ')} after 2 passes; see the "asset:" lines above. Finished steps are checkpointed: fix the cause and rerun the same command`);
@@ -828,7 +829,7 @@ async function main() {
     let tl = timeline(plan);
     plan.shots.forEach((s, i) => { s.code = ckLoad(`shot_${i + 1}.js`) || s.code; });
     for (let pass = 1; pass <= 2 && plan.shots.some(s => !s.code); pass++)
-      await pool(plan.shots.map((s, i) => [s, i]).filter(([s]) => !s.code).map(([, i]) => async () => { try { await makeShot(plan, stage, tl, i); if (plan.shots[i].code) ckSave(`shot_${i + 1}.js`, plan.shots[i].code); } catch (e) { log(`shot ${i + 1} failed (${e.message.slice(0, 80)}); will retry`); } }), 10); // all at once
+      await pool(plan.shots.map((s, i) => [s, i]).filter(([s]) => !s.code).map(([, i]) => async () => { try { await makeShot(plan, stage, tl, i); if (plan.shots[i].code) ckSave(`shot_${i + 1}.js`, plan.shots[i].code); } catch (e) { if (e.fatal) throw e; log(`shot ${i + 1} failed (${e.message.slice(0, 80)}); will retry`); } }), 10); // all at once
     // a shot no attempt could draw is blank in the reel: never silent, and the harness's shipped_failing gate counts it (QC4 Jupiter shot 3: 10 s of black)
     plan.shots.forEach((s, i) => { if (!s.code) log(`shot${i + 1}: no attempt passed every check and none runs; the shot ships blank (it failed: ${(shotErrors[i] || ['no code']).slice(0, 2).join('; ').replace(/\s+/g, ' ').slice(0, 200)})`); });
     if (NOTES_FILE) { tl = await applyNotes(plan, stage, JSON.parse(fs.readFileSync(path.resolve(NOTES_FILE), 'utf8')), dir); }

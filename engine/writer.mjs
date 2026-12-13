@@ -974,7 +974,7 @@ export function createWriter(E) {
             const r = await writeScript(f, sp2, fix.length ? `\n\nAn earlier draft had these fact problems; do not repeat them:\n${JSON.stringify(fix, null, 1)}` : '');
             o = await fitWords(r.o, sp2, f); sp = sp2; revised = rebuilt = true; E.ckSave('spine.json', sp);
             log('spine-revise: the script was written again on the new spine');
-          } catch (e) { log(`spine-revise: ${e.message} on the new spine; revising the script on the first one`); sp2 = null; }
+          } catch (e) { if (e.fatal) throw e; log(`spine-revise: ${e.message} on the new spine; revising the script on the first one`); sp2 = null; }
         }
         if (!sp2) {
           messages.push({ role: 'user', content: `A test viewer who knows nothing about the topic watched your script (without the fact sheet):\n${JSON.stringify(v || {}, null, 1)}\n\nThe question the reel should open: "${sp.question || f.question}". The answer it should give: "${sp.answer || f.answer}". The viewer should come away with: "${sp.takeaway || f.answer}"; if what they would remember is a detail that does not serve it, cut that detail or make it serve the answer.\n\nThe fact checker found: ${fix.length ? JSON.stringify(fix, null, 1) : 'nothing wrong'}.\n\nRewrite the script to fix: every fact problem (use its fix), every shot the viewer got lost in or found flat, and any gap between the viewer's question and answer and the intended ones. Keep the spine's shots and holds and about the word budget. Return the complete JSON.` });

@@ -47,6 +47,16 @@ export function llmBody(llm, { maxTokens = 64000, effort = 'off', system, messag
 
 export const llmHeaders = (llm, key) => ({ Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' });
 
+// Folds one stream event's usage into the call's usage. A null (OpenRouter sends them) or a missing field never overwrites a number.
+export function mergeUsage(into, from) {
+  for (const [k, v] of Object.entries(from ?? {})) {
+    if (v === null || v === undefined) continue;
+    if (typeof v === 'object') into[k] = mergeUsage({ ...(typeof into[k] === 'object' ? into[k] : {}) }, v);
+    else into[k] = v;
+  }
+  return into;
+}
+
 // usage: { input, cached, output } (cached tokens are NOT part of input: Anthropic format); cost: the service's own figure for the call, when it reports one.
 export function llmUsd(llm, { input = 0, cached = 0, output = 0, cost }) {
   if (typeof cost === 'number' && Number.isFinite(cost) && cost >= 0) return cost;

@@ -632,10 +632,9 @@ async function harvestCalls(runDir: string, cut: number): Promise<Spent> {
 
 /** The engine child uses the harness's language model, whether it came from the environment or the env file. */
 function llmEnv(env: NodeJS.ProcessEnv, llm: Llm): void {
-  if (llm.service === 'openrouter') env['CUTROOM_LLM_MODEL'] = llm.model;
-  else delete env['CUTROOM_LLM_MODEL'];
-  if (llm.provider === null) delete env['CUTROOM_LLM_PROVIDER'];
-  else env['CUTROOM_LLM_PROVIDER'] = llm.provider;
+  // always both, empty for "none": an empty value beats the env file's, so the child never reads another model from it
+  env['CUTROOM_LLM_MODEL'] = llm.model;
+  env['CUTROOM_LLM_PROVIDER'] = llm.provider ?? '';
 }
 
 /**

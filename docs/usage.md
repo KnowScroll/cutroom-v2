@@ -152,13 +152,13 @@ Every creative step and every review call uses one language model, MiniMax-M3 on
 | setting                | meaning                                                                                                                                      |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `CUTROOM_LLM_MODEL`    | Unset: MiniMax-M3, key `MINIMAX_API_KEY`. A value with a `/` is an OpenRouter model id (openrouter.ai/api/v1/messages), key `OPENROUTER_API_KEY`. |
-| `CUTROOM_LLM_PROVIDER` | Optional OpenRouter provider slug. The request carries `provider: {only: [slug], allow_fallbacks: false}`, so no other provider answers.       |
+| `CUTROOM_LLM_PROVIDER` | Optional OpenRouter provider slug. The request carries `provider: {only: [slug], allow_fallbacks: false}`, so no other provider answers. A provider your OpenRouter account excludes (for example, under its setting against training on paid data) answers HTTP 404, so the job stops: pick one your account allows. |
 
-Example, the whole job on DeepSeek through its own provider:
+Example, the whole job on DeepSeek served by DeepInfra (fp8):
 
 ```
 CUTROOM_LLM_MODEL=deepseek/deepseek-v4.1-flash-1017
-CUTROOM_LLM_PROVIDER=deepseek
+CUTROOM_LLM_PROVIDER=deepinfra/fp8
 OPENROUTER_API_KEY=...
 ```
 
@@ -166,7 +166,7 @@ OPENROUTER_API_KEY=...
 - Cost: the price the response reports (OpenRouter's `usage.cost`) when there is one, else the table in `engine/llm.mjs` (USD per million tokens: MiniMax-M3 in 0.30, cached 0.06, out 1.20; `deepseek/deepseek-v4.1-flash-1017` in 0.15, cached 0.003, out 0.60). A model with no table entry is refused at start; add its prices to the table first.
 - Thinking is off by default and `--effort` turns it on, the same two request forms for both services (`thinking: {type: "disabled"}`, or `thinking: {type: "adaptive"}` with `output_config: {effort}`). OpenRouter maps them to its `reasoning` setting: [docs](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens).
 - `run.json` has `llm: {model, provider}` and `report.md` a `Model:` line. The provider is the pinned one, else the one the response names. Run files from before this have no `llm` and count as MiniMax-M3.
-- OpenRouter out of credits (HTTP 402) stops the job at once with a message naming OpenRouter. The MiniMax Token Plan wait (error 2056) applies to MiniMax only.
+- OpenRouter out of credits (HTTP 402), a rejected key (401, 403) or an excluded provider (404) stops the job at once with a message naming OpenRouter; the engine keeps its finished checkpoints, so a resume continues. The MiniMax Token Plan wait (error 2056) applies to MiniMax only.
 - The fixed prompts, checks and approval rules do not change with the model.
 
 ## Voices

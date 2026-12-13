@@ -1422,9 +1422,9 @@ await test('an OpenRouter model is priced from the table, named in run.json and 
   });
 });
 
-await test('the default model is MiniMax-M3 in run.json and nothing reaches the engine (#135)', async () => {
+await test('the default model is MiniMax-M3 in run.json and in the engine environment (#135)', async () => {
   const { run, dir } = await job([intake, review(true)]);
   assert.deepEqual(run.llm, { model: 'MiniMax-M3', provider: null });
   assert.match(await readFile(path.join(dir, 'report.md'), 'utf8'), /Model: MiniMax-M3\./);
-  assert.deepEqual((await invocations(dir))[0]?.llm, { model: null, provider: null });
+  assert.deepEqual((await invocations(dir))[0]?.llm, { model: 'MiniMax-M3', provider: '' });
 });

@@ -27,6 +27,10 @@ export function llmUsd(
   llm: Llm,
   usage: { input?: number; cached?: number; output?: number; cost?: number | undefined },
 ): number;
+export function mergeUsage(
+  into: Record<string, unknown>,
+  from: Record<string, unknown> | null | undefined,
+): Record<string, unknown>;
 export function priceOfModel(model: string | undefined): Price | undefined;
 export function llmHttpError(
   llm: Llm,

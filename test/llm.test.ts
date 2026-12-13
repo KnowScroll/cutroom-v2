@@ -313,7 +313,7 @@ await test('the harness hands its model and provider to the engine child (and cl
   const d = await engineSetup({ CUTROOM_LLM_MODEL: 'stale/leftover', CUTROOM_LLM_PROVIDER: 'old' });
   const dv = path.join(path.dirname(path.dirname(d.runDir)));
   await runCut({ ...d.opts, config: { varDir: dv, engineEntry: fakeEngine, llm: resolveLlm({}) } });
-  assert.deepEqual(logged(d.runDir).llm, { model: null, provider: null });
+  assert.deepEqual(logged(d.runDir).llm, { model: 'MiniMax-M3', provider: '' });
 });
 
 await test('interrupted calls are priced with the model that made them, or the reported cost', async () => {
@@ -434,4 +434,115 @@ await test('the real engine fails at start for a missing key (naming only that k
   assert.equal(fromFile.status, 1);
   assert.match(fromFile.stderr, /no price known for "someone\/in-the-file"/);
   assert.doesNotMatch(fromFile.stderr, /OPENROUTER_API_KEY=k/);
+});
+
+await test('real OpenRouter usage shapes: nulls are absent, a null never overwrites, provider and cost survive (#135)', async () => {
+  const parts = [
+    sseEvent('message_start', {
+      type: 'message_start',
+      message: {
+        id: 'x',
+        type: 'message',
+        role: 'assistant',
+        content: [],
+        model: 'deepseek/deepseek-v4.1-flash-1017',
+        provider: 'DeepInfra',
+        usage: {
+          input_tokens: 0,
+          output_tokens: 0,
+          output_tokens_details: null,
+          cache_read_input_tokens: null,
+          cache_creation_input_tokens: null,
+        },
+      },
+    }),
+    sseEvent('content_block_delta', {
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'text_delta', text: 'Hi' },
+    }),
+    sseEvent('message_delta', {
+      type: 'message_delta',
+      delta: { stop_reason: 'end_turn' },
+      usage: {
+        input_tokens: 41,
+        output_tokens: 43,
+        output_tokens_details: { thinking_tokens: 0 },
+        cache_creation_input_tokens: null,
+        cache_read_input_tokens: 5120,
+        cost: 0.0000317128,
+      },
+    }),
+    // a later event with nulls must not wipe the numbers
+    sseEvent('message_delta', {
+      type: 'message_delta',
+      delta: { stop_reason: null },
+      usage: { input_tokens: null, output_tokens: null, cost: null, output_tokens_details: null },
+    }),
+  ];
+  await withServer([{ kind: 'raw', parts }], async (url) => {
+    const r = await createM3({ apiKey: KEY, llm: router, endpoint: url, ...fast })({ ...req });
+    assert.equal(r.provider, 'DeepInfra');
+    assert.deepEqual(r.usage, { input: 41, cached: 5120, output: 43, thinking: 0 });
+    assert.equal(r.usd, 0.0000317128);
+  });
+  const none: Step = {
+    kind: 'raw',
+    parts: streamBody(['x'], {}).filter((p) => !p.includes('message_delta')),
+  };
+  await withServer([none], async (url) => {
+    const logs: string[] = [];
+    const r = await createM3({ apiKey: KEY, llm: router, endpoint: url, log: (l) => logs.push(l) })(
+      { ...req },
+    );
+    assert.equal(r.usd, 0);
+    assert.match(logs.join('\n'), /reported no usage/);
+  });
+});
+
+await test('the engine reads a conflicting env file the same way the harness resolves it: an empty value wins', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cutroom-envfile-'));
+  temps.push(dir);
+  const file = path.join(dir, 'env');
+  writeFileSync(file, `CUTROOM_LLM_MODEL=${DEEPSEEK}\nCUTROOM_LLM_PROVIDER=deepinfra/fp8\n`);
+  const script =
+    "import { loadKeys } from './engine/lib.mjs'; import { resolveLlm } from './engine/llm.mjs';" +
+    'const l = resolveLlm(loadKeys().llmEnv); console.log(JSON.stringify([l.model, l.provider]));';
+  const resolved = (env: Record<string, string>): unknown => {
+    const base = Object.fromEntries(
+      Object.entries(process.env).filter(([k]) => !/^CUTROOM_(LLM|MINIMAX)/.test(k)),
+    );
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+      cwd: repo,
+      env: { ...base, CUTROOM_ENV_FILE: file, ...env },
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout) as unknown;
+  };
+  assert.deepEqual(resolved({}), [DEEPSEEK, 'deepinfra/fp8']);
+  assert.deepEqual(resolved({ CUTROOM_LLM_MODEL: 'MiniMax-M3', CUTROOM_LLM_PROVIDER: '' }), [
+    'MiniMax-M3',
+    null,
+  ]);
+  assert.deepEqual(resolved({ CUTROOM_LLM_MODEL: '', CUTROOM_LLM_PROVIDER: '' }), [
+    'MiniMax-M3',
+    null,
+  ]);
+  assert.deepEqual(resolved({ CUTROOM_LLM_PROVIDER: '' }), [DEEPSEEK, null]);
+});
+
+await test('the harness gives the child both settings in all three conflicting-file cases', async () => {
+  const cases = [
+    { llm: resolveLlm({}), want: { model: 'MiniMax-M3', provider: '' } },
+    { llm: router, want: { model: DEEPSEEK, provider: '' } },
+    { llm: pinned, want: { model: DEEPSEEK, provider: 'deepseek' } },
+  ];
+  for (const c of cases) {
+    const s = await engineSetup({ CUTROOM_LLM_MODEL: 'file/model', CUTROOM_LLM_PROVIDER: 'file' });
+    const varDir = path.dirname(path.dirname(s.runDir));
+    await runCut({ ...s.opts, config: { varDir, engineEntry: fakeEngine, llm: c.llm } });
+    assert.deepEqual(logged(s.runDir).llm, c.want);
+  }
 });

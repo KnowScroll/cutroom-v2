@@ -45,7 +45,7 @@ function loadKeys() {
     openrouter: process.env.OPENROUTER_API_KEY || vars.OPENROUTER_API_KEY,
     elevenlabs: process.env.ELEVENLABS_API_KEY || vars.ELEVENLABS_API_KEY,
     // the language model settings (engine/llm.mjs resolveLlm): the environment, else the env file, like the keys
-    llmEnv: Object.fromEntries(['CUTROOM_LLM_MODEL', 'CUTROOM_LLM_PROVIDER', 'CUTROOM_MINIMAX_URL'].map(k => [k, process.env[k] || vars[k]])),
+    llmEnv: Object.fromEntries(['CUTROOM_LLM_MODEL', 'CUTROOM_LLM_PROVIDER', 'CUTROOM_MINIMAX_URL'].map(k => [k, k.startsWith('CUTROOM_LLM_') ? process.env[k] ?? vars[k] : process.env[k] || vars[k]])),
   };
 }
 
