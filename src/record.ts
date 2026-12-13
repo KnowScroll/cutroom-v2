@@ -6,7 +6,7 @@ import { renameRetry } from './proc.ts';
 
 const NonNegative = z.number().nonnegative();
 
-export const JobStatus = z.enum(['queued', 'running', 'done', 'failed']);
+export const JobStatus = z.enum(['queued', 'running', 'waiting', 'done', 'failed']);
 export type JobStatus = z.infer<typeof JobStatus>;
 
 export const JobRequest = z.object({
@@ -19,6 +19,8 @@ export const JobRequest = z.object({
   facts: SuppliedFacts.optional(),
   /** Written out when facts are given; absent means research (the default without facts). */
   research: z.boolean().optional(),
+  /** Stop after one still per shot (CLI `make --stills`, #146); the job waits as `waiting` until `continue`. Never set by the API. */
+  stills: z.boolean().optional(),
 });
 export type JobRequest = z.infer<typeof JobRequest>;
 
@@ -304,7 +306,9 @@ export type IndexLine = z.infer<typeof IndexLine>;
 
 const transitions: Record<JobStatus, readonly JobStatus[]> = {
   queued: ['running'],
-  running: ['done', 'failed'],
+  running: ['waiting', 'done', 'failed'],
+  // a run that stopped at its stills: only `cutroom continue` moves it, so no worker takes it
+  waiting: ['running'],
   done: [],
   failed: [],
 };
@@ -388,7 +392,7 @@ export async function readJob(varDir: string, id: string): Promise<Job> {
   return Job.parse(await readJson(join(runDir(varDir, id), 'job.json')));
 }
 
-/** Moves a job to a new status (queued -> running -> done | failed); any other move throws. */
+/** Moves a job to a new status (queued -> running -> waiting | done | failed; waiting -> running); any other move throws. */
 export async function setJobStatus(
   varDir: string,
   id: string,
@@ -408,10 +412,10 @@ export async function setJobStatus(
     status,
     stage: opts.stage ?? status,
     updated: t,
-    started: status === 'running' ? t : job.started,
+    started: status === 'running' ? (job.started ?? t) : job.started,
     finished: status === 'done' || status === 'failed' ? t : null,
     error: status === 'failed' ? (opts.error ?? null) : null,
-    owner: status === 'running' ? { pid: process.pid } : job.owner,
+    owner: status === 'running' ? { pid: process.pid } : status === 'waiting' ? null : job.owner,
   };
   await writeJson(join(runDir(varDir, id), 'job.json'), next);
   return next;

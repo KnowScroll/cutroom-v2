@@ -20,3 +20,21 @@ await test('cli refuses --max-seconds 121 before doing any work', () => {
   assert.equal(result.status, 2);
   assert.match(result.stderr, /max_seconds/);
 });
+
+await test('cli continue needs a job id', () => {
+  const result = spawnSync(process.execPath, ['src/cli.ts', 'continue', 'nonsense'], {
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /usage: cutroom continue <id>/);
+});
+
+await test('cli make knows --stills (an out-of-range order is still refused first)', () => {
+  const result = spawnSync(
+    process.execPath,
+    ['src/cli.ts', 'make', 'how big is the Sun', '--stills', '--max-seconds', '121'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /max_seconds/);
+});
