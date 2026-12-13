@@ -1428,3 +1428,60 @@ await test('the default model is MiniMax-M3 in run.json and in the engine enviro
   assert.match(await readFile(path.join(dir, 'report.md'), 'utf8'), /Model: MiniMax-M3\./);
   assert.deepEqual((await invocations(dir))[0]?.llm, { model: 'MiniMax-M3', provider: '' });
 });
+
+// Job 6 (20261213-141647): the review twice sent template_patch entries without "reason" and the job died after cut 1 (#129).
+const NO_REASON_ENTRY = {
+  section: 'look',
+  op: 'append',
+  text: 'Keep every label inside the frame.',
+};
+const BROKEN_ENTRY = { section: 'look', op: 'append', text: '' };
+const rawAnswer = (approve: boolean, patch: unknown[]): Step =>
+  reply({
+    approve,
+    summary: approve ? 'Ready.' : 'Labels clip.',
+    scores: SCORES,
+    notes: approve ? {} : NOTES,
+    template_patch: patch,
+  });
+
+await test("job 6's error shape (patches with no reason, twice) goes on to a fix round instead of ending the job (#129)", async () => {
+  const bad = rawAnswer(false, [NO_REASON_ENTRY, { ...NO_REASON_ENTRY, section: 'motion' }]);
+  const { run } = await job([intake, bad, review(true)]);
+  assert.equal(run.status, 'done', run.error ?? '');
+  assert.deepEqual(
+    run.harness_calls.map((c) => c.step),
+    ['intake', 'review-1', 'review-2'],
+    'no second ask: a missing reason is not a flaw',
+  );
+  assert.equal(run.cuts[0]?.review?.template_patch?.[0]?.reason, 'no reason given');
+  assert.equal(run.rounds[0]?.kind, 'template');
+  assert.equal(run.approved, true);
+});
+
+await test('patch entries that cannot be used are recorded at once and the fix round goes on with the notes, the cut staying unapproved (#129)', async () => {
+  const bad = rawAnswer(false, [BROKEN_ENTRY]);
+  const { run, varDir } = await job([intake, bad, review(true)]);
+  assert.equal(run.status, 'done', run.error ?? '');
+  assert.deepEqual(
+    run.harness_calls.map((c) => c.step),
+    ['intake', 'review-1', 'review-2'],
+  );
+  assert.equal(run.cuts[0]?.review?.unusable_patches?.length, 1);
+  assert.equal(run.cuts[0].review.template_patch?.length, 0);
+  assert.equal(run.rounds[0]?.kind, 'notes');
+  assert.equal(run.selected?.cut, 2);
+  const names = (await readEvents(varDir, run.id)).map((e) => e.event);
+  assert.ok(names.includes('review.patch_unusable'));
+});
+
+await test('an approve with only unusable patch entries is not approved, and tolerance approves nothing (#129)', async () => {
+  const bad = rawAnswer(true, [BROKEN_ENTRY]);
+  const { run, dir } = await job([intake, bad]);
+  assert.equal(run.status, 'done', run.error ?? '');
+  assert.equal(run.cuts[0]?.review?.approve, true);
+  assert.deepEqual(run.cuts[0].review.unusable_patches?.length, 1);
+  assert.equal(run.approved, false);
+  assert.match(run.loop_end, /1 patch\(es\) unusable/);
+  assert.match(await readFile(path.join(dir, 'report.md'), 'utf8'), /could not be used/);
+});

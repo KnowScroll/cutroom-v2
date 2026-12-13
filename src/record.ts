@@ -96,12 +96,22 @@ export const TemplatePatch = z.object({
 });
 export type TemplatePatch = z.infer<typeof TemplatePatch>;
 
+/** A template_patch entry the review sent that cannot be applied (#129): kept as sent, with what is wrong with it. */
+export const UnusablePatch = z.object({ entry: z.unknown(), problem: z.string() });
+export type UnusablePatch = z.infer<typeof UnusablePatch>;
+
 // Strict: a key outside the contract (design §6.4) is an error, not a note dropped in silence.
 export const ReviewNotes = z.strictObject({
   lines: z
     .record(
       z.string(),
-      z.array(z.object({ who: z.string(), text: z.string(), tone: z.string().optional() })),
+      z.array(
+        z.object({
+          who: z.string(),
+          text: z.string(),
+          tone: z.preprocess((v) => (isBlank(v) ? undefined : v), z.string().optional()),
+        }),
+      ),
     )
     .optional(),
   assets: z.record(z.string(), z.string()).optional(),
@@ -129,8 +139,19 @@ export const Review = z.strictObject({
    * The severity of each note, keyed `shot <n>`, `lines <n>` or `asset <id>`. A note with no entry (every review written
    * before severities existed) is `must_fix`, so an old review never becomes approved by accident.
    */
-  severity: z.record(z.string(), NoteSeverity).optional(),
-  template_patch: z.array(TemplatePatch).optional(),
+  severity: z.preprocess(
+    (v) => (isBlank(v) ? undefined : v),
+    z.record(z.string(), NoteSeverity).optional(),
+  ),
+  template_patch: z.preprocess(
+    (v) => (isBlank(v) ? undefined : v),
+    z.array(TemplatePatch).optional(),
+  ),
+  /**
+   * Entries of the review's template_patch that could not be used (#129), set aside as unusable. They are not applied,
+   * but they count as a template patch for approval (D26), so tolerance never approves a cut.
+   */
+  unusable_patches: z.array(UnusablePatch).optional(),
   /** Claims the cut says or shows that are false (design §6.5: a cut with one ranks after every cut without). */
   fact_errors: z.preprocess(
     (v) => (Array.isArray(v) ? v.filter((x) => !isBlank(x)) : isBlank(v) ? undefined : v),
@@ -504,7 +525,8 @@ export function mustFixNotes(review: Review): string[] {
       review.severity?.[k] !== 'polish' ||
       BLOCKING_WORDS.test(noteText(review.notes, k)),
   );
-  return (review.template_patch?.length ?? 0) > 0 ? [...keys, 'template patch'] : keys;
+  const patched = (review.template_patch?.length ?? 0) + (review.unusable_patches?.length ?? 0) > 0;
+  return patched ? [...keys, 'template patch'] : keys;
 }
 
 /**
@@ -699,6 +721,9 @@ export function renderReport(run: RunRecord): string {
       if (!run.approved) {
         for (const p of review.template_patch ?? []) {
           wrong.push(`template ${p.section} (${p.op}): ${p.reason}`);
+        }
+        for (const u of review.unusable_patches ?? []) {
+          wrong.push(`template patch that could not be used: ${u.problem}`);
         }
       }
     }

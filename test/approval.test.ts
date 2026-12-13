@@ -147,6 +147,24 @@ await test('a review that carries a template patch is not approved (f)', async (
   assert.equal(isApproved(cutOf(r, passing(gates))), false);
 });
 
+await test('a review whose patch entries could not be used is not approved either (#129)', async () => {
+  const { review, gates } = await recorded('haemoglobin-cut3');
+  const unusable = [{ entry: { section: 'look' }, problem: 'template_patch[0]: has no text' }];
+  const r = cleanYes(review, { unusable_patches: unusable });
+  assert.deepEqual(mustFixNotes(r), ['template patch']);
+  assert.equal(isApproved(cutOf(r, passing(gates))), false);
+  assert.equal(
+    isApproved(cutOf(cleanYes(review), passing(gates))),
+    true,
+    'the control: without them it is',
+  );
+  assert.equal(
+    Review.parse(JSON.parse(JSON.stringify(r))).unusable_patches?.length,
+    1,
+    'read back from review-N.json',
+  );
+});
+
 await test('a blocking gate FAIL still blocks polish-only notes (the recorded shipped_failing, music_fit and length)', async () => {
   const { review, gates } = await recorded('haemoglobin-cut3');
   assert.equal(isApproved(cutOf(cleanYes(review), gates)), false);

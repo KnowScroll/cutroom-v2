@@ -48,7 +48,7 @@ export function report(summary) {
   const speech = summary.speech_usd || 0, music = summary.music_usd || 0, a = summary.audio;
   out.push(line(summary.model?.includes('/') ? 'TOTAL OpenRouter' : 'TOTAL MiniMax', by.TOTAL || { calls: 0, input: 0, cached: 0, output: 0, usd: 0, seconds: 0 }));
   out.push(`voice (${summary.voice_model || 'hexgrad/kokoro-82m'}): $${speech.toFixed(4)}    music (${a?.music?.source || 'synth'}): $${music.toFixed(4)}    reel total: $${((by.TOTAL?.usd || 0) + speech + music).toFixed(4)}    (M3 time is summed per call; calls run in parallel, so it is more than the wall time)`);
-  if (a) out.push(`audio (measured): voice ${a.voice?.voice} ${a.voice?.words_per_s} w/s, pitch spread ${a.voice?.pitch_st_sd} st (gate >= 4) | music "${a.music?.title}" from ${a.music?.fit?.start}s, fit ${a.music?.fit?.pass ?? 'n/a'} | voice over music ${a.mix?.voice_over_music_db} dB (gate 10-14), gaps +${a.mix?.music_in_gaps_db} dB (4-10), ${a.mix?.integrated_lufs} LUFS`);
+  if (a) out.push(`audio (measured): voice ${a.voice?.voice} ${a.voice?.words_per_s} w/s, pitch spread ${a.voice?.pitch_st_sd} st (gate >= 4) | music "${a.music?.title}" from ${a.music?.fit?.start}s${a.music?.shaping?.applied ? ` (level-shaped, up to +${a.music.shaping.max_lift_db}/-${a.music.shaping.max_cut_db} dB)` : ''}, fit ${a.music?.fit?.pass ?? 'n/a'} | voice over music ${a.mix?.voice_over_music_db} dB (gate 10-14), gaps +${a.mix?.music_in_gaps_db} dB (4-10), ${a.mix?.integrated_lufs} LUFS`);
   return out.join('\n');
 }
 
