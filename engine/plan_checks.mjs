@@ -320,13 +320,13 @@ export function journeyErrors(p, lines = []) {
   const J = p?.journey, shots = p?.shots || [], E = [], words = labelWords(lines.join(' ')), source = { words, numbers: numbersIn(lines.join(' ')) };
   if (!Array.isArray(J) || J.length > 4 || !J.every(textOf)) return ['"journey" must be a list of 2 to 4 stops in order, each one or two plain words the script says (e.g. ["LUNGS", "BLOOD", "MUSCLE"]): the engine draws them along the top. With one step, or no real places, it has one stop or is [], and no strip is drawn'];
   // under two stops there is no way to show; a Reel that walks through several places still has to name them
-  const places = new Set(shots.map(s => s?.background).filter(b => b && b !== shots[0]?.background));
+  const places = new Set(shots.filter(s => !s?.chart).map(s => s?.background).filter(b => b && b !== shots[0]?.background));
   if (J.length < 2 && places.size > 2) E.push(`the Reel goes to ${places.size} places (${[...places].map(b => `"${b}"`).join(', ')}) but "journey" has ${J.length ? 'one stop' : 'none'}: name the stops the script says, or keep the step in one place`);
   J.forEach(t => E.push(...wordsProblem(textOf(t), 2, 12, source, 'the stop')));
   let last = 0; const place = {};
-  shots.forEach((s, i) => {
-    const k = s?.stop; if (!Number.isInteger(k) || k < 0 || k > J.length) { E.push(`shot ${i + 1} needs "stop": ${J.length ? `the number (1 to ${J.length}) of the journey stop it happens at, or ` : ''}0 for ${J.length ? 'the shots before the first stop, a chart and the answer' : 'every shot, as the journey has no stops'}`); return; }
-    if (!k) { if (last && i < shots.length - 1 && !s.chart) E.push(`shot ${i + 1} has "stop": 0 in the middle of the journey: only the shots before the first stop, a chart and the last shot stand outside it`); return; }
+  if (J.length) shots.forEach((s, i) => {
+    const k = s?.stop; if (!Number.isInteger(k) || k < 0 || k > J.length) { E.push(`shot ${i + 1} needs "stop": the number (1 to ${J.length}) of the journey stop it happens at, or 0 for the shots before the first stop, a chart after the last one and the answer`); return; }
+    if (!k) { if (last && i < shots.length - 1 && !(s.chart && shots.slice(i + 1).every(q => !q?.stop))) E.push(`shot ${i + 1} has "stop": 0 in the middle of the journey: only the shots before the first stop, a chart after the last stop and the last shot stand outside it`); return; }
     if (k < last) E.push(`shot ${i + 1} goes back from stop ${last} to stop ${k}: the journey only goes forward`); if (k > last + 1) E.push(`shot ${i + 1} jumps from stop ${last} to stop ${k}: visit every stop in order`);
     last = Math.max(last, k); (place[k] = place[k] || new Set()).add(s.background);
   });

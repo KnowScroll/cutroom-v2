@@ -1172,7 +1172,7 @@ function render(t, opts = {}) {
     if (k < 1) { tctx.clearRect(0, 0, W, H); tctx.drawImage(cv, 0, 0); const d = (1 - easeOut(k)) * 140; ctx.globalAlpha = 0.25; for (let s = 1; s <= 4; s++) ctx.drawImage(tmp, d * s / 4, 0); ctx.globalAlpha = 1; } // no white flash: it read as a grey frame at every cut
   }
   // after the cut's smear, so the strip stays sharp and still while the picture changes under it
-  if (Array.isArray(TL.journey) && TL.journey.length) journeyStrip(TL.journey, +sh.stop || 0, i ? +shots[i - 1].stop || 0 : 0, lt);
+  if (Array.isArray(TL.journey) && TL.journey.length) journeyStrip(TL.journey, +sh.stop || 0, i ? +shots[i - 1].stop || (shots.slice(0, i).some(q => +q.stop > 0) ? TL.journey.length + 1 : 0) : 0, lt);
 }
 
 function setupCode(tl) {

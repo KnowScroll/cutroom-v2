@@ -6,7 +6,9 @@ import {
   chartErrors,
   journeyErrors,
   roleErrors,
+  shotChecks,
   viewErrors,
+  withoutGraph,
   type Chart,
 } from '../engine/plan_checks.mjs';
 import { body, KIT, openStage, validateShot, type Shot, type Stage } from './fixtures/stage.ts';
@@ -101,6 +103,26 @@ await test('plan: chart text is no way round the narration: unsaid words and uns
   assert.match(plan(near).join('\n'), /"MUSCLE" and "LUNGS" are too close/);
 });
 
+await test('plan: only an idea that asks for a chart needs one; the word alone is innocent', () => {
+  const asks = [
+    'a line graph of saturation',
+    'draw a chart beside the kettle',
+    'the bar chart shows three fuels',
+    'heat climbs along the x axis',
+  ];
+  for (const idea of asks) assert.match(plan(undefined, idea).join('\n'), /declares none/, idea);
+  const innocent = [
+    'the change is seen on the disc rather than appearing as a chart',
+    'the disc bends, with no axes and no line graph',
+    'both tilted axes of the propeller turn',
+    'the two axes of the gearbox meet',
+    'the wheels turn on their axes',
+    'a sailor unrolls a sea chart on the table',
+    'never draw a graph here: the steam does it',
+  ];
+  for (const idea of innocent) assert.deepEqual(plan(undefined, idea), [], idea);
+});
+
 const shots = (...s: [number, string][]) => s.map(([stop, background]) => ({ stop, background }));
 const SAID = ['Start in your lungs. The blood carries it to a working muscle.'];
 const journey = ['LUNGS', 'BLOOD', 'MUSCLE'];
@@ -141,6 +163,31 @@ await test('plan: the journey goes forward through every stop, each on its own b
     /the word "plasma", which the Reel never says/,
   );
   assert.match(journeyErrors({ shots: ok }, SAID).join('\n'), /"journey" must be a list of 2 to 4/);
+});
+
+await test('plan: one step or no real places needs no journey; a chart may follow the last stop on its own ground', () => {
+  const still = [{ background: 'kitchen' }, { background: 'handle' }, { background: 'kitchen' }];
+  assert.deepEqual(journeyErrors({ journey: [], shots: still }, SAID), []);
+  const one = shots([0, 'track'], [1, 'lungs'], [1, 'lungs'], [0, 'track']);
+  assert.deepEqual(journeyErrors({ journey: ['LUNGS'], shots: one }, SAID), []);
+  // three places walked through and none named: the viewer would be lost
+  const lost = [...['a', 'b', 'c', 'd'].map((background) => ({ background })), { background: 'a' }];
+  assert.match(
+    journeyErrors({ journey: [], shots: lost }, SAID).join('\n'),
+    /goes to 3 places \("b", "c", "d"\) but "journey" has none/,
+  );
+  const way = (...s: [number, string][]) => {
+    const list = shots(...s);
+    return list.map((q) => (q.background === 'plain' ? { ...q, chart: CHART } : q));
+  };
+  const two = ['LUNGS', 'MUSCLE'];
+  const after = way([0, 'track'], [1, 'a'], [2, 'b'], [0, 'plain'], [0, 'track']);
+  assert.deepEqual(journeyErrors({ journey: two, shots: after }, SAID), []);
+  const between = way([0, 'track'], [1, 'a'], [0, 'plain'], [2, 'b'], [0, 'track']);
+  assert.match(
+    journeyErrors({ journey: two, shots: between }, SAID).join('\n'),
+    /shot 3 has "stop": 0 in the middle of the journey/,
+  );
 });
 
 await test('plan: the view changes: never three alike in a row, one close, nothing carried over a change', () => {
@@ -412,6 +459,11 @@ await test('stage: the strip comes in with the first stop, and a caption plate o
     for (const t of [6, 10, 14, 18])
       assert.ok((await dark(t, 198, on)) > 0.8, `a strip at ${String(t)} s`);
     assert.equal(await dark(6, 198, tl([0, 1, 2, 3, 0], {})), 0, 'no journey, no strip');
+    const chartLast = tl([0, 1, 2, 0, 0], { journey: ['LUNGS', 'MUSCLE'] });
+    for (const t of [14, 18])
+      assert.ok((await dark(t, 198, chartLast)) > 0.8, `the strip stays at ${String(t)} s`);
+    for (const alone of [[], ['LUNGS']])
+      assert.equal(await dark(6, 198, tl([0, 1, 1, 1, 0], { journey: alone })), 0, 'one place');
     const bare = await dark(2, 1464, on);
     const plated = await dark(2, 1464, tl([0, 1, 2, 3, 0], { journey, plate: true }));
     assert.ok(plated > bare + 0.2, `plate ${String(plated)} against ${String(bare)}`);
@@ -436,8 +488,81 @@ await test('stage: h.tag and h.board keep their words inside the frame wherever 
   });
 });
 
+const TEMPLATE = new URL('../templates/breakdown-explainer.md', import.meta.url);
+
+await test('breakdown-explainer: every palette it writes down passes the palette check, with jobs that look apart', () => {
+  const look = readFileSync(TEMPLATE, 'utf8').split('## look')[1]?.split('\n## ')[0] ?? '';
+  const colours = (text: string) =>
+    Object.fromEntries(
+      [...text.matchAll(/\b([a-z]+2?) (#[0-9a-f]{6})\b/g)].map((m) => [m[1] ?? '', m[2] ?? '']),
+    );
+  const swaps = look.split(/\r?\n/).filter((l) => l.includes('swap:'));
+  const roles = /\b(?:hero2?|follow|other|strong|ink|paper) #/;
+  const base = colours(
+    look
+      .split(/\r?\n/)
+      .filter((l) => roles.test(l) && !l.includes('swap:'))
+      .join('\n'),
+  );
+  assert.ok(swaps.length >= 1);
+  const hue = (c = '') => {
+    const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+    return (Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180) / Math.PI;
+  };
+  for (const p of [base, ...swaps.map((l) => ({ ...base, ...colours(l) }))]) {
+    const palette: Record<string, string> = p;
+    assert.deepEqual(roleErrors(palette), [], JSON.stringify(palette));
+    for (const job of ['strong', 'follow', 'other']) {
+      const d = Math.abs(hue(palette['hero']) - hue(palette[job])) % 360;
+      assert.ok(Math.min(d, 360 - d) >= 40, `hero and ${job} in ${JSON.stringify(palette)}`);
+    }
+  }
+});
+
+await test('breakdown-explainer: nothing in its shot prompt asks for the bare line graph its check refuses', () => {
+  const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  for (const f of ['templates/_base.md', 'engine/prompts/shot.txt']) {
+    const all = read(f);
+    assert.match(all, /h\.graph/, f);
+    const out = withoutGraph(all);
+    assert.doesNotMatch(out, /h\.graph/, f);
+    assert.match(out, /h\.route/, f);
+    assert.ok(out.length > all.length * 0.9, f);
+  }
+  const md = read('templates/breakdown-explainer.md');
+  assert.doesNotMatch(md, /h\.graph/);
+  // it is drawn flat, so it must win over the glow and shading every other template starts from
+  for (const s of ['look', 'assets', 'shots'])
+    assert.match(
+      md,
+      new RegExp(`## ${s}\\r?\\nWhere this differs from the rules above, this wins`),
+    );
+});
+
+await test('one shot’s own hero size: a chart, a close view and a puzzle each have their own', () => {
+  const all = {
+    'hero width': '0.5 - 0.85',
+    'hero centre y': '900 - 1060',
+    'chart hero width': '0.35 - 0.6',
+    'chart hero centre y': '1080 - 1200',
+    'close hero width': '0.9 - 1.9',
+    'puzzle hero width': '0.33 - 0.42',
+  };
+  const of = (s: object, c: Record<string, string> = all) => {
+    const k = shotChecks(c, s);
+    return [k['hero width'], k['hero centre y']];
+  };
+  assert.deepEqual(of({ beat: 'show', view: 'wide' }), ['0.5 - 0.85', '900 - 1060']);
+  assert.deepEqual(of({ chart: CHART, view: 'wide' }), ['0.35 - 0.6', '1080 - 1200']);
+  assert.deepEqual(of({ view: 'close' }), ['0.9 - 1.9', undefined]);
+  assert.deepEqual(of({ beat: 'puzzle', view: 'wide' }), ['0.33 - 0.42', '900 - 1060']);
+  const plain = { 'hero width': '0.5 - 0.8', 'hero centre y': '850 - 1000' };
+  for (const s of [{ chart: CHART }, { view: 'close' }, { beat: 'puzzle' }])
+    assert.deepEqual(of(s, plain), ['0.5 - 0.8', '850 - 1000']);
+});
+
 await test('breakdown-explainer: its checks, recipes and words fit each other', () => {
-  const md = readFileSync(new URL('../templates/breakdown-explainer.md', import.meta.url), 'utf8');
+  const md = readFileSync(TEMPLATE, 'utf8');
   const checks = new Map(
     [...(md.split('## checks')[1]?.split('\n## ')[0] ?? '').matchAll(/^([a-z ]+): (.+)$/gm)].map(
       (m) => [m[1] ?? '', m[2] ?? ''],
@@ -450,6 +575,7 @@ await test('breakdown-explainer: its checks, recipes and words fit each other', 
   // every recipe has the same four lines, and its boxes lie in the frame, apart from each other, at the size the checks ask for
   const recipes = md.split(/^### recipe: /m).slice(1);
   assert.ok(recipes.length >= 5);
+  const [, half = 0] = (checks.get('puzzle hero width') ?? '').split(' - ').map(Number);
   for (const r of recipes) {
     for (const key of ['use for', 'boxes', 'beats', 'traps'])
       assert.match(r, new RegExp(`^${key}: .+`, 'm'), r);
@@ -461,6 +587,11 @@ await test('breakdown-explainer: its checks, recipes and words fit each other', 
     for (const { name, b } of boxes) {
       const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = b;
       assert.ok(x0 >= 60 && x1 <= 1020 && y0 >= 330 && y1 <= 1440 && x0 < x1 && y0 < y1, name + r);
+      // the puzzle's hero fits whole inside either half of the picture, clear of the line at x 540
+      if (name === 'left' || name === 'right') {
+        assert.ok(half > 0 && (x1 - x0) / 1080 >= half, r);
+        assert.ok(name === 'left' ? x1 < 540 : x0 > 540, r);
+      }
       if (name === 'hero' && !/^chart/.test(r)) {
         assert.ok((x1 - x0) / 1080 >= lo && (x1 - x0) / 1080 <= hi, r);
         assert.ok((y0 + y1) / 2 >= top && (y0 + y1) / 2 <= bottom, r);

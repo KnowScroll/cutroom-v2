@@ -1120,10 +1120,38 @@ await test('one why: the spine and script steps are told so, with fewer steps in
   assert.match(long.user, /8 to 10 shots, about 157 spoken words.*At most 3 steps/);
   const short = await spineAt(paced, 45, 86);
   assert.match(short.user, /: 6 shots, about 86 spoken words.*At most 1 step /);
+  // 30 s: six beats are needed, so the words a shot follow from the budget and not the other way round
+  const tiny = await spineAt(paced, 30, 50);
+  assert.match(tiny.user, /: 6 shots, about 50 spoken words.*at least about 8 words a shot/);
   const other = await spineAt({}, 45, 86);
   assert.doesNotMatch(other.system, /spinewhy/);
   assert.match(other.user, /6 to 8 shots.*at least about 10 words a shot/);
   assert.doesNotMatch(other.user, /steps? \(/);
+});
+
+await test('one why: the picture beat is a graph, and a chart shot pauses after every line', () => {
+  const s = (beat: string, device?: string) => ({ beat, device, link: 'so: next', facts: ['f1'] });
+  const all = (device: string) =>
+    stepErrors(
+      { why: 'heat bends it', shots: [s('question'), s('show'), s('so'), s('picture', device)] },
+      3,
+    )
+      .map(String)
+      .join('\n');
+  assert.match(all('process'), /shot 4 is the "picture" beat, so its "device" is "graph"/);
+  assert.equal(all('graph'), '');
+  const pad = padding({ lead: '0', tail: '0', breath: '0.5', land: '1.3' });
+  const lines = ['Right is more heat.', 'Up is more bend.', 'It bends fast.'].map((text) => ({
+    who: 'narrator',
+    text,
+  }));
+  const starts = (more: object) =>
+    shotTimes({ lines, cue: { word: 'fast' }, ...more }, [1, 1, 1], pad, false).lines.map((l) =>
+      Number(l.start.toFixed(2)),
+    );
+  assert.deepEqual(starts({}), [0, 1.5, 3]);
+  assert.deepEqual(starts({ chart: {} }), [0, 2.3, 4.6]);
+  assert.deepEqual(starts({ device: 'graph' }), [0, 2.3, 4.6]);
 });
 
 await test('one why: short sentences, no side topic, and an end in the words of the question', () => {

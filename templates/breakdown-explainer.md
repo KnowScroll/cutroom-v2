@@ -4,158 +4,143 @@
 Answers one "how does it...?" question by following one thing through a real place, step by step, each step caused by the last. For organs and body processes, machines, devices, procedures, and any cause-and-effect chain that happens somewhere. Light, flat, ink-outlined cutaway pictures; a strip along the top shows where we are on the way. Not for abstract ideas, biographies, history or comedy.
 
 ## story
-- ONE question, ONE why. The question is about something that happens to the viewer; the why is the one reason that answers it. Say both to yourself before anything else. Every fact must serve that why. A true, interesting fact that does not is left out, also when the facts list has it: use few facts, never all of them.
-  Good: question "How does your blood know where to drop its oxygen?", why "its grip depends on how much oxygen is around, and each seat changes the others".
-  Bad: the same question with the grip, the red cell's journey, the curve and carbon dioxide: four topics, none explained.
-- Open with the question, in the first sentence. The second says what is at stake. By second 5 the viewer knows what the Reel is about.
+- ONE question about something that happens to the viewer, ONE why: the one reason that answers it. Say both to yourself first. Leave out every fact that does not serve the why, however true and interesting.
+  Good: "How does your kettle know when to stop?", because "its own steam bends a metal disc that opens the switch".
+  Bad: the heater, the boiling point and limescale too: four topics, none explained.
+- Open with the question; the second sentence says what is at stake.
   Good: "Why does a kettle switch itself off? If it did not, it would boil dry on your counter."
   Bad: "Haemoglobin carries your oxygen. It has four slots." (no question, nothing at stake)
-- Then keep it open: show why it is a puzzle, or the guess a viewer would make and where it fails. "In your lungs, it must hold on. In your legs, let go. How can one thing do both?"
-- Then at most three steps towards the why; two are often enough. Each step gets room:
-  SHOW what happens. Then WHY it happens. Then SO WHAT for the question. These are two or three shots in one place with one subject: closer, or the same moment again, slower. Not a new topic.
-  Good: "The first one is hard to grab." / "When it lands, the whole shape changes." / "So the next three slip in."
+- Then keep it open: the puzzle, or the guess a viewer would make and where it fails.
+- Then at most three steps towards the why; two are often enough. Each gets two or three shots in one place: SHOW what happens, WHY it happens, SO WHAT for the question.
+  Good: "The key lifts five pins." / "Each pin is cut in two, and now the cuts line up." / "So the barrel can turn."
   Bad: "The first oxygen binds. The curve is an S. In tissue, pressure drops." (three facts, no cause)
-- Every step follows from the last by "so" or "but". If only "and also" fits, leave it out. Test: if two shots can swap places, rewrite them.
-- If two steps mirror each other, say so: "The same trick, in reverse." One idea seen twice is worth more than two ideas.
-- Follow one hero and one traveller (haemoglobin and the oxygen, the metal disc and the heat, the pins and the key). Never a tour of parts.
-- Everyday words, one name per thing: "seats", not "binding sites". Show a thing before you name it, and name it only if the story needs the name. No unit the viewer cannot feel.
-- If the facts do not say why something happens, say only that it happens. Never make up a reason.
-- End by answering the opening question in its own words, back in the opening picture.
-  Good: "So your blood doesn't know where to drop its oxygen. It drops it wherever oxygen runs low."
-  Bad: "And that is how haemoglobin works."
+- If two shots can swap places, rewrite them: every step follows from the last by "so" or "but". If two steps mirror each other, say so.
+- One hero and one traveller (the disc and the steam, the pins and the key, haemoglobin and the oxygen), never a tour of parts.
+- Everyday words, one name per thing: "seats", not "binding sites". No unit the viewer cannot feel.
+- End by answering the question in its own words, back in the opening picture. Never "And that is how a kettle works."
+
+Approved reference: copy its pace and shape, not its subject. 75 s, 10 shots, 158 words, two steps that mirror each other, journey LUNGS, MUSCLE:
+question "How does your blood know where to drop its oxygen? Your legs need it now." / puzzle "It rides on this: haemoglobin, with four seats. In your lungs, it must hold on. In your legs, it must let go. How can one thing do both?" / show "In your lungs, oxygen is everywhere. But the first is hard to grab." / why "When it lands, the whole shape changes. Now the others are easier to fill." / so "So the next three slip in. Each one helps the next." / show "But in a working muscle, oxygen is scarce. So one slips off." / why "Then the shape changes again. Now the rest are harder to hold." / so "So they go too. Same trick, in reverse." / picture "As a picture: right is more oxygen around. Up is more seats filled. In the lungs, full. In the muscle, they empty fast." / answer "So your blood doesn't know where to drop its oxygen. It drops it wherever oxygen runs low. Right where you need it."
+
+The same shape for a machine in 45 s (one step, so no journey):
+question "How does your kettle know when to stop? Nobody tells it." / puzzle "It has no clock and no brain. Yet it always stops at the boil." / show "When water boils, steam rushes down a small channel. It hits a metal disc." / why "The disc is two metals in one. In the heat, one grows more. So the disc bends." / so "Snap. It knocks the switch open." / answer "So your kettle doesn't know the water is boiling. It feels its own steam."
 
 ## plan
-- Pace: 70 to 80 s. At most 2.1 words for each second of film, short sentences, one idea in each. The engine leaves 0.5 s between lines and 1.3 s after the line in which the change happens; put the cue word there. If the request wants a shorter Reel, take steps out; never speak faster.
-- Beats, 8 to 10 shots (6 or 7 in a Reel under a minute). Longer shots, not more of them. Each shot is built from the recipe named here (the recipes are in SHOTS; copy its boxes and beats into the idea):
-  1. question (recipe question, stop 0): the viewer's own situation.
-  2. meet (recipe meet, stop 0 or 1): the hero, only if it needs its own shot.
-  3. puzzle (recipe puzzle, stop 0): why the question is hard.
-  4. show, why, so (recipes step and close): one step, in one place. Then the next step.
-  5. picture (recipe chart): a summary of what was just watched, only if the chart test below passes.
-  6. answer (recipe answer, stop 0): the opening picture again, now understood.
-- Procedures: each step is one real step in order. Never invent a step.
-- Journey: 2 to 4 stops, the places where the steps happen, in order. Body: LUNGS, MUSCLE. Machine: SWITCH, MOTOR, BLADE. Procedure: OPEN, REPAIR, CLOSE. All shots of one step share a stop.
-- View: vary how near we stand. "wide" (hero 540 to 620 px) when the crowd around it matters, "middle" (620 to 900 px) for the whole hero, "close" (1000 to 2050 px, one part of it in the middle of the picture) for the moment everything hangs on. Never the same view three times in a row. The "why" shot is usually the close one.
-- The background is the place. The opening and the answer share one; every stop has its own. Describe each by what a viewer would really see there, one thing above and one below the stage (air sacs above, a vessel wall below), so it is recognised without its label. No grid, no particles that stand for nothing: anything drifting is something that is really there.
-- Assets: 2 or 3. The hero FIRST: one object, drawn large and square (about 720 by 700), with params for each state it goes through (for example "seats": 0 to 4 filled, "open": 0 to 1). Then the thing in the opening picture (the runner, the kettle). Then at most one thing the hero rides in or sits in (kind "scenery"). The traveller is small and simple: the kit draws it.
-- The hero is never small "for context": always 540 px wide or more, centred at x 540, y 900 to 1060 (chart shots: 380 to 600 px, y 1080 to 1200; a close view is free). To show where it is, change the place behind it.
-- Carry: the hero only, and only between two shots with the same stop and the same view, at the same x, y, scale and look. Everything else starts fresh: "carry": [].
-- Chart test. Show the thing itself doing it. Add one chart only when the point is HOW FAST something changes (a bend, a limit, a tipping point) and the viewer has already watched the change happen. It explains nothing new: it is the two or three things just seen, in one picture. Never two charts.
+- Pace: 70 to 80 s, or what the request asks; a shorter Reel has fewer steps, never faster words. The engine leaves 0.5 s between lines and 1.3 s after the line in which the change happens; put the cue word there.
+- Beats, 8 to 10 shots (6 or 7 in a Reel under a minute). Build each shot from the recipe named here: copy its boxes and beats from SHOTS into the idea.
+  1. question (recipe question): the viewer's own situation.
+  2. meet (recipe meet): the hero, only if it needs its own shot.
+  3. puzzle (recipe puzzle for two opposite demands, else step): why the question is hard.
+  4. show, why, so (recipes step and close): one step. Then the next.
+  5. picture (recipe chart): one summary, only when the point is HOW FAST something changes (a bend, a limit, a tipping point) and the viewer has already watched the change happen. Otherwise the thing itself doing it is the picture.
+  6. answer (recipe answer): the opening picture again, now understood.
+- Journey: the places where the steps happen (SWITCH, MOTOR, BLADE; OPEN, REPAIR, CLOSE; LUNGS, MUSCLE). All shots of one step share a stop. With one step, or no real places, write "journey": [].
+- View sizes of the hero: "wide" 540 to 620 px, "middle" 620 to 900 px, "close" 1000 to 2050 px, usually the "why" shot. Centre it at x 540, y 900 to 1060. Only the puzzle and chart recipes have a smaller one; to show where it is, change the place behind it.
+- Background: describe what a viewer would really see in that place, one thing above and one below the stage (coiled pipes above, a shelf of milk below), so it is recognised without its label. No grid, and nothing drifting that is not really there.
+- Assets: 2 or 3. The hero FIRST: one object, large and square (about 720 by 700), with params for each state it goes through ("bend": 0 to 1, "seats": 0 to 4 filled). Then the thing in the opening picture (the kettle, the runner). Then at most one thing the hero rides or sits in (kind "scenery"). The kit draws the traveller, small and simple.
+- Carry: the hero only, between two shots with the same stop and view, never into or out of a puzzle or a chart.
+- Procedures: each step is one real step in order.
 - Music: feel Bright, Driving, 95 to 115 bpm; payoff_shot is the answer. Sound: a soft pop when something lands, a whoosh when the place changes.
 
 ## look
-- A light, flat cutaway drawn in ink: pale places, strong flat colours, rounded shapes, and one even dark outline (7 px, "ink") round everything that matters. It must look friendly at thumb size. No dark fields, no glow, no haze, no gradients except a faint one in the place.
-- Colour has fixed jobs. Use these palette names and values, and no thing ever changes colour:
-  | name | colour | job |
-  |---|---|---|
-  | hero, hero2 | #3f46c8, #5b7cf0 | the hero and nothing else; neighbouring parts take turns, so they can be counted |
-  | follow | #ffc61a | the traveller, and the strip that tracks it |
-  | other | #158a78 | the second substance or force, if there is one |
-  | strong | #c8321f | one stressed word, one warning |
-  | ink | #1d1a4a | every outline and all text |
-  | paper | #fffaf0 | boards, tags and the chart card |
-- If the traveller is blue in real life (water, cold), swap: hero #e2571f and hero2 #ff8a3d, follow #35b6e8.
-- Grounds (the place) are pale or mid, never the hero's or the traveller's colour. Each stop has its own, different at a glance:
-  | place | ground, then its parts |
-  |---|---|
-  | outdoors | #fff1cf sky, #ffd9a6 sun, #f0a27e hills, #8fc27c grass |
-  | air, lungs, a room | #fff6df, walls #ffb7a8 and #f58e80 |
-  | blood, warm flow | #fbc5ba, parts #e58a86 |
-  | low, tired, cold places | #d9b8d6, parts #c79ac6 |
-  | muscle, wood, brick | #f58a63, lines #c94f36 |
-  | inside a machine | #dfe6e4, parts #b9c7c6 and #f0c27a |
-- Contrast, because a light picture washes out: every object that matters has a full ink outline of 6 px or more. Text is ink on paper, or paper on ink, never on the picture itself. A line or arrow with no outline is ink and at least 8 px wide; never white or pale lines on a pale ground. Things only there as background have thinner lines (4 to 5 px) or 50 to 60% opacity.
-- Below the captions (y 1560 down) the place goes on, with real things in it: grass passing, more cells, the next fibre. Never an empty field, and never anything the viewer needs.
+Where this differs from the rules above, this wins.
+- A light, flat cutaway drawn in ink: pale places, strong flat colours, rounded shapes, and one even ink outline (7 px) round everything that matters. No dark fields, glow, vignette, haze or loose particles; no gradient except a faint one in the place.
+- Colour has fixed jobs. Use these palette names and values; no thing ever changes colour:
+  hero #3f46c8, hero2 #5b7cf0: the hero and nothing else; neighbouring parts take turns (four lobes in one colour looked like two)
+  follow #ffc61a: the traveller, and the strip that tracks it
+  other #158a78: the second substance or force, if there is one
+  strong #c8321f: one stressed word, one warning
+  ink #1d1a4a: every outline and all text
+  paper #fffaf0: boards, tags and the chart card
+- If the traveller is blue in real life (water, cold), swap: hero #8c2f93, hero2 #b667c4, follow #35b6e8.
+- Grounds are pale or mid, never the hero's or the traveller's colour; each stop has its own:
+  outdoors: #fff1cf sky, #ffd9a6 sun, #f0a27e hills, #8fc27c grass
+  a room, air, lungs: #fff6df, walls #ffb7a8 and #f58e80
+  inside a machine: #dfe6e4, parts #b9c7c6 and #f0c27a
+  low, tired: #d9b8d6, parts #c79ac6
+  cold: #d3e6da, parts #a9cbb4
+  wood, brick, muscle: #f58a63, lines #c94f36
+  blood, warm flow: #fbc5ba, parts #e58a86
+  behind a chart: #f3ead6 and no place at all
+- Text is ink on paper or paper on ink, never on the picture itself. A line or arrow without an outline is ink, at least 8 px wide. Background things have thinner lines (4 to 5 px) or 50 to 60% opacity.
+- Below the captions (y 1560 down) the place goes on with real things in it (grass, more cells, the next gear), nothing the viewer needs.
 - Font: Nunito, weight 800 for names and 900 for boards.
 - Never graphic: a procedure is a clean diagram with no blood spilled or open wound.
 
 ## motion
-- One change per shot, on the cue word, slow enough to watch (0.8 to 1.5 s for a change of shape). Before it the viewer sees how things are; after it, how they are now.
-- The voice waits after the change. Use that second: the change finishes, the hero holds still, the place keeps moving. Nothing new starts in the silence.
-- One after another, never at once: the thing arrives (0.5 s), then its tag (0.3 s later), then the next thing (0.3 s after that). Copies land 0.25 to 0.3 s apart.
-- The traveller moves on a bowed path with easing, 0.6 to 0.9 s, and always lands somewhere you can see.
-- After the change lands, hold the hero and its words still, but keep the place alive: its own flow never stops. Make that flow big enough to see on a phone: things in it travel 50 to 150 px a second, and the strip of place below the captions (y 1440 down) moves too (fibres pulling 70 px back and forth, a belt running, steam rising). No 3 s without something new to see, and no camera move just to keep busy.
-- A flow that keeps going runs on lt; only its appearing is on the cue (fade it in over 0.3 s). Moved by the cue, it counts as a change that never lands.
+- One change per shot, on the cue word, 0.8 to 1.5 s for a change of shape. Before it the viewer sees how things are; after it, how they are now. Then the hero and its words hold still.
+- One after another: the thing arrives (0.5 s), its tag 0.3 s later, the next thing 0.3 s after that.
+- The traveller moves on a bowed path with easing, 0.6 to 0.9 s, and lands somewhere you can see.
+- The place never stops: a belt running, steam rising, fibres pulling, 50 to 150 px a second, also below the captions. It runs on lt; only its appearing is on the cue.
 - Camera: at most one slow push in (scale 1 to 1.07) per shot. A bigger change of size is a cut to another view.
 
 ## assets
-- The hero reads from its silhouette: one solid body, its working parts as openings or arms on its OUTSIDE edge, where the traveller can be seen arriving. Smooth arcs, never polygons.
+Where this differs from the rules above, this wins: flat fills, no shading in three tones, no glow.
+- The hero is one solid body with smooth arcs, its working parts as openings or arms on its OUTSIDE edge, where the traveller can be seen arriving.
 - Each param state must change the outline or fill a place, not only the brightness.
-- Parts the viewer must count (four seats, three pins) are separate shapes: each has its own full ink outline and its neighbour has the other hero colour.
-- A body has 2 or 3 folds, seams or panel lines and one pale highlight at the top left. Flat fills, no glow.
-- No text inside assets. A person is seen from the side with a plain head and no drawn face. A part lit up inside a body (a muscle, a pipe) is one outlined shape with the body's own colour showing all round it, so it stays part of the body.
+- Parts the viewer must count (four seats, three pins) are separate shapes, each with its own full outline.
+- A body has 2 or 3 seams or panel lines and one pale highlight at the top left.
+- No text inside. A person is seen from the side with a plain head and no drawn face. A part lit up inside a body (a pipe, a muscle) is one outlined shape with the body's own colour showing all round it.
 
 ## shots
-Fixed boxes (x from, y from, x to, y to). Nothing of yours leaves its box, so nothing can overlap:
-- strip 40 190 1040 290: drawn by the engine, from the first stop on (the opening has none)
-- board 60 330 1020 560: h.board, only in the question and answer recipes
-- tag 60 430 1020 510: h.tag(words, 540, 470, point, k), one tag at a time; a new tag replaces the old one
-- stage 60 620 1020 1400: the hero and what happens to it
-- chart 60 330 1020 890 with stage 60 920 1020 1400: only in the chart recipe, where there is no board and no tag
-- below y 1440: the place only; the captions (paper words on an ink plate, drawn by the engine) are at y 1458 to 1542
+Where this differs from the rules above, this wins.
+Nothing of yours leaves its box (x from, y from, x to, y to), so nothing can overlap. The stage is 60 620 1020 1400; below y 1440 is only the place. One h.tag(words, x, y, point, k) at a time, in the middle of its box; a new one replaces the old one. h.board is only for the question and the answer.
 
 Recipes. "cue" is h.cue of the shot's cue word; times are seconds.
 
 ### recipe: question
 use for: the opening
-boxes: board 60 330 1020 560 | subject 160 580 920 1330 | tag 540 1332 1020 1410
-beats: 0 the place, the subject and h.board(question, 9) are all there in the first frame | cue the needy part lights up, push in to 1.07 over 0.6 | cue+0.3 one tag on that part | hold
-traps: an empty first frame; a title without a question mark; the subject's head behind the board; a tag over its feet
+boxes: board 60 330 1020 560 | subject 160 580 920 1330 | tag 60 880 400 980
+beats: 0 the place, the subject and h.board(question, 9), all in the first frame | cue the part it is about lights up, push in to 1.07 over 0.6 | cue+0.3 one tag beside that part
+traps: a title without a question mark; the subject's head behind the board; a tag down by its feet
 
 ### recipe: meet
 use for: the first place and the hero
 boxes: tag 60 430 1020 510 | hero 230 690 850 1310
-beats: 0 the place, already alive | 0 to 1.1 the hero travels in from the left and stops at x 540 | on its name: tag with its name | cue its working parts light up one by one, 0.22 apart, tag changes to what they are | hold
+beats: 0 to 1.1 the hero travels in from the left and stops at x 540 | on its name: tag with its name | cue its working parts light up one by one, 0.22 apart, tag changes to what they are
 traps: naming parts that do nothing later; a tag before its thing
 
 ### recipe: step
 use for: one change that happens to the hero
 boxes: tag 60 430 1020 510 | hero 230 640 850 1310 | traveller anywhere in stage
-beats: 0 the hero in the state the last shot left it, traveller in view | first line: the traveller arrives or tries, tag names the problem in 2 to 4 spoken words | cue the hero changes state (0.5) | cue+0.3 the result follows, one at a time, 0.28 apart; tag names the result | hold
+beats: 0 the hero in the state the last shot left it, traveller in view | first line: the traveller arrives or tries, tag names the problem in 2 to 4 spoken words | cue the hero changes state (0.5) | cue+0.3 the result follows, one at a time, 0.28 apart; tag names the result
 traps: two changes in one shot; the result before its cause; a change that ends in the last 0.8 s
 
 ### recipe: puzzle
 use for: one thing that must do two opposite things
-boxes: tag 60 430 1020 510 | path 60 690 1020 1310
-beats: 0 the two places side by side, an ink line between them, the hero (540 px, inside the path box) over the first | on the first demand the hero does it (its seats fill), tag says it | cue the hero slides over to the other place and does the opposite, tag says it | hold on the question
-traps: explaining it already; two heroes; a third place
+boxes: tag 60 430 1020 510 | left 60 690 520 1310 | right 560 690 1020 1310
+beats: 0 the two places side by side, an ink line at x 540 between them, the hero (360 to 440 px) whole inside the left half, at x 290 | on the first demand the hero does it there, tag says it | cue the hero goes over to x 790, whole inside the right half, and does the opposite, tag says it | hold on the question
+traps: the hero across the line when it stops; explaining it already; two heroes; a third place
 
 ### recipe: close
 use for: the why shot, the one moment everything hangs on
-boxes: tag 60 430 1020 510 | part 240 700 840 1300
-beats: 0 one working part of the hero, 1000 to 2050 px wide, its edges running out of the picture | first line: the traveller comes in slowly and lands on the part | cue the shape changes over 1 to 1.5 s, ink arrows show which way | cue+1.2 tag says what is different now | hold
-traps: a part nobody recognises (start from the angle of the shot before); text on the hero; a second change
+boxes: tag 60 360 1020 440 | part 60 480 1020 1440
+beats: 0 one working part of the hero, its edges running out of the picture at the sides or below, never up into the tag | first line: the traveller comes in slowly and lands on the part | cue the shape changes over 1 to 1.5 s, ink arrows show which way | cue+1.2 tag says what is different now
+traps: a part nobody recognises (start from the angle of the shot before); a tag touching the hero; a second change
 
 ### recipe: travel
 use for: going from one stop to the next
 boxes: tag 60 430 1020 510 | hero 230 690 850 1310
-beats: 0 the hero in place, the new ground already streaming past (400 px a second) | 0 to 0.5 what it rides in closes around it | cue tag with its state ("ALL FOUR SEATS FULL") | hold, still streaming
+beats: 0 the hero in place, the new ground already streaming past (400 px a second) | 0 to 0.5 what it rides in closes around it | cue tag with its state ("THE WATER IS HOT")
 traps: the hero sliding off frame; the old place still behind it
 
 ### recipe: chart
 use for: how fast it changes, once, after the viewer has seen it happen
 boxes: chart 60 330 1020 890 | hero 317 933 763 1367 | travellers 60 930 1020 1390
-beats: 0.1 h.chart(60, 330, 960, 560, lt - 0.1, {...}): the empty card | as the voice says what right means: the bottom axis | as it says what up means: the upright axis | 0.6 after that: the curve draws itself | on the first place's name: the dot appears there, the hero below in that state | cue the dot moves ONCE, over 1.5 s, to the second place, and the hero below changes at the same time, from the same number | hold
-traps: both axes at once; a dot that moves twice, or while the hero does nothing; a name on the chart nobody has said; anything drawn on the card
+beats: 0 a plain ground that is no place (stop 0), the hero below, the empty card: h.chart(60, 330, 960, 560, lt - 0.1, {...}) | as the voice says what right means: the bottom axis | as it says what up means: the upright axis | 0.6 later the curve draws itself | on the first place's name the dot appears there, the hero in that state | cue the dot moves ONCE, over 1.5 s, to the second place, and the hero changes with it, from the same number
+traps: the ground of one stop while the dot is at another; both axes at once; a dot that moves while the hero does nothing; a tag or a board
 
 ### recipe: answer
 use for: the last shot
 boxes: board 60 330 1020 560 | subject 160 580 920 1330 | tag 60 1332 1020 1410
-beats: 0 the opening picture again, no board yet | cue h.board(answer) | then a round window (ink ring, paper rim) opens beside the part that needed it and shows its inside: the traveller comes in and is taken up there | on the last words: one tag on that part | hold 1 s or more, the flow keeps running
-traps: a new fact; a different place from the opening; the traveller drawn as a chain on top of the body instead of arriving inside it
+beats: 0 the opening picture again, no board yet | cue h.board(answer) | then a round window (ink ring, paper rim) opens beside the part it is about and shows its inside: the traveller comes in and does its work there | on the last words: one tag on that part | hold 1 s or more
+traps: a new fact; the traveller drawn on top of the subject instead of arriving inside it
 
 Mistakes to avoid (each one happened):
 - Two or four round things with a dark pit read as eyes. Put openings on the outer edge, and draw the traveller as two touching balls or a solid drop, never a dot in a ring.
-- A line of the chart through the subject. Each has its own box.
-- Two tags for one thing, or a tag from the shot before. Every shot draws only its own tag.
-- A lone letter, unit or percent sign ("S", "%", "mmHg"). Write what it means: "SEATS FILLED".
-- A word that describes the picture ("FLAT", "S-CURVE", "RIGHT SHIFT"). Say what it means for the thing: "STAYS FULL".
-- Two parts in one colour side by side run together: four lobes looked like two.
-- White lines on a pale ground, or a highlight in the traveller's colour. Ink for lines; the traveller's colour is only the traveller.
-- The same background in every place. If the stop changes, the ground colour changes.
-- Six ideas in 55 s: each one touched, none explained. Take ideas out and stay longer.
-- The fact hidden in a caption. If the line says "it loosens", the picture shows it loosen.
-- Two rounds of fixes and still crowded: take something out. One hero, one traveller, one tag is enough.
+- A lone letter, unit or percent sign ("S", "%", "mmHg"), or a word that describes the picture ("FLAT", "RIGHT SHIFT"). Say what it means for the thing: "SEATS FILLED", "STAYS HOT".
+- If the line says "it bends", the picture shows it bend.
+- Still crowded after two rounds of fixes: take something out.
 
 ## checks
 asset text: none
@@ -180,12 +165,13 @@ caption plate: on
 hero width: 0.5 - 0.85
 hero centre y: 900 - 1060
 close hero width: 0.9 - 1.9
+puzzle hero width: 0.33 - 0.42
 chart hero width: 0.35 - 0.6
 chart hero centre y: 1080 - 1200
 labels: from narration
 gate alive: info
 
 ## director
-- Judge in this order and fix only the first thing that fails: what the Reel asks and answers; does each step get time (shown, then why, then so what); is the hero the first thing you see; can every word be read; colour; finish.
-- Flag: a fact that does not serve the one why; a change the voice talks over; an opening without a question or a stake; a step that does not follow from the one before; the place not recognisable without the strip; the traveller or hero changing colour; a chart whose dot and subject tell different stories; more than one tag; more than 3 s in which nothing changes.
+- Judge in this order and fix only the first thing that fails: what the Reel asks and answers; does each step get time; is the hero the first thing you see; can every word be read; colour; finish.
+- Flag: a fact that does not serve the one why; a change the voice talks over; a step that does not follow from the one before; a place not recognisable without the strip; a chart whose dot and subject tell different stories; more than 3 s in which nothing changes.
 - Check every name, step and cause against the reference and replace wrong lines.

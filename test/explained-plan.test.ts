@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { z } from 'zod';
 import { startFakeMiniMax, type Step } from './fixtures/fake-minimax.ts';
 import { body, KIT } from './fixtures/stage.ts';
+import { stepErrors, stepsFor } from '../engine/writer.mjs';
 
 // cutroom-v2 #141: the engine's own plan step on breakdown-explainer, with a local stand-in for the model. The script, kit and
 // assets are checkpoints, so the plan is the only call; --until assets stops before the voice and the shots are needed.
@@ -85,40 +86,52 @@ const plan = (yName: string | undefined, carryScale: number) => ({
 
 const Saved = z.object({
   journey: z.array(z.string()),
-  shots: z.array(z.object({ view: z.string(), stop: z.number(), chart: z.unknown().optional() })),
+  shots: z.array(
+    z.object({
+      view: z.string(),
+      stop: z.number().optional(),
+      chart: z.unknown().optional(),
+    }),
+  ),
 });
 
-await test('the plan step refuses a chart without an axis name and a small carried hero, then keeps journey, stops and chart', async () => {
-  const reply = (p: unknown): Step => ({
-    kind: 'stream',
-    chunks: [JSON.stringify(p)],
-    usage: { input_tokens: 1, output_tokens: 1 },
-  });
-  const fake = await startFakeMiniMax([
-    reply(plan(undefined, 0.28)),
-    reply(plan('SEATS FILLED', 1)),
-  ]);
+// the engine's plan step on this script, the stand-in model answering with these plans; its requests, log and plan.json
+async function planStep(
+  brief: string,
+  script: object,
+  replies: object[],
+  seconds: number,
+  assets: string[],
+) {
+  const fake = await startFakeMiniMax(
+    replies.map((p): Step => ({
+      kind: 'stream',
+      chunks: [JSON.stringify(p)],
+      usage: { input_tokens: 1, output_tokens: 1 },
+    })),
+  );
   const dir = await mkdtemp(join(tmpdir(), 'cutroom-explained-'));
   try {
     const work = join(dir, 'reel-work');
     await mkdir(work);
     const files: Record<string, string> = {
-      'script.json': JSON.stringify(SCRIPT),
+      'script.json': JSON.stringify(script),
       'reference.txt': 'Haemoglobin carries oxygen.',
       'kit.js': KIT,
       'sheet-review.json': '{"rounds":0}',
-      'asset_haemoglobin.js': body('haemoglobin', '#3f46c8').code,
-      'asset_runner.js': body('runner', '#c8321f').code,
+      ...Object.fromEntries(
+        assets.map((id, i) => [`asset_${id}.js`, body(id, i ? '#c8321f' : '#3f46c8').code]),
+      ),
     };
     for (const [name, text] of Object.entries(files)) await writeFile(join(work, name), text);
     await writeFile(join(dir, 'empty.env'), '');
-    const args = ['Where does haemoglobin drop oxygen', '--template', 'breakdown-explainer'];
+    const args = [brief, '--template', 'breakdown-explainer'];
     const child = spawn(
       process.execPath,
       [
         join(repo, 'engine', 'asset_reel.mjs'),
         ...args,
-        ...['--seconds', '45', '--rounds', '0', '--out', join(dir, 'reel')],
+        ...['--seconds', String(seconds), '--rounds', '0', '--out', join(dir, 'reel')],
         ...['--voice-model', 'local', '--music-source', 'synth', '--until', 'assets'],
       ],
       {
@@ -140,21 +153,129 @@ await test('the plan step refuses a chart without an axis name and a small carri
     child.stderr.on('data', (d: Buffer) => (log += d.toString()));
     const code = await new Promise<number | null>((resolve) => child.on('close', resolve));
     assert.equal(code, 0, log);
-    assert.equal(fake.requests.length, 2, log);
-    assert.match(fake.requests[0]?.raw ?? '', /THIS TEMPLATE ADDS/);
-    const second = fake.requests[1]?.raw ?? '';
-    assert.match(second, /shot 4's chart has no \\"y\\" \\"name\\"/);
-    assert.match(second, /only 224 px wide: the hero is never shown small for context/);
     const saved = Saved.parse(JSON.parse(await readFile(join(work, 'plan.json'), 'utf8')));
-    assert.deepEqual(saved.journey, ['LUNGS', 'BLOOD', 'MUSCLE']);
-    assert.deepEqual(
-      saved.shots.map((s) => s.stop),
-      [0, 1, 2, 3, 0],
-    );
-    assert.equal(saved.shots[4]?.view, 'close');
-    assert.deepEqual(saved.shots[3]?.chart, chart('SEATS FILLED'));
+    return { requests: fake.requests.map((r) => r.raw), log, saved };
   } finally {
     await fake.close();
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
+}
+
+await test('the plan step refuses a chart without an axis name and a small carried hero, then keeps journey, stops and chart', async () => {
+  const { requests, log, saved } = await planStep(
+    'Where does haemoglobin drop oxygen',
+    SCRIPT,
+    [plan(undefined, 0.28), plan('SEATS FILLED', 1)],
+    45,
+    ['haemoglobin', 'runner'],
+  );
+  assert.equal(requests.length, 2, log);
+  assert.match(requests[0] ?? '', /THIS TEMPLATE ADDS/);
+  assert.doesNotMatch(requests[0] ?? '', /h\.graph/);
+  const second = requests[1] ?? '';
+  assert.match(second, /shot 4's chart has no \\"y\\" \\"name\\"/);
+  assert.match(second, /only 224 px wide: the hero is never shown small for context/);
+  assert.deepEqual(saved.journey, ['LUNGS', 'BLOOD', 'MUSCLE']);
+  assert.deepEqual(
+    saved.shots.map((s) => s.stop),
+    [0, 1, 2, 3, 0],
+  );
+  assert.equal(saved.shots[4]?.view, 'close');
+  assert.deepEqual(saved.shots[3]?.chart, chart('SEATS FILLED'));
 });
+
+// a plan that does what the template says passes at the first try, at every length a Reel is asked for. Each shot: beat, what is said,
+// background, stop, view. 45 s has room for one step, so there is nothing to draw a way through (the plan step used to refuse it)
+type Row = [beat: string, text: string, background: string, stop: number, view: string];
+const KETTLE: Row[] = [
+  ['question', 'How does your kettle know when to stop? Nobody tells it.', 'kitchen', 0, 'wide'],
+  ['puzzle', 'It has no clock and no brain. Yet it stops at the boil.', 'kitchen', 0, 'middle'],
+  ['show', 'Steam rushes down a small channel. It hits a metal disc.', 'handle', 0, 'middle'],
+  ['why', 'In the heat one side grows more. So the disc bends.', 'handle', 0, 'close'],
+  ['so', 'Snap. It knocks the switch open.', 'handle', 0, 'middle'],
+  ['answer', "So your kettle doesn't know. It feels its own steam.", 'kitchen', 0, 'wide'],
+];
+const BLOOD: Row[] = [
+  ['question', 'How does your blood know where to drop its oxygen?', 'track', 0, 'wide'],
+  ['puzzle', 'It must hold on in one place and let go in another.', 'both', 0, 'wide'],
+  ['show', 'In your lungs, oxygen is everywhere.', 'lungs', 1, 'middle'],
+  ['why', 'When it lands, the whole shape changes.', 'lungs', 1, 'close'],
+  ['so', 'So the next three slip in.', 'lungs', 1, 'middle'],
+  ['show', 'But in a working muscle, oxygen is scarce.', 'fibres', 2, 'wide'],
+  ['why', 'Then the shape changes again.', 'fibres', 2, 'close'],
+  ['so', 'So they go too.', 'fibres', 2, 'middle'],
+  ['picture', 'Right is more oxygen around. Up is more seats filled.', 'plain', 0, 'wide'],
+  ['answer', 'So it drops oxygen wherever it runs low.', 'track', 0, 'wide'],
+];
+const FAN: Row[] = [
+  ['question', 'How does a fan make a breeze?', 'room', 0, 'wide'],
+  ['puzzle', 'The wire only carries a current. Nothing in it blows.', 'room', 0, 'wide'],
+  ['show', 'At the switch, two strips of metal touch.', 'switch', 1, 'middle'],
+  ['so', 'So the current can run on.', 'switch', 1, 'middle'],
+  ['show', 'In the motor, it makes the coils pull.', 'motor', 2, 'wide'],
+  ['why', 'The pull goes round, so the shaft turns.', 'motor', 2, 'close'],
+  ['show', 'So the blade turns with it.', 'blade', 3, 'middle'],
+  ['why', 'It is tilted, so it pushes the air.', 'blade', 3, 'close'],
+  ['so', 'Push after push, that is a stream.', 'blade', 3, 'middle'],
+  ['answer', 'So a fan makes a breeze by pushing air.', 'room', 0, 'wide'],
+];
+// seconds, shots, journey, the hero, the brief's subject
+const LENGTHS: [number, Row[], string[], string, string][] = [
+  [30, KETTLE, [], 'disc', 'kettle'],
+  [45, KETTLE, [], 'disc', 'kettle'],
+  [75, BLOOD, ['LUNGS', 'MUSCLE'], 'haemoglobin', 'haemoglobin'],
+  [90, FAN, ['SWITCH', 'MOTOR', 'BLADE'], 'blade', 'fan'],
+];
+for (const [seconds, rows, journey, hero, subject] of LENGTHS)
+  await test(`a plan that follows the template passes at ${String(seconds)} s`, async () => {
+    const picture = { ...chart('SEATS FILLED'), x: { name: 'OXYGEN AROUND', low: 'LOW', high: 'HIGH' } }; // prettier-ignore
+    const story = {
+      ...SCRIPT,
+      question: rows[0]?.[1],
+      answer: rows.at(-1)?.[1],
+      payoff: rows.at(-1)?.[1],
+      music: { ...SCRIPT.music, payoff_shot: rows.length },
+      shots: rows.map(([beat, text]) => ({ ...shot(beat, text), cue: { word: 'it', show: 'x' } })),
+    };
+    const beats = rows.map(([beat], i) => ({ beat, link: i ? 'so: next' : 'hook', device: beat === 'picture' ? 'graph' : 'process' })); // prettier-ignore
+    assert.deepEqual(stepErrors({ why: 'one reason', shots: beats }, stepsFor(seconds, 3)), []);
+    const base = plan('SEATS FILLED', 1);
+    const both = [hero, subject === hero ? 'runner' : subject];
+    const good = {
+      ...base,
+      style: {
+        ...base.style,
+        backgrounds: [...new Set(rows.map((r) => r[2]))].map((name) => ({
+          name,
+          description: name,
+        })),
+      },
+      // the hero is the disc inside the kettle: it stands for the brief's subject and comes first
+      subject: { name: subject, asset: hero },
+      journey,
+      assets: both.map((id) => ({
+        ...base.assets[0],
+        id,
+        description: `the ${id} of the ${subject}`,
+      })),
+      shots: rows.map(([beat, , background, stop, view]) => ({
+        ...base.shots[0],
+        background,
+        view,
+        carry: [],
+        uses: beat === 'question' || beat === 'answer' ? [both[1]] : [hero],
+        // with no journey there is nothing to count, so a plan may leave the stops out
+        stop: journey.length ? stop : undefined,
+        ...(beat === 'picture' ? { chart: picture } : {}),
+      })),
+    };
+    const { requests, log, saved } = await planStep(
+      `How does it work: ${subject}`,
+      story,
+      [good],
+      seconds,
+      both,
+    );
+    assert.equal(requests.length, 1, log);
+    assert.deepEqual(saved.journey, journey);
+  });
