@@ -282,3 +282,21 @@ export const orderErrors = errors => errors.map((e, i) => [e, i]).sort((a, b) =>
 // ---------- the simpler-drawing request (asset_reel make, shots only) ----------
 // template: engine/prompts/simpler.txt with {ERRORS} and {KEEP}; keep: one line for each thing the shot's own data says must stay
 export const simplerRequest = (template, errors, keep) => template.replace('{ERRORS}', () => orderErrors(errors).map(e => `- ${e}`).join('\n')).replace('{KEEP}', () => keep.map(k => `- ${k}`).join('\n'));
+
+// ---------- the hero carried out of a shot at a place outside its payoff band (#140) ----------
+// The stage judges the hero's centre on the payoff frames (55%, 80% and the end of the shot) that come before it reaches the carried
+// place, so the shot centres it first and moves it last. The latest arrival leaves the 0.8 s a cued change needs and the shot's hold.
+// Returns { t55, arrive, text }: the sentence the shot writer gets. When the 55% frame falls after the latest arrival, the move is not timed to a cue (the 0.8 s and the hold are enforced only for cued changes), so a quick move right after the 55% frame still passes.
+export function centreFirstNote(dur, hold = 0, band = null) {
+  const t55 = 0.55 * dur, arrive = Math.floor((dur - Math.max(0.8, +hold || 0)) * 10) / 10, gap = arrive - t55, f = x => x.toFixed(1);
+  const lead = `That place is outside the hero's payoff band${band ? ` (centre y ${band[0]} to ${band[1]})` : ''}, so draw the hero centred in the band first, still there at 55% of the shot (${f(t55)} s), and move it to the carried place last`;
+  if (gap >= 0.5) return { t55, arrive, text: `${lead}, arriving by ${f(arrive)} s and staying there to the last frame` };
+  if (gap > 0) return { t55, arrive, text: `${lead}; this shot is short, so make it a quick move (about ${f(gap)} s) starting right after ${f(t55)} s, arriving by ${f(arrive)} s and staying there to the last frame` };
+  return { t55, arrive, text: `${lead}; keep it centred until just after ${f(t55)} s, then make a quick move of about 0.3 s, not timed to a cue, and hold it at the carried place to the last frame` };
+}
+
+// the entry of a shot's carry that puts the hero (thing) on screen largest: the carry check holds the hero to it
+export function heroCarryOut(carry, id) {
+  const hs = (Array.isArray(carry) ? carry : []).filter(c => c && c.label == null && c.thing === id && Number.isFinite(+c.x) && Number.isFinite(+c.y) && +c.scale > 0);
+  return hs.length ? hs.reduce((m, c) => (+c.scale > +m.scale ? c : m)) : null;
+}
