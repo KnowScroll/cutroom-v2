@@ -153,20 +153,62 @@ await test('the error names the 80% time only when it is before the arrival, and
   assert.match(plain ?? '', /or 4\.3 s \(80%\)/);
 });
 
-await test('the writer note asks only what fits: 5.4 s and 2.5 s shots, and one too short to do both', () => {
+await test('the writer note asks only what fits: 5.4 s and 2.5 s shots, and a shot too short to arrive in time', () => {
   const long = centreFirstNote(5.4, 0.5, [850, 1000]);
-  assert.equal(long.possible, true);
   assert.match(long.text, /still there at 55% of the shot \(3\.0 s\)/);
   assert.match(long.text, /arriving by 4\.6 s/);
   assert.doesNotMatch(long.text, /80%/);
   const short = centreFirstNote(2.5, 0.5, [850, 1000]);
-  assert.equal(short.possible, true);
   assert.match(short.text, /quick move \(about 0\.3 s\)/);
   assert.match(short.text, /arriving by 1\.7 s/);
-  const tooShort = centreFirstNote(2, 1, [850, 1000]);
-  assert.equal(tooShort.possible, false);
-  assert.match(tooShort.text, /too short for both/);
+  const tight = centreFirstNote(1.85, 0, [850, 1000]);
+  assert.match(
+    tight.text,
+    /keep it centred until just after 1\.0 s, then make a quick move of about 0\.3 s, not timed to a cue/,
+  );
+  assert.doesNotMatch(tight.text, /too short|longer shot/);
   assert.equal(centreFirstNote(5.4, 2).text.includes('arriving by 3.4 s'), true);
+});
+
+await test('a last frame in the band still passes as on dev: large above the band, then small at y 1000 inside the carry tolerance (case A)', async () => {
+  const code = shotCode(`if (lt < 4.5) { ${at(540, 770, 0.72)} } else { ${at(540, 1000, 0.28)} }`);
+  const carry = [{ ...rec.carry[0], x: 540, y: 1039, scale: 0.28 }];
+  assert.deepEqual(await run(code, { carryOut: carry }), []);
+});
+
+await test('a carry with opacity 0.3 leaves the 80% frame to judge: large above the band at 55%, small in the band at 80% passes as on dev (case B)', async () => {
+  const code = shotCode(
+    `if (lt < 3.5) { ${at(540, 770, 0.72)} } else if (lt < 4.6) { ${at(540, 950, 0.3)} } else { ctx.globalAlpha = 0.3; ${at(850, 500, 0.28)} }`,
+  );
+  const carry = [{ ...rec.carry[0], alpha: 0.3 }];
+  assert.deepEqual(await run(code, { carryOut: carry }), []);
+});
+
+await test('a shot that follows the note at 1.85 s passes: centred through 55% (1.0 s), a 0.3 s move, held to the last frame', async () => {
+  const code = `function draw(ctx, lt, sh, h, kit) {
+  kit.bg(ctx, lt);
+  const k = Math.min(1, Math.max(0, (lt - 1.1) / 0.3)), mix = (a, b) => a + (b - a) * k;
+  h.asset('${hero.id}', mix(540, 850), mix(900, 500), mix(0.72, 0.28), ${look});
+}`;
+  const lines = [{ who: 'narrator', text: 'Steep as it fills.', start: 0.15, end: 1.4 }];
+  const errors = (
+    await validateShot(stage, {
+      code,
+      dur: 1.85,
+      start: rec.start,
+      lines,
+      assets: [hero],
+      ck: {
+        hero: hero.id,
+        heroBox: rec.heroBox,
+        heroWidth: rec.checks.heroWidth,
+        heroCentreY: rec.checks.heroCentreY,
+        uses: [hero.id],
+        carryOut: rec.carry,
+      },
+    })
+  ).errors;
+  assert.deepEqual(errors, []);
 });
 
 await stage.close();

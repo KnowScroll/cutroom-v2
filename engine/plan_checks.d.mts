@@ -74,6 +74,6 @@ export function overrideCarries(
 ): { recarried: Set<number> };
 
 // the sentence a shot writer gets when the hero is carried out at a place outside its payoff band: centre first, carry last
-export function centreFirstNote(dur: number, hold?: number, band?: number[] | null): { t55: number; arrive: number; possible: boolean; text: string };
+export function centreFirstNote(dur: number, hold?: number, band?: number[] | null): { t55: number; arrive: number; text: string };
 // the carry entry that puts the hero on screen largest (null when the shot carries it nowhere)
 export function heroCarryOut(carry: unknown, id: string | null): { thing: string; x: number; y: number; scale: number } | null;
