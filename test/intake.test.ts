@@ -303,6 +303,63 @@ await test('fit none with nothing quoted is taken as it is', async () => {
   assert.equal(result.intake.reason, 'no template draws planets');
 });
 
+// #152: the recorded breakdown-explainer answer skipped list items of the description
+const BREAKDOWN_ABOUT =
+  'A cutaway explainer. For organs and body processes, machines, devices, procedures, and any cause-and-effect chain that happens somewhere. Not for people, history or places.';
+const haemoglobin = {
+  ...base,
+  template: 'breakdown',
+  reason: 'a body process that fits',
+  subject: 'haemoglobin',
+  covers:
+    'organs and body processes, procedures, and any cause-and-effect chain that happens somewhere',
+};
+async function breakdownTemplates(): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), 'intake-parts-'));
+  await writeFile(path.join(dir, '_base.md'), '# base\n');
+  await writeFile(path.join(dir, 'breakdown.md'), `# breakdown\n\n## about\n${BREAKDOWN_ABOUT}\n`);
+  return dir;
+}
+const covered = async (covers: string) => {
+  const { result, requests } = await run(
+    [answer({ ...haemoglobin, covers }), answer({ ...haemoglobin, covers })],
+    { request: 'How haemoglobin catches oxygen and lets it go' },
+    await breakdownTemplates(),
+  );
+  assert.ok(!(result instanceof Error));
+  return { fit: result.intake.fit, reason: result.intake.reason, asked: requests.length };
+};
+
+await test('a quote that skips items of the description list still holds, in order and as whole phrases', async () => {
+  const held = await covered(haemoglobin.covers);
+  assert.deepEqual([held.fit, held.asked], ['good', 1]);
+  const [machines, ordered] = await Promise.all([
+    covered('organs and body processes, machines, devices'),
+    covered('body processes,  Procedures'),
+  ]);
+  assert.deepEqual([machines.fit, machines.asked, ordered.fit], ['good', 1, 'good']);
+});
+
+await test('a quote of parts that are invented, out of order, gapped, partial words or from "Not for" is still refused', async () => {
+  for (const covers of [
+    'organs and body processes, vehicles, procedures', // an invented part
+    'procedures, organs and body processes', // out of order
+    'organs and processes, procedures', // words skipped inside a part
+    'organs, procedure', // "procedure" is only part of the word "procedures"
+    'organs and body processes, people', // "people" is in the "Not for" sentence only
+    'people, history or places', // all of it is in "Not for"
+    ',  ,',
+    ',',
+    '.',
+  ]) {
+    const r = await covered(covers);
+    assert.deepEqual([r.fit, r.asked], ['none', 2], covers);
+    assert.match(r.reason, /\(scope check: "covers"/, covers);
+  }
+  const missing = await covered('organs and body processes, vehicles, procedures');
+  assert.match(missing.reason, /holds "vehicles", which is not in the description of breakdown/);
+});
+
 await test('an "excludes" of none, blank or null is no exclusion; a null "covers" is an empty one', async () => {
   for (const excludes of ['none', 'None.', '  ', null]) {
     const { result, requests } = await run(
