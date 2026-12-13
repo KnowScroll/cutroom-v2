@@ -429,35 +429,126 @@ async function envDb(file) {
   const sr = 8000, raw = await run('ffmpeg', ['-v', 'error', '-i', file, '-f', 'f32le', '-ac', '1', '-ar', String(sr), '-'], { collect: true });
   const x = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + Math.floor(raw.length / 4) * 4)), hop = sr / 2, n = Math.floor(x.length / hop), db = new Float64Array(n);
   for (let i = 0; i < n; i++) { let s = 0; for (let k = 0; k < hop; k++) { const v = x[i * hop + k]; s += v * v; } db[i] = 20 * Math.log10(Math.sqrt(s / hop + 1e-10)); }
-  return { sm: smooth(db, 6), length: n * 0.5 };
+  return { db, sm: smooth(db, 6), length: n * 0.5 };
 }
 const smooth = (a, k) => Float64Array.from(a, (_, i) => { let s = 0, c = 0; for (let j = i - Math.floor(k / 2); j < i - Math.floor(k / 2) + k; j++) if (j >= 0 && j < a.length) { s += a[j]; c++; } return s / c; });
 const pmean = a => 10 * Math.log10(a.reduce((s, v) => s + 10 ** (v / 10), 0) / Math.max(1, a.length) + 1e-12);
+const HOP = 0.5;
+// the four music_fit numbers for one window w (the smoothed 0.5 s loudness curve, in dB, from the start offset on)
+function windowFit(w, dur, payoff) {
+  const third = pmean(Array.from(w.slice(0, Math.max(1, Math.floor(w.length / 3)))));
+  const a = Math.floor(Math.max(0, payoff - 2) / HOP), b = Math.floor(Math.min(dur, payoff + 3) / HOP) + 1;
+  const near = b > a ? pmean(Array.from(w.slice(a, b))) : pmean(Array.from(w));
+  const loud = smooth(w, 6), top = Math.max(...loud), q = loud.findIndex(v => v >= top - 6) * HOP;
+  let am = 0; for (let i = 1; i < w.length; i++) if (w[i] > w[am]) am = i;
+  const gap = Math.abs(am * HOP - payoff), rise = near - third;
+  const score = Math.min(rise, 6) - Math.max(0, -1 - rise) * 2 - Math.max(0, rise - 10) * 2 - Math.max(0, q - 4) - 0.4 * Math.max(0, gap - 2);
+  return { rise, gap, q, score };
+}
+const fitPass = r => r.rise_db >= -1 && r.rise_db <= 10 && r.peak_gap_s <= 6 && r.quiet_s <= 4 && r.covers;
 // for every start offset (0.5 s steps), over the reel window:
 //   rise_db    loudness around the payoff (payoff-2 .. payoff+3 s) minus that of the first third   GATE -1..10 dB
 //   peak_gap_s distance from the payoff to the window's loudest moment                              GATE <= 6 s
 //   quiet_s    seconds before the music first comes within 6 dB of its loudest 3 s                   GATE <= 4 s
 //   covers     the track lasts the whole reel from that start                                        GATE true
 // Calibrated by cutroom 2026-11-16: their "great" motivation reel passes as made; every eval reel failed as made and passed with a fitted start.
-export async function fitTrack(file, dur, payoff) {
-  const { sm, length } = await envDb(file), hop = 0.5, need = Math.ceil(dur / hop);
-  const starts = []; if (length >= dur) for (let s = 0; s <= length - dur + 1e-6; s += hop) starts.push(s); else starts.push(0);
-  let best = null;
+// Returns the best start; with all=true, every start's row (best first) for the level ride below.
+export async function fitTrack(file, dur, payoff, all = false) {
+  const { sm, length } = await envDb(file), need = Math.ceil(dur / HOP);
+  const starts = []; if (length >= dur) for (let s = 0; s <= length - dur + 1e-6; s += HOP) starts.push(s); else starts.push(0);
+  const rows = [];
   for (const s of starts) {
-    const i0 = Math.round(s / hop), w = sm.slice(i0, i0 + need);
+    const w = sm.slice(Math.round(s / HOP), Math.round(s / HOP) + need);
     if (w.length < 4) continue;
-    const third = pmean(Array.from(w.slice(0, Math.max(1, Math.floor(w.length / 3)))));
-    const a = Math.floor(Math.max(0, payoff - 2) / hop), b = Math.floor(Math.min(dur, payoff + 3) / hop) + 1;
-    const near = b > a ? pmean(Array.from(w.slice(a, b))) : pmean(Array.from(w));
-    const loud = smooth(w, 6), top = Math.max(...loud), q = loud.findIndex(v => v >= top - 6) * hop;
-    let am = 0; for (let i = 1; i < w.length; i++) if (w[i] > w[am]) am = i;
-    const gap = Math.abs(am * hop - payoff), rise = near - third;
-    const score = Math.min(rise, 6) - Math.max(0, -1 - rise) * 2 - Math.max(0, rise - 10) * 2 - Math.max(0, q - 4) - 0.4 * Math.max(0, gap - 2);
-    const r = { file, start: +s.toFixed(1), rise_db: +rise.toFixed(1), peak_gap_s: +gap.toFixed(1), quiet_s: +q.toFixed(1), covers: length - s >= dur - 0.05, track_s: +length.toFixed(1), score: +score.toFixed(2) };
-    if (!best || r.score > best.score) best = r;
+    const m = windowFit(w, dur, payoff);
+    const r = { file, start: +s.toFixed(1), rise_db: +m.rise.toFixed(1), peak_gap_s: +m.gap.toFixed(1), quiet_s: +m.q.toFixed(1), covers: length - s >= dur - 0.05, track_s: +length.toFixed(1), score: +m.score.toFixed(2) };
+    r.pass = fitPass(r); rows.push(r);
   }
-  best.pass = best.rise_db >= -1 && best.rise_db <= 10 && best.peak_gap_s <= 6 && best.quiet_s <= 4 && best.covers;
-  return best;
+  rows.sort((a, b) => b.score - a.score || a.start - b.start); // equal scores keep the earlier start, as before
+  const best = rows[0]; best.pass = fitPass(best);
+  return all ? rows : best;
+}
+
+// ---------------- level ride (#131) ----------------
+// Lyria does not follow "energetic from the first second, peak at N s", so a track often fails music_fit with a quiet opening or a peak in
+// the wrong place. When no track passes as it is, a sound editor's fix is a gain ride on the chosen section: lift a quiet opening, ease the
+// level down where the track peaks too early or too late, so it builds to the payoff. It is bounded so it cannot be heard as pumping:
+//   at most +6 dB lift and -6 dB cut, at most 1.5 dB per second (a 6 dB lift takes 4 s), no lift where the music is below -50 dB
+//   (no raised noise floor). The ride is a slow curve, so the music's own beats and dynamics stay.
+// The shaped copy is a new file in the work folder (the saved library file is never touched), and music_fit is measured again on THAT file,
+// the audio that is mixed into the reel. A track that cannot pass within these bounds is not shaped and stays a fail.
+export const RIDE = { max_lift_db: 6, max_cut_db: 6, max_slope_db_s: 1.5, floor_db: -50 };
+const RIDE_PAD = 2; // seconds kept after the reel's end so the fit can still move the start by a little
+// the target level (dB, 0 = the level at the payoff): rises from -d at the start to the payoff, a peak of +h there, then eases back by 3 dB
+const rideTarget = (t, payoff, d, h) => {
+  if (t < payoff - 1.5) return -d * (1 - t / Math.max(1e-9, payoff - 1.5));
+  if (t <= payoff + 1.5) return h * (1 - Math.abs(t - payoff) / 1.5);
+  return -Math.min(3, (t - payoff - 1.5) * 0.75);
+};
+// gain per 0.5 s control point (dB) for the window of raw loudness w starting at `start`
+function rideGain(w, payoff, p) {
+  const S = smooth(w, 8), a = Math.max(0, Math.floor((payoff - 3) / HOP)), b = Math.min(w.length, Math.floor((payoff + 3) / HOP) + 1);
+  const R = S.slice(a, Math.max(a + 1, b)).reduce((m, v) => m + v, 0) / Math.max(1, b - a);
+  const g = Float64Array.from(S, (v, i) => {
+    let x = p.lambda * (R + rideTarget(i * HOP, payoff, p.d, p.h) - v);
+    x = Math.max(-RIDE.max_cut_db, Math.min(RIDE.max_lift_db, x));
+    return x > 0 && w[i] < RIDE.floor_db ? 0 : x;
+  });
+  const step = RIDE.max_slope_db_s * HOP; // keep the slope under the limit going forward and backward
+  for (let i = 1; i < g.length; i++) g[i] = Math.max(g[i - 1] - step, Math.min(g[i - 1] + step, g[i]));
+  for (let i = g.length - 2; i >= 0; i--) g[i] = Math.max(g[i + 1] - step, Math.min(g[i + 1] + step, g[i]));
+  return g;
+}
+// parameters from the gentlest to the strongest; the first that passes is used, so the smallest change wins
+const RIDE_TRIALS = [0.5, 0.75, 1].flatMap(lambda => [[2, 1.5], [3, 1.5], [4, 1.5], [3, 3], [4, 3]].map(([d, h]) => ({ lambda, d, h })));
+// shape the window of `file` that starts at `start`; returns the shaped file with its fit measured on it, or null when no ride within the bounds passes
+async function shapeWindow(file, start, dur, payoff, out, env) {
+  const i0 = Math.round(start / HOP), nw = Math.min(env.db.length - i0, Math.ceil((dur + RIDE_PAD) / HOP)), w = env.db.slice(i0, i0 + nw);
+  if (nw * HOP < dur - 0.05) return null;
+  for (const p of RIDE_TRIALS) {
+    const g = rideGain(w, payoff, p);
+    const sh = Float64Array.from(w, (v, i) => v + (g[i] + (g[i + 1] ?? g[i])) / 2); // loudness after the ride, per 0.5 s
+    const m = windowFit(smooth(sh, 6).slice(0, Math.ceil(dur / HOP)), dur, payoff);
+    if (!(m.rise >= -1.5 && m.rise <= 10.5 && m.gap <= 6.5 && m.q <= 4.5)) continue; // a margin: the rendered file is what is judged
+    const shaped = await renderRide(file, start, nw * HOP, g, out);
+    const fit = await fitTrack(out, dur, payoff);
+    if (fit.pass) {
+      const lift = Math.max(0, ...g), cut = Math.max(0, ...g.map(v => -v)), slope = Math.max(0, ...Array.from(g.slice(1), (v, i) => Math.abs(v - g[i]) / HOP));
+      return { file: out, fit, shaping: { applied: true, original_file: file, original_start: start, max_lift_db: +lift.toFixed(1), max_cut_db: +cut.toFixed(1), max_slope_db_s: +slope.toFixed(2), mean_abs_gain_db: +(g.reduce((s, v) => s + Math.abs(v), 0) / g.length).toFixed(2), params: p, bounds: RIDE, ...shaped } };
+    }
+    fs.rmSync(out, { force: true });
+  }
+  return null;
+}
+// cut the window out of the track and apply the ride (linear in dB between control points) at 48 kHz stereo
+async function renderRide(file, start, len, g, out) {
+  const raw = await run('ffmpeg', ['-v', 'error', '-ss', String(start), '-t', String(len), '-i', file, '-f', 'f32le', '-ac', '2', '-ar', String(SR), '-'], { collect: true });
+  const x = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + Math.floor(raw.length / 8) * 8)), n = x.length / 2, L = new Float32Array(n), R = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const c = Math.min(g.length - 1, i / SR / HOP), k = Math.floor(c), db = g[k] + ((g[k + 1] ?? g[k]) - g[k]) * (c - k), a = 10 ** (db / 20);
+    L[i] = x[2 * i] * a; R[i] = x[2 * i + 1] * a;
+  }
+  writeWavStereo(out, L, R);
+  return { window_s: +(n / SR).toFixed(1) };
+}
+// the best shaped copy of the given real tracks (each tried at its most promising starts), or null. A track that already passes is never given to this.
+export async function shapeTracks(tracks, dur, payoff, workDir) {
+  const found = [];
+  for (const [ti, t] of tracks.slice(0, 3).entries()) {
+    try {
+      const rows = await fitTrack(t.file, dur, payoff, true), env = await envDb(t.file), starts = [];
+      for (const r of rows) if (r.covers && starts.every(s => Math.abs(s - r.start) >= 2) && starts.length < 4) starts.push(r.start);
+      for (const [si, s] of starts.entries()) {
+        const r = await shapeWindow(t.file, s, dur, payoff, path.join(workDir, `music_shaped_${ti}_${si}.wav`), env);
+        if (r) found.push({ ...t, ...r, shaping: { ...r.shaping, before: (({ file: _f, ...b }) => b)(rows.find(x => x.start === s)) } });
+      }
+    } catch (e) { log(`music: ${t.title} could not be level-shaped (${e.message.slice(0, 80)})`); }
+  }
+  found.sort((a, b) => a.shaping.mean_abs_gain_db - b.shaping.mean_abs_gain_db);
+  const win = found[0] || null, final = path.join(workDir, 'music_shaped.wav');
+  for (const f of fs.readdirSync(workDir)) if (/^music_shaped_\d+_\d+\.wav$/.test(f) && !(win && path.join(workDir, f) === win.file)) fs.rmSync(path.join(workDir, f), { force: true });
+  if (win) { fs.renameSync(win.file, final); win.file = final; win.fit = { ...win.fit, file: final }; }
+  return win;
 }
 
 // choose the bed: Lyria 3 first (every track saved to the music library), then the saved Lyria tracks and the CC BY library (fitted 3 at a time),
@@ -480,7 +571,11 @@ export async function pickMusic({ key, plan, dur, payoff, workDir, source = 'lib
     let fit = null; try { fit = await fitTrack(prev.file, dur, payoff); } catch (e) { log(`music: saved choice could not be refitted (${e.message.slice(0, 60)})`); }
     if (fit?.pass) return { ...prev, fit, usd: 0 };
     log(`music: saved choice "${prev.title}" ${fit ? `fails music_fit at ${dur.toFixed(1)} s (covers ${fit.covers}, track ${fit.track_s} s)` : 'is unreadable'}; searching the free chain again`);
-    if (fit) tried.push({ ...prev, fit }); // still a candidate: a failing real track beats the synth
+    if (prev.shaping?.applied) { // a shaped copy that no longer fits this length: go back to the unshaped track; a shaped file is never shaped again
+      const orig = prev.shaping.original_file;
+      let ofit = null; try { if (fs.existsSync(orig)) ofit = await fitTrack(orig, dur, payoff); } catch (e) { log(`music: unshaped track could not be refitted (${e.message.slice(0, 60)})`); }
+      if (ofit) tried.push({ ...prev, file: orig, shaping: undefined, fit: ofit });
+    } else if (fit) tried.push({ ...prev, fit }); // still a candidate: a failing real track beats the synth
   }
   if (key && !bought) { // cutroom source 2: say the energy at second 1 explicitly ("soft intro" prompts gave a 16.5 s quiet intro)
     try {
@@ -495,7 +590,7 @@ export async function pickMusic({ key, plan, dur, payoff, workDir, source = 'lib
   if (!tried.some(t => t.fit.pass) && source === 'library') {
     let cands = [];
     try { cands = findSavedLyria(spec, dur, fresh?.sha256); } catch (e) { log(`music: music library search failed (${e.message.slice(0, 80)})`); }
-    cands = cands.filter(t => !prev || t.file !== prev.file).map(t => ({ ...t, saved: true }));
+    cands = cands.filter(t => !prev || (t.file !== prev.file && t.file !== prev.shaping?.original_file)).map(t => ({ ...t, saved: true }));
     try { cands.push(...await findMusic(spec, dur + 5, 9)); } catch (e) { log(`music: CC BY library (incompetech.com) search failed (${e.message.slice(0, 120)}${e.cause ? `: ${e.cause.code || e.cause.message}` : ''})`); }
     if (!cands.length) log(`music: no library track for feel "${spec.feels.join(' ')}" bpm ${spec.bpm.join('-')} at least ${Math.ceil(dur + 5)} s`);
     for (let i = 0; i < cands.length && !tried.some(t => t.fit.pass); i += 3) {
@@ -508,10 +603,16 @@ export async function pickMusic({ key, plan, dur, payoff, workDir, source = 'lib
       tried.push(...batch.filter(Boolean));
     }
   }
+  // no real track passes as it is: ride the level of the best ones (#131). A track that passes is never shaped, and a passing one is always preferred.
+  if (!tried.some(t => t.fit.pass) && tried.some(t => t.source !== 'synth')) {
+    const real = tried.filter(t => t.source !== 'synth' && t.file && fs.existsSync(t.file)).sort((a, b) => b.fit.score - a.fit.score);
+    const shaped = await shapeTracks(real, dur, payoff, workDir);
+    if (shaped) tried.push(shaped);
+  }
   if (!tried.length) { log('music: no track available; using the procedural synth'); return { ...synth(), usd }; } // usd: a paid Lyria track that could not be fitted is still charged
   tried.sort((a, b) => (b.fit.pass - a.fit.pass) || (b.fit.score - a.fit.score));
-  for (const t of tried) log(`music candidate: ${t.title} from ${t.fit.start}s rise ${t.fit.rise_db} dB, peak ${t.fit.peak_gap_s}s from payoff, quiet ${t.fit.quiet_s}s, covers ${t.fit.covers} -> ${t.fit.pass ? 'PASS' : 'fail'}`);
-  const pick = { ...tried[0], usd, candidates: tried.map(t => ({ title: t.title, ...t.fit, file: undefined })) };
+  for (const t of tried) log(`music candidate: ${t.title} from ${t.fit.start}s rise ${t.fit.rise_db} dB, peak ${t.fit.peak_gap_s}s from payoff, quiet ${t.fit.quiet_s}s, covers ${t.fit.covers}${t.shaping ? ` (level ride: up to +${t.shaping.max_lift_db}/-${t.shaping.max_cut_db} dB, at most ${t.shaping.max_slope_db_s} dB/s; before it ${t.shaping.before.rise_db} dB, peak ${t.shaping.before.peak_gap_s}s, quiet ${t.shaping.before.quiet_s}s)` : ''} -> ${t.fit.pass ? 'PASS' : 'fail'}`);
+  const pick = { ...tried[0], usd, candidates: tried.map(t => ({ title: t.title, ...t.fit, shaped: t.shaping ? true : undefined, file: undefined })) };
   fs.writeFileSync(saved, JSON.stringify({ ...pick, usd: undefined }, null, 2));
   return pick;
 }

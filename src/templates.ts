@@ -585,6 +585,7 @@ const CHAIN: readonly { from: Checkpoint; match: (name: string) => boolean }[] =
         'script.md',
         'music.json',
         'music_lyria.mp3',
+        'music_shaped.wav',
         'music_synth.wav',
       ].includes(n),
   },

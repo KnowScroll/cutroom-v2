@@ -22,6 +22,10 @@ export interface MusicSpec {
 export function musicSpec(m: unknown): MusicSpec;
 export interface MusicFit {
   start: number;
+  rise_db?: number;
+  peak_gap_s?: number;
+  quiet_s?: number;
+  covers?: boolean;
   pass: boolean | null;
   reason?: string;
 }
@@ -33,6 +37,17 @@ export interface MusicBed {
   credit: string | null;
   reused?: boolean;
   fit: MusicFit;
+  // set when the track's level was ridden to make it fit (#131); the file is then the shaped copy in the work folder
+  shaping?: {
+    applied: true;
+    original_file: string;
+    original_start: number;
+    max_lift_db: number;
+    max_cut_db: number;
+    max_slope_db_s: number;
+    mean_abs_gain_db: number;
+    before: { start: number; rise_db: number; peak_gap_s: number; quiet_s: number };
+  };
   usd: number;
 }
 // source: 'library' (Lyria, then saved Lyria tracks and CC BY, then synth), 'lyria' (Lyria, then synth), 'synth'
@@ -44,3 +59,18 @@ export function pickMusic(opts: {
   workDir: string;
   source?: string;
 }): Promise<MusicBed>;
+
+// measures a track at a reel length and payoff: the best start and the music_fit numbers
+export function fitTrack(file: string, dur: number, payoff: number): Promise<MusicFit & { pass: boolean }>;
+// the level-ride bounds (#131)
+export const RIDE: { max_lift_db: number; max_cut_db: number; max_slope_db_s: number; floor_db: number };
+export function mixReel(opts: {
+  voiceWav: string;
+  sfxWav: string;
+  musicFile: string;
+  musicStart?: number;
+  dur: number;
+  speech: [number, number][];
+  swells?: number[];
+  out: string;
+}): Promise<{ voice_over_music_db: number; music_in_gaps_db: number | null; pass: boolean }>;
