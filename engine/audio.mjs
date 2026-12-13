@@ -366,6 +366,7 @@ export async function downloadTrack(t) {
   fs.writeFileSync(f + '.part', Buffer.from(await r.arrayBuffer())); fs.renameSync(f + '.part', f);
   return f;
 }
+export const EDITED = ' (edited: cut and level adjusted)';
 export const creditLine = t => `"${t.title}" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0, https://creativecommons.org/licenses/by/4.0/`;
 
 // ---------------- music: Lyria 3 (OpenRouter) ----------------
@@ -464,8 +465,8 @@ export async function fitTrack(file, dur, payoff, all = false) {
     const r = { file, start: +s.toFixed(1), rise_db: +m.rise.toFixed(1), peak_gap_s: +m.gap.toFixed(1), quiet_s: +m.q.toFixed(1), covers: length - s >= dur - 0.05, track_s: +length.toFixed(1), score: +m.score.toFixed(2) };
     r.pass = fitPass(r); rows.push(r);
   }
-  rows.sort((a, b) => b.score - a.score || a.start - b.start); // equal scores keep the earlier start, as before
-  const best = rows[0]; best.pass = fitPass(best);
+  rows.sort((a, b) => b.pass - a.pass || b.score - a.score || a.start - b.start); // a start that passes comes first, then the score; equal keep the earlier start
+  const best = rows[0];
   return all ? rows : best;
 }
 
@@ -540,7 +541,7 @@ export async function shapeTracks(tracks, dur, payoff, workDir) {
       for (const r of rows) if (r.covers && starts.every(s => Math.abs(s - r.start) >= 2) && starts.length < 4) starts.push(r.start);
       for (const [si, s] of starts.entries()) {
         const r = await shapeWindow(t.file, s, dur, payoff, path.join(workDir, `music_shaped_${ti}_${si}.wav`), env);
-        if (r) found.push({ ...t, ...r, shaping: { ...r.shaping, before: (({ file: _f, ...b }) => b)(rows.find(x => x.start === s)) } });
+        if (r) found.push({ ...t, ...r, credit: t.credit ? t.credit + EDITED : t.credit, shaping: { ...r.shaping, before: (({ file: _f, ...b }) => b)(rows.find(x => x.start === s)) } });
       }
     } catch (e) { log(`music: ${t.title} could not be level-shaped (${e.message.slice(0, 80)})`); }
   }
@@ -567,14 +568,16 @@ export async function pickMusic({ key, plan, dur, payoff, workDir, source = 'lib
   const tried = []; let usd = 0, fresh = null;
   // a job buys at most one Lyria track: once a choice is saved, a later round searches only the free chain (saved Lyria tracks, CC BY library)
   const bought = !!prev;
-  if (prev && prev.source !== 'synth' && fs.existsSync(prev.file)) { // reuse only a track that passes music_fit at THIS length (covers included); a failed or too-short choice is chosen again
-    let fit = null; try { fit = await fitTrack(prev.file, dur, payoff); } catch (e) { log(`music: saved choice could not be refitted (${e.message.slice(0, 60)})`); }
+  const prevShaped = !!prev?.shaping?.applied;
+  if (prev && prev.source !== 'synth' && (fs.existsSync(prev.file) || prevShaped)) { // reuse only a track that passes music_fit at THIS length (covers included); a failed or too-short choice is chosen again
+    // a shaped file that is gone (deleted, or the work folder moved) is not a reason to buy or to drop the track: its original is tried below
+    let fit = null; if (fs.existsSync(prev.file)) { try { fit = await fitTrack(prev.file, dur, payoff); } catch (e) { log(`music: saved choice could not be refitted (${e.message.slice(0, 60)})`); } }
     if (fit?.pass) return { ...prev, fit, usd: 0 };
-    log(`music: saved choice "${prev.title}" ${fit ? `fails music_fit at ${dur.toFixed(1)} s (covers ${fit.covers}, track ${fit.track_s} s)` : 'is unreadable'}; searching the free chain again`);
-    if (prev.shaping?.applied) { // a shaped copy that no longer fits this length: go back to the unshaped track; a shaped file is never shaped again
+    log(`music: saved choice "${prev.title}" ${fit ? `fails music_fit at ${dur.toFixed(1)} s (covers ${fit.covers}, track ${fit.track_s} s)` : 'is missing or unreadable'}; searching the free chain again`);
+    if (prevShaped) { // a shaped copy that no longer fits this length: go back to the unshaped track; a shaped file is never shaped again
       const orig = prev.shaping.original_file;
       let ofit = null; try { if (fs.existsSync(orig)) ofit = await fitTrack(orig, dur, payoff); } catch (e) { log(`music: unshaped track could not be refitted (${e.message.slice(0, 60)})`); }
-      if (ofit) tried.push({ ...prev, file: orig, shaping: undefined, fit: ofit });
+      if (ofit) tried.push({ ...prev, file: orig, shaping: undefined, credit: prev.credit?.replace(EDITED, ''), fit: ofit });
     } else if (fit) tried.push({ ...prev, fit }); // still a candidate: a failing real track beats the synth
   }
   if (key && !bought) { // cutroom source 2: say the energy at second 1 explicitly ("soft intro" prompts gave a 16.5 s quiet intro)
@@ -590,7 +593,8 @@ export async function pickMusic({ key, plan, dur, payoff, workDir, source = 'lib
   if (!tried.some(t => t.fit.pass) && source === 'library') {
     let cands = [];
     try { cands = findSavedLyria(spec, dur, fresh?.sha256); } catch (e) { log(`music: music library search failed (${e.message.slice(0, 80)})`); }
-    cands = cands.filter(t => !prev || (t.file !== prev.file && t.file !== prev.shaping?.original_file)).map(t => ({ ...t, saved: true }));
+    const origTried = tried.some(t => t.file === prev?.shaping?.original_file); // the original is left out of the library only when it really is a candidate already
+    cands = cands.filter(t => !prev || (t.file !== prev.file && !(origTried && t.file === prev.shaping?.original_file))).map(t => ({ ...t, saved: true }));
     try { cands.push(...await findMusic(spec, dur + 5, 9)); } catch (e) { log(`music: CC BY library (incompetech.com) search failed (${e.message.slice(0, 120)}${e.cause ? `: ${e.cause.code || e.cause.message}` : ''})`); }
     if (!cands.length) log(`music: no library track for feel "${spec.feels.join(' ')}" bpm ${spec.bpm.join('-')} at least ${Math.ceil(dur + 5)} s`);
     for (let i = 0; i < cands.length && !tried.some(t => t.fit.pass); i += 3) {

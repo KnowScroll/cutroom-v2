@@ -61,7 +61,9 @@ export function pickMusic(opts: {
 }): Promise<MusicBed>;
 
 // measures a track at a reel length and payoff: the best start and the music_fit numbers
-export function fitTrack(file: string, dur: number, payoff: number): Promise<MusicFit & { pass: boolean }>;
+export function fitTrack(file: string, dur: number, payoff: number, all?: false): Promise<MusicFit & { pass: boolean }>;
+// every start's row, passing starts first, then by score
+export function fitTrack(file: string, dur: number, payoff: number, all: true): Promise<(MusicFit & { pass: boolean; score: number })[]>;
 // the level-ride bounds (#131)
 export const RIDE: { max_lift_db: number; max_cut_db: number; max_slope_db_s: number; floor_db: number };
 export function mixReel(opts: {

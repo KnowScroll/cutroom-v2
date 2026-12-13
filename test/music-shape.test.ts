@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  renameSync,
   readFileSync,
   rmSync,
   statSync,
@@ -48,14 +49,22 @@ const DUR = 40;
 const PAYOFF = 30;
 const tracks = {
   // quiet for 10 s, then builds: the quiet opening fails (quiet_s 15 > 4)
-  quiet: makeTrack('quiet', 42, 'if(lt(t,10),0.3,min(1,0.3+(t-10)*0.7/18))'),
+  quiet: makeTrack('quiet', 42, 'if(lt(t,10),0.3,if(lt(t,30),0.3+(t-10)*0.035,1-(t-30)*0.04))'),
   // loud at 6-12 s and 4 dB lower the rest of the time: the peak is 21 s from the payoff
   misplaced: makeTrack('misplaced', 42, 'if(between(t,6,12),1,0.62)'),
   // a 40 dB climb: no ride within the bounds can fix it
   unfixable: makeTrack('unfixable', 42, 'max(0.01,t/40)'),
-  // a steady build to the payoff: passes as it is
-  passing: makeTrack('passing', 42, 'min(1,0.45+t*0.55/28)'),
+  // a steady build that peaks at 31 s, near the payoff, then falls gently: passes as it is, with a clear margin (peak 0.5 s away, no quiet opening)
+  passing: makeTrack('passing', 42, 'if(lt(t,31),0.55+t*0.45/31,1-(t-31)*0.04)'),
 };
+
+// 70 s: its starts 0 to 5 see the loudest moment at the end of the window (9.5 s from the payoff, a FAIL) but rise 5.6 dB, which scores
+// higher than any start that passes; starts 7 to 12 pass (rise 2 dB, peak 2 s away) because the later bump is in view
+const twoStarts = makeTrack(
+  'twostarts',
+  70,
+  'if(lt(t,12),0.45,if(lt(t,14),0.45+(t-12)*0.175,if(lt(t,38),0.8+(t-14)*0.0042,if(lt(t,40),0.9-(t-38)*0.03,if(lt(t,42),1.0,0.6)))))',
+);
 
 let current = tracks.quiet;
 let models: string[] = [];
@@ -132,6 +141,24 @@ await test('the synthetic tracks fail as they are, except the steady build', asy
     before.map((b) => b.pass),
     [false, false, false, true],
   );
+});
+
+await test('fitTrack returns a start that passes when one exists, even if another start scores higher', async () => {
+  const rows = await fitTrack(twoStarts, DUR, PAYOFF, true);
+  const top = [...rows].sort((a, b) => b.score - a.score)[0];
+  assert.equal(top?.pass, false, 'the highest score is a failing start');
+  assert.equal(top.start, 0);
+  assert.ok(rows.some((r) => r.start >= 7 && r.start <= 12 && r.pass));
+  const best = await fitTrack(twoStarts, DUR, PAYOFF);
+  assert.equal(best.pass, true);
+  assert.ok(best.start >= 7 && best.start <= 12, `start ${String(best.start)}`);
+  assert.equal(rows[0]?.pass, true, 'all=true lists the passing starts first');
+  // so a track that passes in one place is used as it is, not shaped
+  const work = fresh(twoStarts);
+  const bed = await pickMusic({ key: 'k', plan, dur: DUR, payoff: PAYOFF, workDir: work });
+  assert.equal(bed.fit.pass, true);
+  assert.equal(bed.shaping, undefined);
+  assert.equal(existsSync(path.join(work, 'music_shaped.wav')), false);
 });
 
 await test('a quiet start is lifted: the shaped file passes music_fit when measured, within the bounds', async () => {
@@ -257,6 +284,80 @@ await test('a fix round with a new payoff shapes the unshaped track again, never
     readdirSync(work).filter((f) => f.startsWith('music_shaped')),
     ['music_shaped.wav'],
   );
+});
+
+await test('a shaped file that is gone is not a second purchase: the original is tried, then the free chain', async () => {
+  const work = fresh(tracks.quiet);
+  const first = await pickMusic({ key: 'k', plan, dur: DUR, payoff: PAYOFF, workDir: work });
+  assert.ok(first.shaping);
+  rmSync(first.file);
+  const again = await pickMusic({ key: 'k', plan, dur: DUR, payoff: PAYOFF, workDir: work });
+  assert.equal(models.length, 1, 'one Lyria track per job');
+  assert.equal(again.usd, 0);
+  assert.equal(again.fit.pass, true);
+  assert.ok(again.shaping, 'shaped again from an original');
+  assert.equal(existsSync(again.file), true);
+  assert.equal(saved(work).fit.pass, true);
+});
+
+await test('a moved work folder is not a second purchase either: the library copy of the same track is used', async () => {
+  const work = fresh(tracks.quiet);
+  await pickMusic({ key: 'k', plan, dur: DUR, payoff: PAYOFF, workDir: work });
+  const moved = `${work}-moved`;
+  renameSync(work, moved);
+  const again = await pickMusic({ key: 'k', plan, dur: DUR, payoff: PAYOFF, workDir: moved });
+  assert.equal(models.length, 1, 'one Lyria track per job');
+  assert.equal(again.usd, 0);
+  assert.equal(again.fit.pass, true);
+  assert.ok(again.shaping);
+  assert.equal(path.dirname(again.file), moved);
+  assert.equal(path.dirname(again.shaping.original_file), lib);
+  assert.equal(existsSync(again.file), true);
+});
+
+await test('a saved library track that was shaped is not lost when its shaped file is gone or the work folder moved', async () => {
+  for (const how of ['deleted', 'moved'] as const) {
+    const work = fresh(tracks.quiet);
+    mkdirSync(lib, { recursive: true });
+    const sh = sha(tracks.quiet);
+    writeFileSync(path.join(lib, `${sh}.mp3`), readFileSync(tracks.quiet));
+    appendFileSync(
+      path.join(lib, 'index.jsonl'),
+      JSON.stringify({
+        sha256: sh,
+        file: `${sh}.mp3`,
+        model: 'm',
+        prompt: 'p',
+        mood: ['Driving'],
+        bpm: [90, 115],
+        length_s: 42,
+        created: '2026-01-01T00:00:00Z',
+        job: 'j',
+      }) + '\n',
+    );
+    const first = await pickMusic({
+      key: undefined,
+      plan,
+      dur: DUR,
+      payoff: PAYOFF,
+      workDir: work,
+    });
+    assert.ok(first.shaping, how);
+    assert.equal(first.shaping.original_file, path.join(lib, `${sh}.mp3`));
+    let dir = work;
+    if (how === 'deleted') rmSync(first.file);
+    else {
+      dir = `${work}-moved`;
+      renameSync(work, dir);
+    }
+    const again = await pickMusic({ key: 'k', plan, dur: DUR, payoff: PAYOFF, workDir: dir });
+    assert.equal(models.length, 0, `${how}: nothing bought`);
+    assert.equal(again.source, 'lyria', how);
+    assert.equal(again.fit.pass, true, how);
+    assert.ok(again.shaping, how);
+    assert.equal(again.shaping.original_file, path.join(lib, `${sh}.mp3`), how);
+    assert.equal(existsSync(again.file), true, how);
+  }
 });
 
 await test('voice over music and the gaps are measured on a shaped track in a real mix', async () => {
