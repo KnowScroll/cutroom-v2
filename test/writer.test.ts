@@ -2582,7 +2582,8 @@ await test('supplied facts named f1: the sheet is taken, with the example in the
 
 // ---------- #151 review: matching by text never makes a duplicate id, never changes a text ----------
 const T151 = ['Alpha is first', 'Beta is second', 'Gamma is third', 'Delta is fourth'];
-const supOf = (texts: number[]) => texts.map((t, i) => ({ id: `s${i + 1}`, text: T151[t] ?? '' }));
+const supOf = (texts: number[]) =>
+  texts.map((t, i) => ({ id: `s${String(i + 1)}`, text: T151[t] ?? '' }));
 const factsOf = (rows: [string, number][]): Fact[] =>
   rows.map(([id, t]) => ({ id, text: T151[t] ?? '', source: 'supplied' as const }));
 const dupIds = (f: FactSheet): string[] => {
