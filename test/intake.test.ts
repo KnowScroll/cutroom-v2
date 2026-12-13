@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { briefText, listTemplates, runIntake, type IntakeResult } from '../src/intake.ts';
 import { createM3 } from '../src/minimax.ts';
+import { syncTemplates } from '../src/templates.ts';
 import { startFakeMiniMax, type Step } from './fixtures/fake-minimax.ts';
 
 const usage = { input_tokens: 1000, output_tokens: 100 };
@@ -50,6 +51,7 @@ async function run(
     template?: string;
     seconds?: number | undefined;
     exclude?: { template: string; why: string };
+    originalsDir?: string;
   } = {},
   templatesDir?: string,
 ) {
@@ -410,3 +412,62 @@ await test('the real mirror-parable and lowpoly-chain-explainer are retired', as
   const retired = list.filter((t) => t.retired).map((t) => t.name);
   assert.deepEqual(retired, ['lowpoly-chain-explainer', 'mirror-parable']);
 });
+
+// #136: the sync keeps a patched or unrecorded working copy, so the original's mark counts too
+async function keptCopy(
+  how: 'patched' | 'no-manifest',
+): Promise<{ originals: string; working: string }> {
+  const root = await mkdtemp(path.join(tmpdir(), 'intake-sync-'));
+  const originals = path.join(root, 'templates');
+  const working = path.join(root, 'var', 'templates');
+  await mkdir(originals);
+  const old = '# old\n\n## about\nOld is for sizes and the Sun.\n\n## look\nL\n';
+  await writeFile(path.join(originals, 'alpha.md'), '# alpha\n\n## about\nAlpha is for sizes.\n');
+  await writeFile(path.join(originals, 'old-one.md'), old);
+  await syncTemplates(originals, working);
+  if (how === 'patched') {
+    // a patch the harness accepted: the copy now differs from what the manifest recorded
+    await writeFile(path.join(working, 'old-one.md'), old.replace('\nL\n', '\nPATCHED LOOK\n'));
+  } else {
+    await rm(path.join(working, 'manifest.json'));
+  }
+  await writeFile(path.join(originals, 'old-one.md'), `${old}\n## checks\nretired: yes\n`);
+  const sync = await syncTemplates(originals, working);
+  assert.ok(sync.conflicts.length > 0 || how === 'no-manifest');
+  assert.ok(!(await readFile(path.join(working, 'old-one.md'), 'utf8')).includes('retired'));
+  return { originals, working };
+}
+
+for (const how of ['patched', 'no-manifest'] as const) {
+  await test(`a kept ${how} copy is retired by the original's mark: first intake and the intake round`, async () => {
+    const { originals, working } = await keptCopy(how);
+    const first = await run(
+      [answer(oldAnswer), answer(base)],
+      { originalsDir: originals },
+      working,
+    );
+    assert.ok(!(first.result instanceof Error));
+    assert.equal(first.result.intake.template, 'alpha');
+    assert.ok(!JSON.stringify(first.requests[0]?.body).includes('Old is for sizes'));
+    const again = await run(
+      [answer(beta)],
+      { originalsDir: originals, exclude: { template: 'alpha', why: 'x' } },
+      working,
+    );
+    assert.ok(
+      again.result instanceof Error && /every template is retired/.test(again.result.message),
+    );
+    assert.equal(again.requests.length, 0);
+  });
+
+  await test(`naming a kept ${how} retired copy still works`, async () => {
+    const { originals, working } = await keptCopy(how);
+    const { result } = await run(
+      [answer(oldAnswer)],
+      { originalsDir: originals, template: 'old-one' },
+      working,
+    );
+    assert.ok(!(result instanceof Error));
+    assert.equal(result.intake.template, 'old-one');
+  });
+}

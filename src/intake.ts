@@ -3,6 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import type { M3Request, M3Result } from './minimax.ts';
 import { Intake } from './record.ts';
+import { sectionsOf } from './templates.ts';
 
 export const MIN_SECONDS = 30;
 export const MAX_SECONDS = 90;
@@ -40,6 +41,8 @@ export interface IntakeInput {
   exclude?: { template: string; why: string } | undefined;
   /** The template folder (`var/templates` in a job); only read. */
   templatesDir: string;
+  /** `templates/`: a template is retired if the original or the working copy is marked. */
+  originalsDir?: string | undefined;
   m3: (req: M3Request) => Promise<M3Result>;
 }
 
@@ -52,14 +55,24 @@ export interface IntakeResult {
 
 // the engine reads `## checks` as "key: value" lines (asset_reel.mjs); this is the same line shape, for the one key intake needs
 function isRetired(text: string): boolean {
-  const m = /^## checks[ \t]*\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text);
-  return (m?.[1] ?? '')
+  return (sectionsOf(text).get('checks') ?? '')
     .split(/\r?\n/)
     .some((l) => /^\s*-?\s*retired\s*:\s*(yes|true)\s*$/i.test(l));
 }
 
+// A patched or unrecorded working copy is kept by the sync even when the original changed, so the original's mark counts too.
+async function originalIsRetired(originalsDir: string | undefined, file: string): Promise<boolean> {
+  if (originalsDir === undefined) return false;
+  try {
+    return isRetired(await readFile(path.join(originalsDir, file), 'utf8'));
+  } catch (err) {
+    if (err instanceof Error && 'code' in err && err.code === 'ENOENT') return false;
+    throw err;
+  }
+}
+
 /** Every `<name>.md` in the folder except `_base.md`, with its `## about` text and its retired mark. */
-export async function listTemplates(dir: string): Promise<TemplateAbout[]> {
+export async function listTemplates(dir: string, originalsDir?: string): Promise<TemplateAbout[]> {
   const files = (await readdir(dir)).filter((f) => f.endsWith('.md') && !f.startsWith('_')).sort();
   const out: TemplateAbout[] = [];
   for (const file of files) {
@@ -67,7 +80,11 @@ export async function listTemplates(dir: string): Promise<TemplateAbout[]> {
     const m = /^## about[ \t]*\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text);
     const about = m?.[1]?.trim();
     if (about === undefined || about === '') throw new Error(`${file}: no "## about" section`);
-    out.push({ name: file.slice(0, -3), about, retired: isRetired(text) });
+    out.push({
+      name: file.slice(0, -3),
+      about,
+      retired: isRetired(text) || (await originalIsRetired(originalsDir, file)),
+    });
   }
   if (out.length === 0) throw new Error(`no templates in ${dir}`);
   return out;
@@ -118,7 +135,9 @@ function parseModelJson(text: string): unknown {
  */
 export async function runIntake(input: IntakeInput): Promise<IntakeResult> {
   const excluded = input.exclude?.template;
-  const all = (await listTemplates(input.templatesDir)).filter((t) => t.name !== excluded);
+  const all = (await listTemplates(input.templatesDir, input.originalsDir)).filter(
+    (t) => t.name !== excluded,
+  );
   // a retired template is never offered or picked, unless the caller named it
   const templates = all.filter((t) => !t.retired || t.name === input.template);
   if (input.template !== undefined && !templates.some((t) => t.name === input.template)) {
