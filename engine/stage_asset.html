@@ -1177,6 +1177,7 @@ function render(t, opts = {}) {
 
 function setupCode(tl) {
   TL = tl; SPECS = {}; ASSETS = {}; SHOTS = {}; PIXEL = Math.max(0, Math.round(+tl.pixel || 0));
+  if (tl.ink) window.useInk(); // "drawing: ink" in the template's checks: the drawing helpers of engine/ink.js
   if (tl.d3 && typeof D3 !== 'undefined' && D3) D3.setup(tl.d3); // 3D reels (renderer: three or lowpoly): sets, cast and props for h.d3 (engine/stage3d.js, stage3d_lowpoly.js); before the kit, which comes from h.d3.kit()
   for (const k in QUOTES) delete QUOTES[k]; (tl.quotes || []).forEach(q => { if (q && q.id && q.text) QUOTES[q.id] = q; }); // reference quotes (h.quote); photos load separately (loadPhotos)
   (tl.assets || []).forEach(a => { SPECS[a.id] = a; if (a.code) try { ASSETS[a.id] = compileAsset(a.code); } catch { } });
@@ -1205,15 +1206,18 @@ const spread = a => { let m = 0, n = a.length / 4; for (let i = 0; i < a.length;
 function sheet(images, w, hgt) { const c = document.createElement('canvas'); c.width = w * images.length; c.height = hgt; const g = c.getContext('2d'); images.forEach((im, k) => g.drawImage(im, k * w, 0, w, hgt)); return c.toDataURL('image/jpeg', 0.85); }
 function grab(w, hgt) { const c = document.createElement('canvas'); c.width = w; c.height = hgt; c.getContext('2d').drawImage(cv, 0, 0, w, hgt); return c; }
 
+// with the ink helpers on (engine/ink.js) a drawing whose calls show nothing is sent back with their lines, and a still or bare place is
+// asked for as a place: the plain messages ask for drifting particles and a glow, which that look forbids (run 20261213-183155)
+const INK_PLACES = 'h.channel, h.fibres, h.rooms, h.tiles, h.machine, h.outdoors and h.indoors draw a whole place that moves by itself when they get lt';
 window.validateKit = (code, style, ck = {}) => { // ck.bgDetail: minimum detail() of every background (template check)
-  const errors = []; let kit;
-  try { kit = compileKit(code)(HK); } catch (e) { return { ok: false, errors: [`makeKit failed: ${e.message}`] }; }
+  const errors = [], ink = !!window.INK_ON; let kit;
+  try { const w = window.inkWatch(() => { kit = compileKit(code)(HK); }, e => at(e, code)); errors.push(...w.errors); } catch (e) { return { ok: false, errors: [`makeKit failed: ${e.message}`] }; }
   for (const k of ['palette', 'font', 'bg', 'panel', 'title']) if (!kit || !kit[k]) errors.push(`makeKit must return "${k}"`);
-  if (errors.length) return { ok: false, errors };
+  if (!kit || ['palette', 'font', 'bg', 'panel', 'title'].some(k => !kit[k])) return { ok: false, errors };
   KIT = kit; const shots = [];
   for (const b of (style.backgrounds || [])) {
     if (b.plain || /^(black|blank|white|plain|void|title|end)(_|$)/i.test(b.name)) { try { ctx.save(); kit.bg(ctx, 0.5, b.name); ctx.restore(); } catch (e) { errors.push(`background "${b.name}" crashed: ${e.message}`); } continue; } // plain screens skip the flatness, motion and detail checks
-    try { ctx.save(); kit.bg(ctx, 0.5, b.name); ctx.restore(); const a = snap(); const sp = spread(a), dt = detail(a); if (ck.bgDetail && dt < ck.bgDetail) errors.push(`background "${b.name}" is too plain for this template: its detail score is ${dt.toFixed(2)} (needs at least ${ck.bgDetail}; a flat gradient scores 0.2, six outlined boxes 1.45). Draw a real place: a floor line and back wall in simple perspective, 8 or more pieces of furniture or objects that say where we are, each with the style's outline, a shadow tone and small details (frames, handles, books, plants, light switches)`); if (sp < 6) errors.push(`background "${b.name}" is nearly flat: its brightness varies by only ${sp.toFixed(1)} (standard deviation, 0 to 255 scale; needs at least 6, aim for 12 to 25). Make the light pool or glow much lighter than the corners, add a vignette, and raise texture to 10 to 20% opacity`); ctx.save(); kit.bg(ctx, 2.0, b.name); ctx.restore(); const mv = diff(a, snap()); if (mv < 0.2) errors.push(`background "${b.name}" barely moves: frames at lt 0.5 and 2.0 differ by only ${mv.toFixed(2)} (needs at least 0.2): add drifting particles, a breathing glow or sliding layers driven by lt`); kit.panel(ctx, 100, 400, 600, 200, {}); kit.title(ctx, 'SAMPLE TITLE', 540, 800, { size: 90, k: 1 }); if (kit.post) kit.post(ctx, 0.5); shots.push(grab(270, 480)); }
+    try { ctx.save(); const w = window.inkWatch(() => kit.bg(ctx, 0.5, b.name), e => at(e, code)); ctx.restore(); errors.push(...w.errors.filter(m => !errors.includes(m))); if (w.dots > 8) errors.push(`background "${b.name}" has ${w.dots} small loose dots in it: take them out, nothing in this look floats about that is not really there, and every real thing has its outline. ${INK_PLACES}; h.crowd sends real things by (cells, boxes, leaves)`); const a = snap(); const sp = spread(a), dt = detail(a); if (ink && ck.bgDetail && dt < ck.bgDetail) errors.push(`background "${b.name}" is almost empty: its detail score is ${dt.toFixed(2)}, at least ${ck.bgDetail}. Fill the frame from y 0 to 1920 with the place itself, something real above the stage, behind it and below the captions. ${INK_PLACES}`); else if (ck.bgDetail && dt < ck.bgDetail) errors.push(`background "${b.name}" is too plain for this template: its detail score is ${dt.toFixed(2)} (needs at least ${ck.bgDetail}; a flat gradient scores 0.2, six outlined boxes 1.45). Draw a real place: a floor line and back wall in simple perspective, 8 or more pieces of furniture or objects that say where we are, each with the style's outline, a shadow tone and small details (frames, handles, books, plants, light switches)`); if (sp < 6 && !ink) errors.push(`background "${b.name}" is nearly flat: its brightness varies by only ${sp.toFixed(1)} (standard deviation, 0 to 255 scale; needs at least 6, aim for 12 to 25). Make the light pool or glow much lighter than the corners, add a vignette, and raise texture to 10 to 20% opacity`); ctx.save(); kit.bg(ctx, 2.0, b.name); ctx.restore(); const mv = diff(a, snap()); if (mv < 0.2 && ink) errors.push(`background "${b.name}" stands still: frames at lt 0.5 and 2.0 differ by only ${mv.toFixed(2)} (needs at least 0.2). Move the place itself with lt: cells carried along the tube, a wall that breathes, fibres that pull, a belt or wheels that turn. ${INK_PLACES}. No loose dots, no glow`); else if (mv < 0.2) errors.push(`background "${b.name}" barely moves: frames at lt 0.5 and 2.0 differ by only ${mv.toFixed(2)} (needs at least 0.2): add drifting particles, a breathing glow or sliding layers driven by lt`); kit.panel(ctx, 100, 400, 600, 200, {}); kit.title(ctx, 'SAMPLE TITLE', 540, 800, { size: 90, k: 1 }); if (kit.post) kit.post(ctx, 0.5); shots.push(grab(270, 480)); }
     catch (e) { errors.push(`background "${b.name}" crashed: ${e.message}${at(e, code)}${hint(e.message)}`); }
   }
   return { ok: !errors.length, errors, preview: shots.length ? sheet(shots, 270, 480) : null };
@@ -1268,7 +1272,7 @@ window.validateAsset = (code, spec, kitCode, ck = {}) => {
     const u = v => Math.round(v / s); // canvas px to the asset's own box units
     let first = null; union = null; const etexts = new Map();
     for (const [k, p] of runs.entries()) { // every previewed state must fit the box: shots place the asset by its box
-      const own = draw(p); imgs.push(grab(300, 533)); const m = measure(); if (!k) first = m;
+      let own; const w = window.inkWatch(() => { own = draw(p); }, e => at(e, code)); errors.push(...w.errors.filter(m => !errors.includes(m))); imgs.push(grab(300, 533)); const m = measure(); if (!k) first = m;
       // the asset's own words (in its box units): the shot cannot see or change them, so a bad asset is rejected here, not blamed on every shot
       const { t: _t, ...st0 } = p, state = Object.keys(st0).length ? ` in state ${JSON.stringify(st0)}` : '', au = o => ({ ...o, x0: (o.x0 - cx) / s, x1: (o.x1 - cx) / s, y0: (o.y0 - cy) / s, y1: (o.y1 - cy) / s });
       const words = own.texts.filter(x => x.alpha > 0.3 && x.text.trim()).map(au), pans = own.panels.filter(pn => pn.alpha > 0.3).map(au).filter(pn => pn.x1 - pn.x0 >= 90 && pn.y1 - pn.y0 >= 40), at4 = x => `x ${Math.round(x.x0)} to ${Math.round(x.x1)}, y ${Math.round(x.y0)} to ${Math.round(x.y1)}`;
@@ -1525,7 +1529,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       }
       [0.2, 0.55, 0.92].forEach(f => { render(clamp(sh.dur * f, 0.05, sh.dur - 0.05), { still: true }); frames.push(grab(270, 480)); });
       if (shotsnaps.every(s => spread(s) < 8)) errors.push('the frame is nearly blank: paint the background with kit.bg and place assets');
-      render(times[2], { still: true }); const a = snap(); render(times[2], { still: true }); if (diff(a, snap()) > 0.01) errors.push('not deterministic: use lt and h.rng(seed) only');
+      { const w = window.inkWatch(() => render(times[2], { still: true }), e => at(e, code)); errors.push(...w.errors); } const a = snap(); render(times[2], { still: true }); if (diff(a, snap()) > 0.01) errors.push('not deterministic: use lt and h.rng(seed) only');
       for (const ln of sh.lines) if (ln.who !== 'narrator') { ANCH = {}; render((ln.start + ln.end) / 2, { still: true }); if (!ANCH[ln.who] && !AUTO[ln.who]) errors.push(`speaker "${ln.who}" is not anchored while talking: pass who: '${ln.who}' to their h.asset (or call h.anchor('${ln.who}', x, yAboveHead)) every frame they are on screen`); }
       // relative, not a fixed size for one thing: the things on screen together must read clearly (a group spanning a quarter of the frame
       // width at some moment). "The largest subject under 380 px" made coders enlarge one body and break true size ratios.
@@ -1665,6 +1669,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
   return { ok: !errors.length, errors, stats: { frameDetail: frameDetail.map(v => +v.toFixed(2)), acts: heroAt.map(a => a && a.act), shown: [...shown], lp: lpSeen }, maxMs: +maxMs.toFixed(1), preview: frames.length ? sheet(frames, 270, 480) : null };
 };
 </script>
+<script src="ink.js"></script>
 <script src="three.js"></script>
 <script src="stage3d.js"></script>
 <script src="stage3d_lowpoly.js"></script>

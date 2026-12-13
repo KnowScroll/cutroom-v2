@@ -1,0 +1,304 @@
+{
+  "title": "How Haemoglobin Loads Oxygen",
+  "idea": "Haemoglobin changes its grip on oxygen so it loads oxygen in the lungs and releases it where active tissue needs it.",
+  "why": "Each oxygen that lands or leaves changes haemoglobin's grip on the rest.",
+  "takeaway": "Haemoglobin responds to local oxygen levels and tissue conditions rather than knowing where it is.",
+  "question": "How does haemoglobin know when to grab oxygen or let it go?",
+  "answer": "It binds oxygen readily in the lungs, where oxygen tension is high, and releases it in active tissue, where lower oxygen tension and local conditions weaken its grip.",
+  "callback": "The final red blood cell returns to the opening journey, now showing that haemoglobin grabs oxygen in the lungs and lets it go in active tissue because its grip changes.",
+  "music": {
+    "feel": "Calming Bright",
+    "bpm": "90-105",
+    "payoff_shot": 9
+  },
+  "cast": {
+    "narrator": {
+      "voice": "Puck"
+    }
+  },
+  "facts": [
+    {
+      "id": "claim-d48ab3147cb34ad144738fb97f7ae0c4c1fbeaa3",
+      "text": "The oxygen–hemoglobin dissociation curve , also called the oxyhemoglobin dissociation curve or oxygen dissociation curve ( ODC ), is a curve that plots the proportion of hemoglobin in its saturated (oxygen-laden) form on the vertical axis against the prevailing oxygen tension on the horizontal axis. This curve is an important tool for understanding how our blood carries and releases oxygen.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-0440776968da1a00168817d6353723f7be3e1c46",
+      "text": "Specifically, the oxyhemoglobin dissociation curve relates oxygen saturation (S O 2 ) and partial pressure of oxygen in the blood (P O 2 ), and is determined by what is called \"hemoglobin affinity for oxygen\"; that is, how readily hemoglobin acquires and releases oxygen molecules into the fluid that surrounds it.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-e8eaf609dcada8f1732366918dcf76b77b784be5",
+      "text": "Hemoglobin (Hb) is the primary vehicle for transporting oxygen in the blood . Each hemoglobin molecule can carry four oxygen molecules. These molecules of oxygen bind to the globin chain of the heme prosthetic group .",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-795a8b6e5ad99eebb8711ce825d54035ed6fceb5",
+      "text": "When hemoglobin has no bound oxygen, nor bound carbon dioxide , it has the unbound conformation (shape). The binding of the first oxygen molecule induces a change in the shape of the hemoglobin that increases its ability to bind to the other three oxygen molecules.This shape is called R-State or Relaxed State.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-2ce328320de000bc3d43fe604633aca78308ead5",
+      "text": "In the presence of dissolved carbon dioxide, the pH of the blood changes; this causes another change in the shape of hemoglobin, which increases its ability to bind carbon dioxide and decreases its ability to bind oxygen. With the loss of the first oxygen molecule, and the binding of the first carbon dioxide molecule, yet another change in shape occurs, which further decreases the ability to bind oxygen, and increases the ability to bind carbon dioxide.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-afa17589d3a1b12f43c34d9c090d9f136a964c5c",
+      "text": "The oxygen bound to the hemoglobin is released into the blood's plasma and absorbed into the tissues , and the carbon dioxide in the tissues is bound to the hemoglobin.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-9d795741cbad0af3e517cb7b83a140286f14f3a5",
+      "text": "Oxygen is also carried dissolved in the blood's plasma , but to a much lesser degree. Hemoglobin is contained in red blood cells . Hemoglobin releases the bound oxygen when carbonic acid is present, as it is in the tissues. In the capillaries , where carbon dioxide is produced, oxygen bound to the hemoglobin is released into the blood's plasma and absorbed into the tissues.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-0eca8b9bd4d3d551076866393db2e4e668110201",
+      "text": "In the lungs, at the alveolar–capillary interface , the partial pressure of oxygen is typically high, and therefore the oxygen binds readily to hemoglobin that is present. As the blood circulates to other body tissues in which the partial pressure of oxygen is less, the hemoglobin releases the oxygen into the tissue because the hemoglobin cannot maintain its full bound capacity of oxygen in the presence of lower oxygen partial pressures.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-bb016b3ba50b0d28a95a632678c5a2cc55b4ba56",
+      "text": "The shape of the curve results from the interaction of bound oxygen molecules with incoming molecules. The binding of the first molecule is difficult. However, this facilitates the binding of the second, third, and fourth, which is due to the induced conformational change in the structure of the hemoglobin molecule induced by the binding of an oxygen molecule.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-0e95cac03b1fede4e27779e83dac1a41ceeee189",
+      "text": "In its simplest form, the oxyhemoglobin dissociation curve describes the relation between the partial pressure of oxygen (x axis) and the oxygen saturation (y axis). Hemoglobin's affinity for oxygen increases as successive molecules of oxygen bind. More molecules bind as the oxygen partial pressure increases until the maximum amount that can be bound is reached. As this limit is approached, very little additional binding occurs and the curve levels out as the hemoglobin becomes saturated with oxygen. Hence, the curve has a sigmoidal or S-shape.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-c550f2d4a4ff86759243ef3488f8fc00f600eb6a",
+      "text": "At pressures above about 60 mmHg, the standard dissociation curve is relatively flat, which means that the oxygen content of the blood does not change significantly even with large increases in the oxygen partial pressure. To get more oxygen to the tissue would require blood transfusions to increase the hemoglobin count (and hence the oxygen-carrying capacity), or supplemental oxygen that would increase the oxygen dissolved in plasma.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-a08a63db70ed2e1fbabc96a1af3ee4e74989cb45",
+      "text": "Although binding of oxygen to hemoglobin continues to some extent for pressures about 50 mmHg, as oxygen partial pressures decrease in this steep area of the curve, the oxygen is unloaded to peripheral tissue readily as the hemoglobin's affinity diminishes. The partial pressure of oxygen in the blood at which the hemoglobin is 50% saturated, typically about 26.6 mmHg (3.5 kPa) for a healthy person, is known as the P 50 . The P 50 is a conventional measure of hemoglobin affinity for oxygen.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-9fc89de1b162962d731befeae94419c98e38748c",
+      "text": "The 'plateau' portion of the oxyhemoglobin dissociation curve is the range that exists at the pulmonary capillaries (minimal reduction of oxygen transported until the p(O 2 ) falls 50 mmHg).",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-dc163e0769d781b1c44cbab27a150206b3e9b431",
+      "text": "The 'steep' portion of the oxyhemoglobin dissociation curve is the range that exists at the systemic capillaries (a small drop in systemic capillary p(O 2 ) can result in the release of large amounts of oxygen for the metabolically active cells).",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-774658ab2a8eff65e0c1afd5a7a7ccb53843f1e9",
+      "text": "The strength with which oxygen binds to hemoglobin is affected by several factors. These factors shift or reshape the oxyhemoglobin dissociation curve. A shift to the right indicates that the hemoglobin under study has a decreased affinity for oxygen. This makes it more difficult for hemoglobin to bind to oxygen (requiring a higher partial pressure of oxygen to achieve the same oxygen saturation), but it makes it easier for the hemoglobin to release oxygen bound to it.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-5f8420410b6ad538bdd34c72dcc4267269f2ff5e",
+      "text": "The effect of this shift of the curve increases the partial pressure of oxygen in the tissues when it is most needed, such as during exercise, or hemorrhagic shock.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-25d11b09a5ba333302fb0740d37ee9c7876aee5c",
+      "text": "Similarly, right shift shows decreased affinity, as would appear with an increase in either body temperature, hydrogen ions, 2,3-bisphosphoglycerate (2,3-BPG) concentration or carbon dioxide concentration.",
+      "source": "supplied"
+    }
+  ],
+  "payoff": "claim-0eca8b9bd4d3d551076866393db2e4e668110201",
+  "shots": [
+    {
+      "beat": "question",
+      "point": "We watch a red blood cell carrying haemoglobin leave the lungs for working muscle, where oxygen is needed.",
+      "facts": ["claim-e8eaf609dcada8f1732366918dcf76b77b784be5"],
+      "link": "hook",
+      "device": "statement",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "How does haemoglobin grab oxygen, then let it go?",
+          "tone": "questioning"
+        },
+        {
+          "who": "narrator",
+          "text": "Follow it from lungs to working muscle.",
+          "tone": "inviting"
+        }
+      ],
+      "cue": {
+        "word": "haemoglobin",
+        "show": "A cutaway red blood cell appears in your lungs, with haemoglobin shown inside."
+      },
+      "see": "A red blood cell carrying haemoglobin leaves your lungs and travels toward working muscle."
+    },
+    {
+      "beat": "puzzle",
+      "point": "Haemoglobin must hold oxygen tightly in one place but release it in another, while taking up carbon dioxide there.",
+      "facts": ["claim-afa17589d3a1b12f43c34d9c090d9f136a964c5c"],
+      "link": "but: the same molecule faces opposite demands in different places.",
+      "device": "compare",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "In lungs, blood holds oxygen. In working muscle, it releases oxygen for carbon dioxide.",
+          "tone": "explanatory"
+        },
+        {
+          "who": "narrator",
+          "text": "How does one molecule handle opposite demands?",
+          "tone": "questioning"
+        }
+      ],
+      "cue": {
+        "word": "opposite",
+        "show": "The haemoglobin shape is split into a lung side with oxygen packed in and a muscle side with oxygen leaving and carbon dioxide entering."
+      },
+      "see": "A comparison shows haemoglobin holding oxygen in your lungs but releasing oxygen and taking carbon dioxide in working muscle."
+    },
+    {
+      "beat": "show",
+      "point": "In the lungs, the first oxygen molecule binds to haemoglobin.",
+      "facts": ["claim-bb016b3ba50b0d28a95a632678c5a2cc55b4ba56"],
+      "link": "so: we follow the molecule into the lungs, where oxygen surrounds it.",
+      "device": "process",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "In lungs, oxygen is high. The first oxygen lands on haemoglobin, gripping hard.",
+          "tone": "explanatory"
+        }
+      ],
+      "cue": {
+        "word": "lands",
+        "show": "One oxygen molecule attaches to the first haemoglobin site while more oxygen fills the surrounding fluid."
+      },
+      "see": "In your lungs, one oxygen molecule attaches to haemoglobin while many more oxygen molecules remain around it."
+    },
+    {
+      "beat": "why",
+      "point": "That first oxygen changes haemoglobin's shape, making the other three oxygen molecules easier to bind.",
+      "facts": ["claim-795a8b6e5ad99eebb8711ce825d54035ed6fceb5"],
+      "link": "because: the first oxygen changes haemoglobin's shape.",
+      "device": "before-after",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "That landing changes haemoglobin's shape, making three more oxygens easier to hold.",
+          "tone": "explanatory"
+        }
+      ],
+      "cue": {
+        "word": "shape",
+        "show": "The haemoglobin outline shifts from its unbound shape into a wider relaxed shape, and the remaining three sites open."
+      },
+      "see": "The first oxygen changes haemoglobin's shape so its other three oxygen sites are easier to fill."
+    },
+    {
+      "beat": "so",
+      "point": "Because each new oxygen helps the next one attach, haemoglobin fills all four places and becomes saturated.",
+      "facts": ["claim-0e95cac03b1fede4e27779e83dac1a41ceeee189"],
+      "link": "so: the first oxygen makes room for the next three.",
+      "device": "build",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Each oxygen helps the next attach. All four places fill, carrying a full oxygen load.",
+          "tone": "explanatory"
+        }
+      ],
+      "cue": {
+        "word": "full",
+        "show": "The three remaining oxygen molecules attach in sequence, filling all four haemoglobin sites."
+      },
+      "see": "Four oxygen molecules fill the four sites on haemoglobin, completing its oxygen load."
+    },
+    {
+      "beat": "show",
+      "point": "In active tissue, oxygen is scarce and carbon dioxide enters the blood.",
+      "facts": ["claim-9d795741cbad0af3e517cb7b83a140286f14f3a5"],
+      "link": "but: after loading in the lungs, haemoglobin reaches tissue with different conditions.",
+      "device": "before-after",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "But in active muscle, oxygen is lower as carbon dioxide enters the blood.",
+          "tone": "explanatory"
+        }
+      ],
+      "cue": {
+        "word": "lower",
+        "show": "The scene changes from lungs to active muscle, where fewer oxygen molecules float around and carbon dioxide molecules approach."
+      },
+      "see": "At active muscle, oxygen is scarce while carbon dioxide enters the blood around haemoglobin."
+    },
+    {
+      "beat": "why",
+      "point": "Carbon dioxide and the resulting lower pH change haemoglobin's shape, weakening its grip on oxygen.",
+      "facts": ["claim-2ce328320de000bc3d43fe604633aca78308ead5"],
+      "link": "because: active tissue changes the conditions around haemoglobin.",
+      "device": "before-after",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Carbon dioxide lowers blood's pH. That changes haemoglobin's shape and weakens its hold on oxygen.",
+          "tone": "explanatory"
+        }
+      ],
+      "cue": {
+        "word": "weakens",
+        "show": "Carbon dioxide enters the haemoglobin region, the surrounding fluid shifts toward lower pH, and the haemoglobin outline changes shape."
+      },
+      "see": "Carbon dioxide and the resulting lower pH change haemoglobin's shape so it holds oxygen less tightly."
+    },
+    {
+      "beat": "so",
+      "point": "With its grip weakened, haemoglobin releases oxygen into the tissue and binds carbon dioxide instead.",
+      "facts": ["claim-afa17589d3a1b12f43c34d9c090d9f136a964c5c"],
+      "link": "so: the changed shape lets oxygen leave and carbon dioxide enter.",
+      "device": "process",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "So oxygen leaves for muscle as carbon dioxide takes its place.",
+          "tone": "explanatory"
+        }
+      ],
+      "cue": {
+        "word": "leaves",
+        "show": "Oxygen molecules detach from haemoglobin and move into the active muscle as carbon dioxide attaches."
+      },
+      "see": "Haemoglobin releases oxygen into active tissue and binds carbon dioxide instead."
+    },
+    {
+      "beat": "answer",
+      "point": "Back with the red blood cell, we see that haemoglobin grabs oxygen in the lungs and lets it go in active tissue because its grip changes.",
+      "facts": ["claim-0eca8b9bd4d3d551076866393db2e4e668110201"],
+      "link": "so: the opening journey now has one simple rule.",
+      "device": "reveal",
+      "hold": 1.5,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Returning to lungs, carbon dioxide leaves. Rising oxygen lets haemoglobin grab it again.",
+          "tone": "explanatory"
+        },
+        {
+          "who": "narrator",
+          "text": "It does not know where it is. Its grip changes with local conditions: high oxygen means grab; lower oxygen means release.",
+          "tone": "concluding"
+        }
+      ],
+      "cue": {
+        "word": "conditions",
+        "show": "The red blood cell returns through the lungs: carbon dioxide detaches, rising oxygen binds, and haemoglobin's shape changes as it fills again."
+      },
+      "see": "The returning red blood cell releases carbon dioxide and reloads oxygen in your lungs, showing that local conditions control haemoglobin's grip."
+    }
+  ]
+}

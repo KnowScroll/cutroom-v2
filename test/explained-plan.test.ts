@@ -361,3 +361,44 @@ await test('replay: a way that code cannot repair is asked for once, then the Re
   assert.match(log, /plan settled: the way does not hold .*so this Reel has no strip/);
   assert.deepEqual(saved.journey, []);
 });
+
+// the free check of the new example: a model that fills in what it sees and ignores the pages after it. First the storyboard of run
+// 20261213-183155 (no "stop", no "view", half a palette), twice, as it answered; then one that copied the settled fields
+const EMPTY = async (f: string): Promise<unknown> =>
+  JSON.parse(await readFile(new URL(`./fixtures/empty-fields-run/${f}.json`, import.meta.url), 'utf8')); // prettier-ignore
+const REQUEST = 'How haemoglobin catches oxygen and lets it go';
+
+await test('replay: a storyboard without its stops and views is asked for them once, and keeps its strip even when they never come', async () => {
+  const p = (await EMPTY('plan')) as object;
+  const { requests, log, saved } = await planStep(
+    REQUEST,
+    (await EMPTY('script')) as object,
+    [p, p],
+    75,
+    ['haemoglobin_molecule', 'red_blood_cell', 'oxygen_molecule', 'carbon_dioxide_molecule'],
+  );
+  assert.equal(requests.length, 2, log);
+  assert.match(requests[0] ?? '', /ALREADY SETTLED BY THE SCRIPT.*\\"view\\": \\"close\\"/);
+  assert.match(requests[1] ?? '', /no shot has a \\"stop\\".*shot 6: \\"stop\\": 2/);
+  assert.deepEqual(saved.journey, ['LUNGS', 'MUSCLE']);
+  assert.deepEqual(
+    saved.shots.map((s) => s.stop),
+    [0, 0, 1, 1, 1, 2, 2, 2, 0],
+  );
+});
+
+await test('replay: the same storyboard with the fields copied from the request passes at once', async () => {
+  const p = (await EMPTY('plan')) as { style: { palette: object }; shots: object[] };
+  Object.assign(p.style.palette, { hero: '#8c2f93', hero2: '#b667c4' });
+  const view = ['wide', 'wide', 'middle', 'close', 'middle', 'middle', 'close', 'middle', 'wide'];
+  p.shots.forEach((s, i) => Object.assign(s, { stop: [0, 0, 1, 1, 1, 2, 2, 2, 0][i], view: view[i], chart: null })); // prettier-ignore
+  const { requests, log, saved } = await planStep(
+    REQUEST,
+    (await EMPTY('script')) as object,
+    [p],
+    75,
+    ['haemoglobin_molecule', 'red_blood_cell', 'oxygen_molecule', 'carbon_dioxide_molecule'],
+  );
+  assert.equal(requests.length, 1, log);
+  assert.equal(saved.journey.length, 2);
+});

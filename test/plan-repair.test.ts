@@ -182,7 +182,10 @@ await test('views, carries, colours and small chart slips are repaired', () => {
   assert.deepEqual(kept.shots[6]?.carry, HERO, 'a carry both shots can show stays');
   const dull = storyboard();
   Object.assign(dull.style.palette, { hero: 'orange', hero2: undefined });
-  assert.match(repair(dull).join('\n'), /"hero" was "orange", now #3f46c8/);
+  assert.match(
+    repair(dull).join('\n'),
+    /not all there \(hero orange, follow #ffc61a\), now the template.s first palette: hero #3f46c8, hero2 #5b7cf0/,
+  );
   const alike = storyboard();
   Object.assign(alike.style.palette, { hero: '#ffb020' });
   assert.match(repair(alike).join('\n'), /too alike, so every job takes the template's own colour/);

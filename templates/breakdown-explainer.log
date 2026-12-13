@@ -84,3 +84,13 @@ sample 3, after the review of #150; the owner approved sample 2's pace and story
 - five spines paid for over a seventh fact, four scripts over one 17-word sentence -> near misses pass, soft problems are asked for once
 - right shape, wrong voice: "lowering oxygen affinity", no viewer, two whys joined by "while", carbon dioxide back as a second topic -> cause: the request and the facts are in textbook words, the sheet's question and payoff came from them, and nothing said that facts are not wording. The prompts now say so, with this script's lines beside the approved ones; three soft checks tell the two scripts apart
 next: a run by the model on this commit, then one on a machine
+
+== run 20261213-183155  2026-12-13  MiniMax-M3, oxygen, 75 s, $0.21  |  stopped at the stills: drawings far below the sample
+- no "stop", "view" or "chart" on any shot, half of each palette -> cause: the example JSON in plan.txt did not have them, the prose after it did. They are in the example now, and the request already holds the stops and views the script settles
+- places almost empty -> cause: the kit's own wall, sacs and fibres were all coded but drew nothing (h.rr given ctx first, h.rng(8) used as a number, beginPath() again before fill()), and no check saw it; our message "add drifting particles" then asked for the dots. Such calls now come back with their line
+- molecule on a wire frame with oxygen beside it, grey floor shadow -> ready solids with seats and a worked example in the kit and asset prompts; the base lines asking for shadows, glow and three tones are taken out for this template
+- carbon dioxide in four of nine shots, question not about the viewer -> the request is a subject area, not a list to cover; two new soft checks
+- "carbon dioxide takes its place" passed the fact check twice -> the checker judged its own paraphrase; it now quotes the line
+prompt size, tokens a call before -> after (without the reference): plan 7120 -> 6396, kit 1675 -> 2093, asset 2003 -> 2092, shot 5287 -> 4951, sheet 1764 -> 1248, spine 4209 -> 4368. A first cut like run 2's (about 47 calls) reads about 9,500 tokens less; its cost is mostly output
+free check: a kit and assets written from the prompts and helpers only, for oxygen and for a kettle, pass every check; pictures in studio/refs/breakdown-explainer/. Written by the template's author, not by the small model: the next paid run is the real test
+next: a run by the model on this commit, then one on a machine

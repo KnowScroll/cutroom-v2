@@ -86,7 +86,7 @@ function findChrome() {
 
 // Browser with every network request blocked except the local stage page and the files beside it: the bundled fonts (fonts/), map data (world.js) and the 3D stages (three.js, stage3d.js, stage3d_lowpoly.js).
 async function launchStage(STAGE_URL_ = STAGE_URL) {
-  const STAGE_URL = STAGE_URL_, ALLOWED = new Set([STAGE_URL, ...['world.js', 'three.js', 'stage3d.js', 'stage3d_lowpoly.js'].map(f => new URL(f, STAGE_URL).href)]);
+  const STAGE_URL = STAGE_URL_, ALLOWED = new Set([STAGE_URL, ...['world.js', 'ink.js', 'three.js', 'stage3d.js', 'stage3d_lowpoly.js'].map(f => new URL(f, STAGE_URL).href)]);
   const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: ['--no-first-run', '--disable-extensions', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--force-device-scale-factor=1'] });
   // on Windows, puppeteer's close() can fail deleting its temp profile ("EBUSY ... lockfile") while another Chrome holds it;
   // the browser is already closed by then, so only the leftover temp folder remains: ignore that error

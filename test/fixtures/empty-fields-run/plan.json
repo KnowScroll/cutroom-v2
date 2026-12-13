@@ -1,0 +1,413 @@
+{
+  "style": {
+    "name": "Paper Cutaway Biology",
+    "description": "A light, flat cutaway illustration with rounded geometric forms, consistent 7 px ink outlines, pale anatomical places, and strong flat colours. The palette assigns purple to haemoglobin, yellow to oxygen as the traveller, teal to carbon dioxide, and warm red only to the blood cell or a single stressed cue. Clean paper labels and simple arrows keep the calm, curious explanation readable.",
+    "palette": {
+      "bg": "#fff6df",
+      "ink": "#1d1a4a",
+      "accent": "#8c2f93",
+      "accent2": "#b667c4",
+      "follow": "#35b6e8",
+      "other": "#158a78",
+      "strong": "#c8321f",
+      "paper": "#fffaf0",
+      "lung_wall": "#f58e80",
+      "muscle": "#f58a63",
+      "plasma": "#fbc5ba"
+    },
+    "font": "Hind",
+    "backgrounds": [
+      {
+        "name": "lungs",
+        "description": "A pale cutaway of lung tissue with a branching airway above the stage, rounded alveolar sacs around a horizontal capillary, and soft pink wall forms below. The alveolar sacs remain still while the capillary contents and subtly lit tissue shapes shift to keep the place alive.",
+        "plain": false
+      },
+      {
+        "name": "active_muscle",
+        "description": "A warm coral cutaway of active muscle with broad diagonal fibre bands, a horizontal capillary above the fibre stage, and repeated muscle bundles continuing below the captions. The fibres subtly tighten and relax while the capillary contents drift through.",
+        "plain": false
+      },
+      {
+        "name": "journey_route",
+        "description": "A pale warm circulation route running vertically through the frame, with lung tissue at the top, a small working-muscle bundle at the bottom, and a broad curved vessel connecting them. The route scrolls slowly to indicate travel without using labels or invented anatomy.",
+        "plain": false
+      }
+    ]
+  },
+  "subject": {
+    "name": "haemoglobin",
+    "asset": "haemoglobin_molecule"
+  },
+  "cast": {},
+  "journey": ["LUNGS", "WORKING MUSCLE"],
+  "assets": [
+    {
+      "id": "haemoglobin_molecule",
+      "kind": "character",
+      "description": "A single large haemoglobin molecule built from four rounded globin lobes arranged as a squat, slightly asymmetrical square around a central pocket. The silhouette begins as a compact four-lobed shape with shallow notches; its R-State is visibly wider, with the outer lobes opening away from the centre. Each of the four outside edges has one separate rounded binding site. State changes alter the outline and expose the sites rather than only changing colour. Ink seams, a small pale top-left highlight, and a soft contact shadow complete the cutaway treatment.",
+      "w": 720,
+      "h": 700,
+      "params": [
+        {
+          "name": "state",
+          "type": "string",
+          "description": "Haemoglobin conformation and visible binding sites",
+          "allowedValues": ["unbound", "relaxed", "tissue_changed"]
+        },
+        {
+          "name": "oxygen_bound",
+          "type": "number",
+          "description": "Number of oxygen molecules attached at the four external sites",
+          "allowedValues": [0, 1, 2, 3, 4]
+        },
+        {
+          "name": "carbon_dioxide_bound",
+          "type": "number",
+          "description": "Number of carbon dioxide molecules attached",
+          "allowedValues": [0, 1, 2, 3, 4]
+        }
+      ],
+      "states": [
+        {
+          "param": "state",
+          "value": "unbound",
+          "oxygen_bound": 0,
+          "carbon_dioxide_bound": 0
+        },
+        {
+          "param": "state",
+          "value": "relaxed",
+          "oxygen_bound": 4,
+          "carbon_dioxide_bound": 0
+        },
+        {
+          "param": "state",
+          "value": "tissue_changed",
+          "oxygen_bound": 1,
+          "carbon_dioxide_bound": 2
+        }
+      ]
+    },
+    {
+      "id": "red_blood_cell",
+      "kind": "character",
+      "description": "A wide red blood cell drawn as a flattened rounded disc with a gently dimpled centre and a complete ink outline, about one haemoglobin wide. Its cutaway opening reveals the haemoglobin inside without making it resemble an eye. Two shallow curved seams cross the membrane, a pale upper-left highlight marks the curved surface, and a soft oval contact shadow sits beneath it. The cell can appear empty, carrying haemoglobin, or carrying a fully loaded molecule.",
+      "w": 760,
+      "h": 620,
+      "params": [
+        {
+          "name": "state",
+          "type": "string",
+          "description": "Cell contents and location in the cutaway",
+          "allowedValues": ["empty", "carrying_hb", "carrying_loaded_hb", "returning"]
+        },
+        {
+          "name": "cutaway",
+          "type": "boolean",
+          "description": "Whether the membrane is opened to reveal haemoglobin",
+          "allowedValues": [true, false]
+        }
+      ],
+      "states": [
+        {
+          "param": "state",
+          "value": "carrying_hb",
+          "cutaway": true
+        },
+        {
+          "param": "state",
+          "value": "carrying_loaded_hb",
+          "cutaway": true
+        },
+        {
+          "param": "state",
+          "value": "returning",
+          "cutaway": true
+        }
+      ]
+    },
+    {
+      "id": "oxygen_molecule",
+      "kind": "prop",
+      "description": "A small oxygen molecule represented by one solid rounded cyan-blue drop with a lighter cyan highlight and dark ink edge, never a ring or isolated dot. It is the traveller used to show oxygen approaching, attaching, detaching, and moving through plasma. Each copy keeps the same compact drop silhouette and sits close enough to its site to show direct contact.",
+      "w": 92,
+      "h": 92,
+      "params": [
+        {
+          "name": "state",
+          "type": "string",
+          "description": "Position relative to haemoglobin or tissue",
+          "allowedValues": ["free", "approaching", "bound", "released"]
+        }
+      ],
+      "states": [
+        {
+          "param": "state",
+          "value": "free"
+        },
+        {
+          "param": "state",
+          "value": "bound"
+        },
+        {
+          "param": "state",
+          "value": "released"
+        }
+      ]
+    },
+    {
+      "id": "carbon_dioxide_molecule",
+      "kind": "prop",
+      "description": "A compact teal molecule drawn as two joined rounded lobes with a narrow waist and one pale top-left highlight. The silhouette is deliberately distinct from the single-drop oxygen molecule. Copies approach haemoglobin, attach at an external site, detach in the lungs, or enter active tissue while retaining this shape.",
+      "w": 100,
+      "h": 86,
+      "params": [
+        {
+          "name": "state",
+          "type": "string",
+          "description": "Position relative to haemoglobin or tissue",
+          "allowedValues": ["free", "approaching", "bound", "released"]
+        }
+      ],
+      "states": [
+        {
+          "param": "state",
+          "value": "free"
+        },
+        {
+          "param": "state",
+          "value": "bound"
+        },
+        {
+          "param": "state",
+          "value": "released"
+        }
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "idea": "Open on the journey-route background with the red blood cell and haemoglobin centred in the route stage. A paper board asks “HOW DOES HAEMOGLOBIN GRAB OXYGEN, THEN LET IT GO?” while a smaller tag says “LUNGS TO WORKING MUSCLE.” On the word “haemoglobin” (line 0), the cell opens as a clean cutaway and the purple haemoglobin appears inside; the camera pushes from 1.00 to 1.07 over 0.6 seconds. On line 1, the cell begins following the bowed route toward the muscle at the bottom, while the board clears to reveal the path. The relation is immediate: the cell is visibly leaving the lung end for working muscle.",
+      "background": "journey_route",
+      "uses": ["red_blood_cell", "haemoglobin_molecule"],
+      "demo": {
+        "how": "The same cutaway red blood cell is shown leaving the lung end of a continuous route for a working-muscle end.",
+        "start": "A red blood cell with haemoglobin visible sits large in the lower-middle route beneath the question board, with lung tissue above and muscle below.",
+        "end": "The cell has moved down the bowed route toward working muscle while the question board is gone."
+      },
+      "carry": [],
+      "sfx": [
+        {
+          "line": 0,
+          "at": "start",
+          "offset": 0,
+          "kind": "pop"
+        }
+      ]
+    },
+    {
+      "idea": "Use the lungs background, then place a vertical ink divider at x 540 within the stage to compare lung and muscle demand without leaving the single body metaphor. The red blood cell containing haemoglobin sits wholly in the left half, scaled small enough to fit. On line 0, four cyan oxygen drops fill its haemoglobin sites on the lung side. On the word “opposite” (line 1), the same haemoglobin travels smoothly across the divider to the right half, its outline changes to the tissue-changed form, one oxygen drop detaches toward muscle fibres, and teal carbon dioxide copies enter. Paper tags switch from “HOLDS OXYGEN” to “RELEASES OXYGEN” and “TAKES CARBON DIOXIDE.” Hold the opposed outcomes side by side.",
+      "background": "lungs",
+      "uses": [
+        "red_blood_cell",
+        "haemoglobin_molecule",
+        "oxygen_molecule",
+        "carbon_dioxide_molecule"
+      ],
+      "demo": {
+        "how": "One haemoglobin molecule demonstrates opposite binding demands in two separated places.",
+        "start": "The red blood cell and haemoglobin are whole within the lung side of the divider, with no attached oxygen and a “HOLDS OXYGEN” tag above.",
+        "end": "The haemoglobin is whole within the muscle side, with oxygen leaving and carbon dioxide entering beside it."
+      },
+      "carry": [],
+      "sfx": [
+        {
+          "line": 1,
+          "at": "end",
+          "offset": 0,
+          "kind": "whoosh"
+        },
+        {
+          "line": 1,
+          "at": "end",
+          "offset": 0.2,
+          "kind": "pop"
+        }
+      ]
+    },
+    {
+      "idea": "Return to a large, centred haemoglobin in the lung stage. The surrounding alveolar fluid contains several free cyan oxygen drops, while the haemoglobin begins in its compact unbound state with all four outside binding sites closed. A tag reads “HIGH OXYGEN IN LUNGS.” On the word “lands” (line 0), one free oxygen drop travels on a short bowed path into the first external site and visibly attaches with a soft pop; the other oxygen drops remain free around it. The haemoglobin does not yet open fully, so the picture isolates this first difficult binding event. The final frame clearly shows one occupied site and three remaining open sites.",
+      "background": "lungs",
+      "uses": ["haemoglobin_molecule", "oxygen_molecule"],
+      "demo": {
+        "how": "A single oxygen molecule moves from the surrounding lung fluid onto the first haemoglobin site.",
+        "start": "A compact unbound haemoglobin is centred with four closed sites and several oxygen drops floating around it.",
+        "end": "One oxygen drop is attached to the first outer site while the other oxygen remains free."
+      },
+      "carry": [],
+      "sfx": [
+        {
+          "line": 0,
+          "at": "end",
+          "offset": 0,
+          "kind": "pop"
+        }
+      ]
+    },
+    {
+      "idea": "Begin from the same lung view and haemoglobin state as the previous shot, but move into a close view so the outer lobes and four separate sites are unmistakable. The first oxygen remains visibly attached. On the word “shape” (line 0), the compact outline spreads into the wider R-State over 1.2 seconds: opposing lobes ease outward, shallow notches deepen, and the three still-empty external sites open visibly. Ink arrows along the upper and lower edges point away from the centre to clarify the direction of the conformational change. A paper tag appears only after the movement, reading “RELAXED SHAPE.” Hold the open three sites and the first oxygen still in place.",
+      "background": "lungs",
+      "uses": ["haemoglobin_molecule", "oxygen_molecule"],
+      "demo": {
+        "how": "A before-and-after silhouette change makes the remaining binding sites open after the first oxygen attaches.",
+        "start": "The close haemoglobin remains compact, with one oxygen attached and three outer sites closed.",
+        "end": "The wider relaxed haemoglobin has one oxygen attached and three clearly open external sites."
+      },
+      "carry": [],
+      "sfx": [
+        {
+          "line": 0,
+          "at": "end",
+          "offset": 0,
+          "kind": "pop"
+        }
+      ]
+    },
+    {
+      "idea": "Keep the close lung view and the widened R-State haemoglobin as the same object. Its first oxygen stays attached and three empty sites remain open. A tag reads “THREE SITES OPEN.” On the word “full” (line 0), the next oxygen arrives at the second site, followed 0.28 seconds later by oxygen at the third and then oxygen at the fourth. Each arrival is a direct drop-to-site contact with a small pop, and the count visibly becomes one, two, three, four without changing the haemoglobin’s colour. The final tag reads “FOUR OXYGENS BOUND.” Hold all four occupied sites still and readable.",
+      "background": "lungs",
+      "uses": ["haemoglobin_molecule", "oxygen_molecule"],
+      "demo": {
+        "how": "Three remaining oxygen molecules arrive one after another and visibly fill three separate sites.",
+        "start": "The relaxed haemoglobin has one oxygen attached and three open sites.",
+        "end": "All four external sites hold one oxygen molecule each and the full load is labelled."
+      },
+      "carry": [],
+      "sfx": [
+        {
+          "line": 0,
+          "at": "end",
+          "offset": 0,
+          "kind": "pop"
+        },
+        {
+          "line": 0,
+          "at": "end",
+          "offset": 0.28,
+          "kind": "pop"
+        },
+        {
+          "line": 0,
+          "at": "end",
+          "offset": 0.56,
+          "kind": "pop"
+        }
+      ]
+    },
+    {
+      "idea": "Begin with the fully loaded haemoglobin centred in the lungs, then cut to the active_muscle background without preserving the lung scenery. Use a middle view: the haemoglobin remains large and readable in the capillary stage, surrounded by only a few free cyan oxygen drops. Broad coral muscle fibres fill the upper and lower portions, making the tissue recognisable. A tag reads “ACTIVE MUSCLE.” On the word “lower” (line 0), the sparse oxygen arrangement becomes clear and two teal carbon dioxide molecules approach along short bowed paths toward the haemoglobin. The oxygen remains attached for now; only the local conditions change. Hold this altered environment so the next cause is easy to read.",
+      "background": "active_muscle",
+      "uses": ["haemoglobin_molecule", "oxygen_molecule", "carbon_dioxide_molecule"],
+      "demo": {
+        "how": "The same loaded haemoglobin is placed in tissue with visibly less oxygen and incoming carbon dioxide.",
+        "start": "The loaded haemoglobin is centred against active muscle fibres before the local condition change is emphasized.",
+        "end": "Only a few oxygen drops remain nearby while carbon dioxide molecules approach the haemoglobin."
+      },
+      "carry": [],
+      "sfx": [
+        {
+          "line": 0,
+          "at": "end",
+          "offset": 0,
+          "kind": "whoosh"
+        },
+        {
+          "line": 0,
+          "at": "end",
+          "offset": 0.2,
+          "kind": "pop"
+        }
+      ]
+    },
+    {
+      "idea": "Move to a close view of the haemoglobin within the active-muscle capillary, with fibre bands visible behind and below it. Four oxygens remain attached at the start, and a carbon dioxide molecule touches an outside edge. A tag reads “CARBON DIOXIDE ENTERS.” On the word “weakens” (line 0), the carbon dioxide binds, a small paper panel marked “LOWER pH” appears beside the molecule, and the haemoglobin outline contracts into its tissue-changed shape over 1.2 seconds. Two short ink arrows point inward toward the altered lobes, while the oxygen molecules remain seated but their spacing shifts with the new outline. The tag changes to “WEAKER OXYGEN HOLD.” Hold the changed conformation.",
+      "background": "active_muscle",
+      "uses": ["haemoglobin_molecule", "oxygen_molecule", "carbon_dioxide_molecule"],
+      "demo": {
+        "how": "Carbon dioxide binding coincides with lower pH and a visible haemoglobin shape change that weakens the oxygen grip.",
+        "start": "The loaded haemoglobin is close-up with four oxygens attached and carbon dioxide just approaching.",
+        "end": "Carbon dioxide is attached, the haemoglobin has contracted into its tissue-changed shape, and four oxygens are still present but less firmly held."
+      },
+      "carry": [],
+      "sfx": [
+        {
+          "line": 0,
+          "at": "end",
+          "offset": 0,
+          "kind": "pop"
+        }
+      ]
+    },
+    {
+      "idea": "Start from the same close tissue-changed haemoglobin, with four oxygen molecules attached and carbon dioxide entering. A tag reads “CHANGED SHAPE.” On the word “leaves” (line 0), one oxygen detaches from an outer edge and travels into the adjacent muscle fibre over 0.8 seconds; the next two oxygens follow in sequence, and the fourth remains attached in the final frame. As oxygen moves out, two teal carbon dioxide molecules settle onto separate outer sites. A direct ink arrow follows each released oxygen into the tissue without covering the molecule. The final tag reads “OXYGEN OUT, CARBON DIOXIDE IN.” Hold the swap clearly.",
+      "background": "active_muscle",
+      "uses": ["haemoglobin_molecule", "oxygen_molecule", "carbon_dioxide_molecule"],
+      "demo": {
+        "how": "Oxygen visibly detaches into muscle while carbon dioxide molecules take positions on haemoglobin.",
+        "start": "The tissue-changed haemoglobin holds four oxygens and is entering carbon dioxide.",
+        "end": "Three oxygens have moved into muscle, one oxygen remains attached, and two carbon dioxide molecules occupy external sites."
+      },
+      "carry": [],
+      "sfx": [
+        {
+          "line": 0,
+          "at": "end",
+          "offset": 0,
+          "kind": "pop"
+        },
+        {
+          "line": 0,
+          "at": "end",
+          "offset": 0.3,
+          "kind": "pop"
+        },
+        {
+          "line": 0,
+          "at": "end",
+          "offset": 0.6,
+          "kind": "pop"
+        }
+      ]
+    },
+    {
+      "idea": "Return to the journey-route background and the original red blood cell, now shown complete with haemoglobin inside. Begin with the cell near the working-muscle end, carrying partially released oxygen and attached carbon dioxide. A board is absent at first, leaving the opening view clear. On the word “conditions” (line 1), the cell travels up the bowed route into the lung end; carbon dioxide detaches and moves outward, several oxygen drops approach the haemoglobin, and its outline changes from tissue-changed to relaxed as the first oxygen attaches. The tag reads “HIGH OXYGEN MEANS GRAB.” On the last words, the picture shows the local rule rather than adding new facts, and the complete frame holds still for 1.5 seconds.",
+      "background": "journey_route",
+      "uses": [
+        "red_blood_cell",
+        "haemoglobin_molecule",
+        "oxygen_molecule",
+        "carbon_dioxide_molecule"
+      ],
+      "demo": {
+        "how": "The returning cell shows carbon dioxide leaving, oxygen binding, and haemoglobin changing conformation as local conditions reverse its behaviour.",
+        "start": "The red blood cell is at the working-muscle end with its cutaway haemoglobin visible and the route leading back to the lungs.",
+        "end": "At the lung end, carbon dioxide is outside the haemoglobin, oxygen is attached, and the relaxed shape shows that high oxygen favours binding."
+      },
+      "carry": [],
+      "sfx": [
+        {
+          "line": 1,
+          "at": "end",
+          "offset": 0,
+          "kind": "whoosh"
+        },
+        {
+          "line": 1,
+          "at": "end",
+          "offset": 0.25,
+          "kind": "pop"
+        }
+      ]
+    }
+  ]
+}

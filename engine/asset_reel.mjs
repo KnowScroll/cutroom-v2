@@ -15,13 +15,14 @@ import { resolveLlm, mergeUsage, llmBody, llmHeaders, llmUsd, llmHttpError } fro
 import { report } from './cost_report.mjs';
 import { saveStills } from './stills.mjs';
 import { pathToFileURL } from 'node:url';
+import { baseFor, promptFor } from './prompt_example.mjs';
 import { HERE, VAR, TEMPLATE_DIR, SR, log, sha1, clamp, slugify, stamp, run, pool, withRetry, loadKeys, decodeMono, trimSilence, renderVideo, addSfx, writeWavStereo, extractJson, extractCode, launchStage, BANNED } from './lib.mjs';
 import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, voiceRate, recordRate, voiceCheck, wordTimes, MUSIC_FEELS, pickMusic, mixReel } from './audio.mjs';
 import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, wordCap, rateMoved, lineNoteErrors } from './writer.mjs';
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
 import { orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
-import { repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
+import { missingFields, planStart, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
 
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
 const argv = process.argv.slice(2), flag = k => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
@@ -53,7 +54,7 @@ const LLM_KEY = LLM.service === 'minimax' ? KEY.minimax : KEY.openrouter;
 if (!LLM_KEY) { console.error(`FAILED: missing ${LLM.keyName} (the language model is ${LLM.model})`); process.exit(1); }
 const SFX = ['pop', 'whoosh', 'boom', 'knock', 'splash', 'thunder', 'zap'];
 const read = f => fs.readFileSync(path.join(HERE, f), 'utf8');
-const prompt = step => read(`engine/prompts/${step}.txt`); // the M3 system prompt of each step
+const prompt = step => promptFor(step, read(`engine/prompts/${step}.txt`), TPL && ADDS()); // the M3 system prompt of each step, agreeing with the template (prompt_example.mjs)
 
 // ---------- templates ----------
 const TDIR = TEMPLATE_DIR, SECTIONS = ['about', 'look', 'motion', 'story', 'plan', 'sound', 'assets', 'shots', 'director'];
@@ -64,7 +65,7 @@ let TPL = null; // { name, base, own }
 const tplFile = ref => /\.md$/i.test(ref) ? path.resolve(ref) : path.join(TDIR, `${ref}.md`);
 const useTemplate = ref => { TPL = { ref, name: path.basename(ref).replace(/\.md$/i, ''), base: parseMd(path.join(TDIR, '_base.md')), own: parseMd(tplFile(ref)) }; };
 // the guide for one step: the named sections, base rules first, then this kind of reel's rules
-const guide = (...keys) => `REEL TEMPLATE "${TPL.name}". Follow these directions exactly; they override any general habit.\n\n` + keys.map(k => { const t = [EXPLAIN('charts') && TPL.base[k] ? withoutGraph(TPL.base[k]) : TPL.base[k], TPL.own[k]].filter(Boolean).join('\n\n'); return t ? `## ${k.toUpperCase()}\n${t}` : ''; }).filter(Boolean).join('\n\n');
+const guide = (...keys) => `REEL TEMPLATE "${TPL.name}". Follow these directions exactly; they override any general habit.\n\n` + keys.map(k => { const base = baseFor(k, TPL.base[k], ADDS()), t = [EXPLAIN('charts') && base ? withoutGraph(base) : base, TPL.own[k]].filter(Boolean).join('\n\n'); return t ? `## ${k.toUpperCase()}\n${t}` : ''; }).filter(Boolean).join('\n\n');
 async function pickTemplate() {
   const names = templateNames(), want = flag('--template');
   if (want && /\.md$/i.test(want)) { if (!fs.existsSync(want)) throw new Error(`no template file ${want}`); return want; }
@@ -94,6 +95,9 @@ const PHOTOMODE = () => /^commons$/i.test(checks().photos || '');
 // the stage draws their words itself (stage_asset.html journeyStrip, h.chart) and checks that nothing covers them
 const EXPLAIN = k => ({ journey: 'strip', charts: 'explained' })[k] === String(checks()[k] || '').toLowerCase();
 const EXPLAINS = () => EXPLAIN('journey') || EXPLAIN('charts');
+// "drawing: ink": the ready drawing of engine/ink.js, in every page of the run and in the render (tl.ink)
+const INK = () => checks().drawing === 'ink';
+const ADDS = () => ({ onewhy: String(checks().story || '').toLowerCase() === 'one why', journey: EXPLAIN('journey'), charts: EXPLAIN('charts'), view: !!checks()['close hero width'], ink: INK() });
 const list = s => (s ? s.split(',').map(x => x.trim().toLowerCase()).filter(Boolean) : []);
 
 // ---------- reference: real facts from Wikipedia, so plan and director do not rely on M3's memory ----------
@@ -322,13 +326,13 @@ const writer = () => createWriter({ brief, seconds, budget: budgetGuess(), m3, p
 async function productionPlan(story) {
   const script = story.shots.map((s, i) => ({ shot: i + 1, beat: s.beat, point: s.point, device: s.device, link: s.link, lines: s.lines.map((l, k) => `${k}. ${l.who}: ${l.text}`), cue: s.cue, see: s.see, ...(s.hold ? { hold_s: s.hold } : {}) }));
   const facts = (story.facts || []).map(f => `${f.id}: ${f.text}`).join('\n'), speakers = Object.keys(story.cast || {}).filter(k => k !== 'narrator');
-  const messages = [{ role: 'user', content: `Brief: ${brief}\nTitle: ${story.title}${story.question ? `\nThe question the reel answers: ${story.question}\nThe answer: ${story.answer}` : ''}\nSpeakers besides the narrator: ${speakers.join(', ') || 'none'}\n\nSCRIPT (final; line numbers are the line indexes for sfx)\n${JSON.stringify(script, null, 1)}${facts ? `\n\nFACT SHEET\n${facts}` : ''}\n\nReturn only the JSON object.` }];
-  const fixes = { journey: EXPLAIN('journey'), charts: EXPLAIN('charts'), view: !!checks()['close hero width'], labels: checks().labels === 'from narration', checks: checks(), said: story.shots.flatMap(q => q.lines.map(l => l.text)), facts: (story.facts || []).map(f => f.text), max: +checks()['charts at most'] || 2 };
-  const mends = fixes.journey || fixes.charts || fixes.view; let kept = null, asked = 0;
+  const messages = [{ role: 'user', content: `Brief: ${brief}\nTitle: ${story.title}${story.question ? `\nThe question the reel answers: ${story.question}\nThe answer: ${story.answer}` : ''}\nSpeakers besides the narrator: ${speakers.join(', ') || 'none'}\n\nSCRIPT (final; line numbers are the line indexes for sfx)\n${JSON.stringify(script, null, 1)}${facts ? `\n\nFACT SHEET\n${facts}` : ''}${planStart(story.shots, { journey: EXPLAIN('journey'), view: !!checks()['close hero width'], charts: EXPLAIN('charts') })}\n\nReturn only the JSON object.` }];
+  const fixes = { ink: INK(), journey: EXPLAIN('journey'), charts: EXPLAIN('charts'), view: !!checks()['close hero width'], labels: checks().labels === 'from narration', checks: checks(), said: story.shots.flatMap(q => q.lines.map(l => l.text)), facts: (story.facts || []).map(f => f.text), max: +checks()['charts at most'] || 2 };
+  const mends = fixes.journey || fixes.charts || fixes.view; let kept = null, asked = 0, wanted = false;
   const settle = p => { for (const l of settlePlan(p, fixes)) log(`plan settled: ${l}`); return mergePlan(story, p); };
   for (let a = 1; a <= 4; a++) {
     const text = await m3(`plan#${a}`, `${prompt('plan')}${D3MODE() ? `\n\n${prompt(LPMODE() ? 'plan3dlp' : 'plan3d')}` : ''}${PHOTOMODE() ? `\n\n${prompt('planphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('planexplain')}` : ''}\n\n${guide('about', 'look', 'motion', 'plan', 'sound', 'assets', 'shots')}${refBlock()}`, messages);
-    let p, E, plan = null; try { p = extractJson(text); if (mends) for (const l of repairPlan(p, story.shots, fixes)) log(`plan repaired: ${l}`); E = checkProduction(p, story); } catch (e) { E = [e.message]; }
+    let p, E, plan = null; try { p = extractJson(text); const gone = mends && !wanted ? missingFields(p, story.shots, fixes) : []; if (mends) for (const l of repairPlan(p, story.shots, fixes)) log(`plan repaired: ${l}`); E = checkProduction(p, story); if (gone.length) { wanted = true; E.push(...gone.map(e => Object.assign(new String(e), { soft: true }))); } } catch (e) { E = [e.message]; }
     if (!E.length) { plan = mergePlan(story, p); if (checks().places === 'wikipedia') E = await placeErrors(plan); }
     if (!E.length) return plan;
     if (p && E.every(e => e.soft)) { kept = p; if (++asked > 1) { log(`plan: asked once already: ${E.slice(0, 4).join('; ')}`); break; } }
@@ -453,7 +457,7 @@ function timeline(plan) {
     const o = { start: +t.toFixed(3), dur: +st.dur.toFixed(3), lines, code: s.code, background: s.background, ...(s.cue?.word ? { cue: s.cue.word } : {}), ...(s.stop != null ? { stop: s.stop } : {}), ...(s.chart ? { chart: s.chart } : {}) }; t += o.dur; return o;
   });
   // "host zoom: 0.03" in a template's checks: the host's slow push-in over each shot (stage_asset.html render; off by default)
-  return { W: 1080, H: 1920, fps: 30, total: +t.toFixed(3), pixel: +checks()['pixel grid'] || 0, captions: checks().captions || '', ...(checks()['caption plate'] === 'on' ? { plate: true } : {}), zoom: +checks()['host zoom'] || 0, ...(plan.journey ? { journey: plan.journey } : {}), kit: plan.kit, assets: plan.assets.map(a => ({ id: a.id, w: a.w, h: a.h, code: a.code, poses: a.poses ? a.poses.map(p => p.name) : null })), shots, ...(D3MODE() ? { d3: d3Data(plan) } : {}), ...(PHOTOMODE() ? { photos: photoData(plan), quotes: plan.quotes || [] } : {}) };
+  return { W: 1080, H: 1920, fps: 30, total: +t.toFixed(3), pixel: +checks()['pixel grid'] || 0, captions: checks().captions || '', ...(checks()['caption plate'] === 'on' ? { plate: true } : {}), ...(INK() ? { ink: true } : {}), zoom: +checks()['host zoom'] || 0, ...(plan.journey ? { journey: plan.journey } : {}), kit: plan.kit, assets: plan.assets.map(a => ({ id: a.id, w: a.w, h: a.h, code: a.code, poses: a.poses ? a.poses.map(p => p.name) : null })), shots, ...(D3MODE() ? { d3: d3Data(plan) } : {}), ...(PHOTOMODE() ? { photos: photoData(plan), quotes: plan.quotes || [] } : {}) };
 }
 // the found photos as JPEG bytes for the stage (it never touches the network), read once
 const PHOTO_B64 = {};
@@ -796,6 +800,7 @@ async function applyNotes(plan, stage, notes, dir) {
 async function main() {
   log(`asset_reel (${LLM.model}${LLM.provider ? ` via ${LLM.provider}` : ''}, effort ${EFFORT}): "${brief.replace(/\s+/g, " ").slice(0, 140)}${brief.length > 140 ? "..." : ""}", ${seconds}s, ${rounds} director rounds`);
   const stage = await launchStage(STAGE + '?cpu'); // validation browser: CPU canvas (see stage_asset.html)
+  const open = stage.newPage; stage.newPage = async () => { const page = await open(); if (TPL && INK()) await page.evaluate(() => window.useInk()); return page; }; // the template is picked after the browser starts
   let plan;
   try {
     // a voice switch (the harness reruns the cut with the next voice when one is refused) leaves a script written to another speaking

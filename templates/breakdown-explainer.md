@@ -36,7 +36,7 @@ question "How does your kettle know when to stop? Nobody tells it." / puzzle "It
   6. answer (recipe answer): the opening picture again, now understood.
 - Journey: the places where the steps happen (SWITCH, MOTOR, BLADE; OPEN, REPAIR, CLOSE; LUNGS, MUSCLE). All shots of one step share a stop. With one step, or no real places, write "journey": [].
 - View sizes of the hero: "wide" 540 to 620 px, "middle" 620 to 900 px, "close" 1000 to 2050 px, usually the "why" shot. Centre it at x 540, y 900 to 1060. Only the puzzle and chart recipes have a smaller one; to show where it is, change the place behind it.
-- Background: describe what a viewer would really see in that place, one thing above and one below the stage (coiled pipes above, a shelf of milk below), so it is recognised without its label. No grid, and nothing drifting that is not really there.
+- Background: describe what a viewer would really see in that place, one thing above and one below the stage (coiled pipes above, a shelf of milk below), so it is recognised without its label. The engine has ready places: a tube or vessel, round rooms (lungs, foam), long fibres (muscle, rope), rows of blocks or cells, the inside of a machine, outdoors, a kitchen: say which one, in which colours. No grid, and nothing drifting that is not really there.
 - Assets: 2 or 3. The hero FIRST: one object, large and square (about 720 by 700), with params for each state it goes through ("bend": 0 to 1, "seats": 0 to 4 filled). Then the thing in the opening picture (the kettle, the runner). Then at most one thing the hero rides or sits in (kind "scenery"). The kit draws the traveller, small and simple.
 - Carry: the hero only, between two shots with the same stop and view, never into or out of a puzzle or a chart.
 - Procedures: each step is one real step in order.
@@ -144,6 +144,8 @@ Mistakes to avoid (each one happened):
 
 ## checks
 asset text: none
+drawing: ink
+background detail: 4
 length: 70 - 80
 shots: 6 - 10
 story: one why
