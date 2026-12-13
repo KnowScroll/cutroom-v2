@@ -150,7 +150,10 @@ await test('plan: the journey goes forward through every stop, each on its own b
     /"LUNGS" and "BLOOD" are both on the background "lungs"/,
   );
   const back = shots([0, 'track'], [1, 'a'], [2, 'b'], [1, 'a'], [3, 'c']);
-  assert.match(journeyErrors({ journey, shots: back }, SAID).join('\n'), /goes back from stop 2/);
+  assert.match(
+    journeyErrors({ journey, shots: back }, SAID).join('\n'),
+    /shot 4 has "stop": 1 .* after a shot at stop 2.*so give it 2 or 3/,
+  );
   const skips = shots([0, 'track'], [1, 'a'], [3, 'c']);
   assert.match(journeyErrors({ journey, shots: skips }, SAID).join('\n'), /jumps from stop 1 to/);
   const short = shots([0, 'track'], [1, 'a'], [2, 'b']);

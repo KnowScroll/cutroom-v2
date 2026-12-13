@@ -152,6 +152,12 @@ export interface TimedShot {
 export function wordCap(seconds: number, checks?: Record<string, string>): number;
 /** A sentence the writer is asked to fix; `soft` problems never end a run. */
 export type StoryProblem = string | (string & { soft?: boolean });
+/** Too many of the fact sheet's own long words in the narration (soft). */
+export function textbookErrors(
+  shots: { lines?: { who: string; text: string }[] }[],
+  f: { facts?: { text: string }[] } | null,
+  request?: string,
+): string[];
 /** The most steps a Reel of this length has room for. */
 export function stepsFor(seconds: number, most?: number): number;
 export function stepErrors(sp: unknown, n: number, facts?: number): StoryProblem[];

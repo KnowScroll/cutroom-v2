@@ -355,14 +355,16 @@ export function repeatErrors(shots) {
 export const stepsFor = (seconds, most = 3) => Math.max(1, Math.min(most, Math.floor((seconds - 25) / 15)));
 export function stepErrors(sp, n, facts = 0) {
   const E = [], beats = (sp?.shots || []).map(s => String(s.beat || '').toLowerCase()), shows = beats.map((b, i) => (b === 'show' ? i : -1)).filter(i => i >= 0);
-  if (!String(sp?.why || '').trim()) E.push('say the one reason that answers the question in "why" (one plain sentence); every step serves it');
-  if (shows.length > n) E.push(`${shows.length} steps (shots ${shows.map(i => i + 1).join(', ')} are "show"), at most ${n}: keep the step${n > 1 ? 's' : ''} the one why cannot do without, drop the other ideas, however interesting, and give the time to what stays`);
+  const why = String(sp?.why || '').trim(), two = /\b(and|while|whereas|also|as well as)\b|;/i.exec(why);
+  if (!why) E.push(soft('say the one reason that answers the question in "why" (one plain sentence); every step serves it'));
+  else if (two) E.push(soft(`"why" holds two reasons joined by "${two[0]}" ("${why}"): keep the one that answers the question, in one short plain sentence, and drop every shot that only serves the other`));
+  if (shows.length > n) E.push(soft(`${shows.length} steps (shots ${shows.map(i => i + 1).join(', ')} are "show"), at most ${n}: keep the step${n > 1 ? 's' : ''} the one why cannot do without, drop the other ideas, however interesting, and give the time to what stays`));
   beats.forEach((b, i) => { if ((b === 'why' || b === 'so') && !['show', 'why', 'so'].includes(beats[i - 1])) E.push(soft(`shot ${i + 1} ("${b}") follows no "show" shot: first show the thing happen, then say why, then what it means for the question`)); });
   for (const i of shows) if (!['why', 'so'].includes(beats[i + 1])) E.push(soft(`the step in shot ${i + 1} is shown and then left: stay with it for a "why" or a "so" shot (same place, same thing, closer or slower) before anything new`));
   (sp?.shots || []).forEach((s, i) => { if (i && !/^\W*(so|but|because)\b/i.test(String(s.link || ''))) E.push(soft(`shot ${i + 1}: "link" must start with "so", "but" or "because": if only "and" or "also" fits, the shot is a new topic, so leave it out`)); });
   beats.forEach((b, i) => { if (b === 'picture' && sp.shots[i].device !== 'graph') E.push(soft(`shot ${i + 1} is the "picture" beat, so its "device" is "graph": the engine then leaves a silence after each of its lines`)); });
   const used = new Set((sp?.shots || []).flatMap(s => s.facts || []));
-  if (facts && used.size > facts) E.push(soft(`the story uses ${used.size} facts, at most ${facts}: keep those the one why needs; the sheet is there to choose from, not to cover`));
+  if (facts && used.size > facts + 1) E.push(soft(`the story uses ${used.size} facts, at most ${facts}: keep those the one why needs; the sheet is there to choose from, not to cover`));
   return E;
 }
 // its lines: short sentences, no side topic, and an end that answers the opening question in the question's own words
@@ -370,14 +372,27 @@ const ASKING = new Set('how why what when where which who does do did is are was
 export function roomErrors(shots, most = 0) {
   const E = [], narr = shots.map(s => (s.lines || []).filter(l => l.who === 'narrator').map(l => String(l.text || '')));
   narr.forEach((ls, i) => ls.forEach(t => {
-    for (const q of t.split(/(?<=[.!?])\s+/)) if (most && words(q) > most) E.push(soft(`shot ${i + 1}: "${q}" has ${words(q)} words; at most ${most}: one idea per sentence, so cut it in two or say less`));
+    for (const q of t.split(/(?<=[.!?])\s+/)) if (most && words(q) > Math.floor(most * 1.25)) E.push(soft(`shot ${i + 1}: "${q}" has ${words(q)} words; at most ${most}: one idea per sentence, so cut it in two or say less`));
     const m = /\b(and also|also|another (?:thing|reason|fact)|by the way|fun fact|in addition|what is more)\b/i.exec(t); if (m) E.push(soft(`shot ${i + 1}: "${m[0]}" brings in a side topic: every line follows from the last by "so" or "but"`));
   }));
   const ask = narr.flat().find(t => t.includes('?')), q = ask ? [...new Set(toks(ask.split('?')[0]).filter(w => w.length > 2 && !ASKING.has(w) && !STOP.has(w)))] : [], end = toks((narr.at(-1) || []).join(' '));
+  // the viewer's own life at both ends (the failed run opened and closed inside a lung capillary)
+  const you = i => /\b(?:you|your|yours|you're|we|our|us)\b/i.test((narr.at(i) || []).join(' ').replace(/’/g, "'"));
+  if (narr.length > 2 && !(you(0) && you(-1))) E.push(soft(`shot ${you(0) ? narr.length : you(-1) ? 1 : `1 and shot ${narr.length}`} never say${you(0) || you(-1) ? 's' : ''} "you" or "your": ask about the viewer's own life, in their world, and answer there`));
   if (!narr[0]?.some(t => t.includes('?'))) E.push(soft('shot 1 asks no question: open with the one question the reel answers'));
   else if (q.length && q.filter(w => end.some(x => sameWord(x, w))).length * 2 < q.length) E.push(soft(`the last shot does not answer the opening question in its own words (${q.join(', ')}): say them again with the answer`));
   return E;
 }
+
+// "story: one why" is spoken in everyday words: the sheet's own long words ("affinity", "pressure", "dissolves") are the textbook's. The
+// name of the subject (a word of the request's title line) stays, and one or two are no reason to ask again
+export function textbookErrors(shots, f, request = '') {
+  const title = toks(String(request).split(/(?<=[.!?])\s|\n/)[0]), sheet = new Set((f?.facts || []).flatMap(x => toks(x.text)).filter(w => w.length >= 8));
+  const said = [...new Set(shots.flatMap(s => (s.lines || []).filter(l => l.who === 'narrator').flatMap(l => toks(l.text))))];
+  const bad = said.filter(w => [...sheet].some(x => sameWord(w, x)) && w.length >= 8 && !title.some(t => sameWord(w, t)) && !LONG_BUT_PLAIN.has(w));
+  return bad.length > 2 ? [soft(`these words are the fact sheet's, not the viewer's: ${bad.map(w => `"${w}"`).join(', ')}. The facts give the truth, not the wording: say the same thing the way you would to a twelve-year-old ("hard to hold", not "low affinity"), and leave out what then has no place in the story`)] : [];
+}
+const LONG_BUT_PLAIN = new Set('anything everything something somewhere everywhere everyone yourself children together different another because through without sometimes usually actually important question remember morning mountain thousand hundreds thousands millions'.split(' '));
 
 // a review's lines may take the script this far over its word budget (1.15 = 15%); past it they are refused
 export const OVER_MARGIN = 1.15;
@@ -572,13 +587,16 @@ export function createWriter(E) {
   // Soft problems (craft: a pointless repeat, a jump back in time, a hype word) are fixed while tries remain; an answer
   // whose only problems are soft is kept after the last try (logged), so a hard-to-please check never stops the run.
   async function ask(step, system, messages, check, tries = 4) {
-    let keep = null;
+    let keep = null, softly = 0;
     for (let a = 1; a <= tries; a++) {
       const text = await m3(`${step}#${a}`, system, messages, 32000);
       let o, errs; try { o = parse(text, step); errs = await check(o); } catch (e) { errs = [e.message]; }
       messages.push({ role: 'assistant', content: text || '(empty)' });
       if (!errs.length) return o;
       if (errs.every(e => e.soft) && (!keep || errs.length <= keep.n)) keep = { o, n: errs.length, errs };
+      // "story: one why" asks for a lot of craft: an answer with nothing hard wrong is asked for better once, not until the tries run out
+      // (run 20261213-180619 paid for five spines over one fact too many)
+      if (errs.every(e => e.soft) && ++softly > 1 && ONEWHY()) break;
       log(`${step} rejected: ${errs.slice(0, 4).join('; ')}`);
       if (a < tries) messages.push({ role: 'user', content: `Fix these problems and return the complete JSON:\n- ${errs.join('\n- ')}` });
     }
@@ -606,7 +624,7 @@ export function createWriter(E) {
   async function writeFacts() {
     const saved = E.ckLoad('facts.json'); if (saved) { log('facts: restored from checkpoint'); return JSON.parse(saved); }
     if (AL) log(`facts: supplied ids shown to M3 as ${AL.map((x, i) => `${aliasOf(i)}=${x.id}`).join(' ')}`);
-    const system = () => `${E.prompt('facts')}\n\n${E.guide('about', 'story')}${E.refBlock()}`;
+    const system = () => `${E.prompt('facts')}\n\n${ONEWHY() ? `${E.prompt('factswhy')}\n\n` : ''}${E.guide('about', 'story')}${E.refBlock()}`;
     const check = checkSheet, clean = cleanSheet;
     let f = clean(await ask('facts', system(), [{ role: 'user', content: `Brief: ${briefFor(brief)}${suppliedNote()}\nReturn only the JSON object.` }], check));
     if (!f) throw new Error('no usable fact sheet');
@@ -639,8 +657,11 @@ export function createWriter(E) {
 
   // ---------- spine ----------
   function spineErrors(sp, f) {
-    const Er = [], [smin, smax] = shotRange(), n = sp?.shots?.length;
-    if (!Array.isArray(sp?.shots) || n < smin || n > smax) return [`need ${smin} to ${smax} shots, got ${n}`];
+    const Er = [], [smin, smax] = shotRange(), n = sp?.shots?.length, craft = msg => (ONEWHY() ? soft(msg) : msg);
+    // with "story: one why" the first shot asks and the last answers whatever they are called, and a shot or two off the range is no reason to stop
+    if (ONEWHY() && Array.isArray(sp?.shots) && n > 2 && sp.shots.every(s => s && typeof s === 'object')) { const bs = beatsOf(); if (bs.includes('question')) sp.shots[0].beat = 'question'; if (bs.includes('answer')) sp.shots[n - 1].beat = 'answer'; }
+    if (!Array.isArray(sp?.shots) || n < (ONEWHY() ? smin - 1 : smin) || n > (ONEWHY() ? smax + 2 : smax)) return [`need ${smin} to ${smax} shots, got ${n}`];
+    if (n < smin || n > smax) Er.push(soft(`need ${smin} to ${smax} shots, got ${n}`));
     // the story says what it is for before its beats, so each beat can serve it (scripts were fact lists with filler)
     if (!String(sp.idea || '').trim() || !String(sp.takeaway || '').trim()) Er.push('first say what the story is for: "idea" (its one central idea: the question it answers) and "takeaway" (what the viewer should come away with); every shot serves them');
     // they are free text the script is written to, like the sheet's answer: their numbers must be facts on the sheet
@@ -649,7 +670,7 @@ export function createWriter(E) {
     const ids = new Set(f.facts.map(x => x.id)), beats = beatsOf();
     sp.shots.forEach((s, i) => {
       if (!s.point) Er.push(`shot ${i + 1} needs "point"`);
-      if (beats.length && !beats.includes(String(s.beat || '').toLowerCase())) Er.push(`shot ${i + 1} needs "beat": one of ${beats.join(', ')}`);
+      if (beats.length && !beats.includes(String(s.beat || '').toLowerCase())) Er.push(craft(`shot ${i + 1} needs "beat": one of ${beats.join(', ')} (it has ${JSON.stringify(s.beat ?? null)})`));
       if (!DEVICES[s.device]) Er.push(`shot ${i + 1}: "device" must be one of ${Object.keys(DEVICES).join(', ')}`);
       if (!(+s.hold >= 0 && +s.hold <= 2)) s.hold = Math.max(0, Math.min(2, +s.hold || 0));
       for (const id of s.facts || []) if (!ids.has(id)) Er.push(`shot ${i + 1} uses fact "${id}", which is not in the sheet`);
@@ -663,7 +684,7 @@ export function createWriter(E) {
       else if (!top || y > top.y) top = { y, i, when: s.when };
     });
     const have = new Set(sp.shots.map(s => String(s.beat || '').toLowerCase()));
-    if (beats.length) needBeats().filter(b => !have.has(b)).forEach(b => Er.push(`no shot covers the "${b}" beat; the template requires it`));
+    if (beats.length) needBeats().filter(b => !have.has(b)).forEach(b => Er.push(craft(`no shot covers the "${b}" beat; the template requires it`)));
     const p = +sp.payoff_shot;
     if (!(p >= 2 && p <= n)) Er.push(`"payoff_shot" must be a shot from 2 to ${n} (the one that answers the question), got ${sp.payoff_shot}`);
     else if (!(sp.shots[p - 1].facts || []).includes(f.payoff)) Er.push(`the payoff shot (${p}) must use the payoff fact ${f.payoff}`);
@@ -724,7 +745,7 @@ export function createWriter(E) {
     if (shots.some(s => !Array.isArray(s.lines) || !s.lines.length)) return Er; // every problem else goes back in one round
     if (SCRIPT()) { Er.push(...verbatimErrors(shots)); }
     else {
-      Er.push(...repeatErrors(shots)); if (ONEWHY()) Er.push(...roomErrors(shots, +ck()['words per sentence'] || 0));
+      Er.push(...repeatErrors(shots)); if (ONEWHY()) Er.push(...roomErrors(shots, +ck()['words per sentence'] || 0), ...(f ? textbookErrors(shots, f, requestOf(brief)) : []));
       const first = shots[0].lines[0].text;
       // a question is no definition ("Why is a day on Venus longer than its year?" and "How big is the Sun?" were sent back as one)
       if (!/\?\s*$/.test(first) && /^((an?|the)\s+)?[\w-]+(\s+[\w-]+)?\s+(is|are|was|were|means|refers to|removes|describes|is defined as)\b/i.test(first)) Er.push(`shot 1 opens with a definition ("${first}"). Open with a hook instead (a surprising fact, a striking image or a question the viewer wants answered) and give the definition in the next line`);
@@ -758,7 +779,7 @@ export function createWriter(E) {
     // an overrun is not sent back: with thinking off M3 cannot count while rewriting the whole script (it returned the same 116 words
     // for a 102 budget twice, and a hard cap at 1.3x failed the atom run with "no usable script"), so fitWords cuts any draft to length
     const allowed = budgetFor(shots, o.cast), rate = wps(o.cast);
-    if (!SCRIPT() && total < allowed * 0.8) { const msg = `the lines total only ${total} words, so the reel would run about ${Math.round(E.padOf(shots) + total / rate)} s instead of ${seconds} s. Use ${Math.ceil(allowed * 0.85)} to ${allowed} words.`; Er.push(total < allowed * 0.7 ? msg : soft(msg)); }
+    if (!SCRIPT() && total < allowed * 0.8) { const msg = `the lines total only ${total} words, so the reel would run about ${Math.round(E.padOf(shots) + total / rate)} s instead of ${seconds} s. Use ${Math.ceil(allowed * 0.85)} to ${allowed} words.`; Er.push(total < allowed * 0.7 && !ONEWHY() ? msg : soft(msg)); }
     return Er;
   }
   // a script brief: every scripted line appears once, word for word, in order (numbers and symbols may become words)

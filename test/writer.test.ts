@@ -1078,7 +1078,7 @@ await test('one why: few steps that are each shown and explained, linked by so o
   const many = problems(good, 1);
   assert.equal(many.length, 1);
   assert.match(String(many[0]), /2 steps \(shots 3, 6 are "show"\), at most 1/);
-  assert.equal(typeof many[0], 'string', 'too many steps is refused');
+  assert.equal(typeof many[0], 'object', 'too many steps is asked for, and never ends a run');
   const all = (shots: object[]) => problems(shots).map(String).join('\n');
   assert.match(
     all([s('question'), s('show'), s('show'), s('so'), s('answer')]),
@@ -1088,6 +1088,16 @@ await test('one why: few steps that are each shown and explained, linked by so o
   assert.match(all([...good.slice(0, -1), s('answer', 'and also: more')]), /must start with "so"/);
   const facts = good.map((x, i) => ({ ...x, facts: [`f${String(i)}`] }));
   assert.match(all(facts), /uses 8 facts, at most 6/);
+  // one over is near enough: the first paid run was sent back six times for a seventh fact
+  assert.doesNotMatch(
+    all(facts.map((x, i) => (i ? x : { ...x, facts: ['f1'] }))),
+    /facts, at most/,
+  );
+  for (const two of ['heat bends it and it snaps', 'one opens, while the other shuts'])
+    assert.match(
+      stepErrors({ why: two, shots: good }, 3).map(String).join('\n'),
+      /holds two reasons/,
+    );
   assert.match(stepErrors({ shots: good }, 3).map(String).join('\n'), /the one reason/);
 });
 
@@ -1127,6 +1137,30 @@ await test('one why: the spine and script steps are told so, with fewer steps in
   assert.doesNotMatch(other.system, /spinewhy/);
   assert.match(other.user, /6 to 8 shots.*at least about 10 words a shot/);
   assert.doesNotMatch(other.user, /steps? \(/);
+});
+
+await test('one why: an answer with only soft problems costs one more request, not four', async () => {
+  const run = async (checks: Record<string, string>) => {
+    const steps: string[] = [];
+    const answers: Record<string, unknown> = {
+      facts: SHEET,
+      // nothing hard is wrong: two reasons in one sentence, links without "so", a step left alone
+      spine: { ...SPINE, why: 'atoms are small and sand is big', shots: SPINE.shots.map((s) => ({ ...s, link: 'and then', hold: 1.5 })) }, // prettier-ignore
+    };
+    await assert.rejects(
+      runWriter(answers, BRIEF, checks, {
+        m3: (step) => {
+          steps.push(step);
+          const answer = answers[step.replace(/#\d+$/, '')];
+          return answer ? Promise.resolve(JSON.stringify(answer)) : Promise.reject(new Error(step));
+        },
+      }),
+    );
+    return steps.filter((s) => s.startsWith('spine'));
+  };
+  assert.deepEqual(await run({ story: 'one why' }), ['spine#1', 'spine#2']);
+  // every other template keeps its four tries
+  assert.deepEqual(await run({}), ['spine#1', 'spine#2', 'spine#3', 'spine#4']);
 });
 
 await test('one why: the picture beat is a graph, and a chart shot pauses after every line', () => {
@@ -1171,10 +1205,17 @@ await test('one why: short sentences, no side topic, and an end in the words of 
   assert.match(
     all(
       ask,
-      s('The first one that lands in a seat changes the shape of the whole thing around it.'),
+      s('The very first one that lands in a seat changes the shape of the whole thing around it.'),
       end,
     ),
-    /has 17 words; at most 14/,
+    /has 18 words; at most 14/,
+  );
+  // 15 to 17 words are near enough
+  assert.equal(all(ask, s('The first one that lands in a seat changes the shape of the whole thing around it.'), end), ''); // prettier-ignore
+  // the viewer's own life at both ends
+  assert.match(
+    all(s('How does blood drop its oxygen?'), s('It lands.'), end),
+    /shot 1 never says "you"/,
   );
   assert.match(all(s('Blood carries oxygen.'), end), /shot 1 asks no question/);
 });

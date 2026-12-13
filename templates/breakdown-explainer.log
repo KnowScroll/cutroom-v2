@@ -71,4 +71,16 @@ sample 2, after the owner's words on sample 1 ("the look is much better; the sto
 - cut from the story: carbon dioxide, the ride through the blood, the red cell
 - result: 74.5 s, 10 shots, 156 words (2.09 a second), two steps that mirror each other (30 s in all), then the chart as a summary (13 s). Every plan, kit, asset and shot check and all seven frame gates pass; the same two audio gates fail (free voice, procedural music)
 - lesson: oxygen drawn as a chain on top of the runner read as a necklace; a round window on the thigh shows it arriving inside the muscle
-next: a run by the model on this brief and on one machine brief
+sample 3, after the review of #150; the owner approved sample 2's pace and story ("proper speed and proper explanation"), so both stay: its script and numbers are now the template's reference
+- the colour swap for a blue traveller was refused by the template's own palette check (contrast 1.6, needs 2.5) -> plum hero; a test reads every palette from the template
+- 30 and 45 s could not pass the plan step (one step, but at least 2 stops) -> the strip is left out when there are no places; tests run an obedient plan at 30, 45, 75 and 90 s
+- the plan tests showed one more trap: a hero that is one part of the brief's thing (the disc in the kettle) must name the whole in its description -> said in the plan prompt
+- the chart stood on the muscle while its dot was at the lungs -> a ground that is no place. That ground must move: a still one gave an 11.4 s gap in the alive gate and 13 s of same_view (limit 14)
+- puzzle: the hero is 360 to 440 px and whole in its half; tags clear of the hero and off the foot; "the shape changes again", as the fact sheet says
+- shorter: each rule once; 12% smaller even with the reference script and a machine example added
+- result: 74.9 s, 10 shots, 158 words (2.11 a second); every plan, kit, asset and shot check and all seven frame gates pass; the same two audio gates fail (free voice, procedural music)
+== run 20261213-180619  2026-12-13  MiniMax-M3, oxygen, 75 s, $0.093  |  ended at the plan step, nothing drawn
+- four storyboards refused; tries 3 and 4 for one shot on the other stop's background -> code now repairs it (engine/plan_repair.mjs); what it cannot repair costs the strip, not the run
+- five spines paid for over a seventh fact, four scripts over one 17-word sentence -> near misses pass, soft problems are asked for once
+- right shape, wrong voice: "lowering oxygen affinity", no viewer, two whys joined by "while", carbon dioxide back as a second topic -> cause: the request and the facts are in textbook words, the sheet's question and payoff came from them, and nothing said that facts are not wording. The prompts now say so, with this script's lines beside the approved ones; three soft checks tell the two scripts apart
+next: a run by the model on this commit, then one on a machine

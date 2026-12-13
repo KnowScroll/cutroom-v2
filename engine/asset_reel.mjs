@@ -21,6 +21,7 @@ import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, 
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
 import { orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
+import { repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
 
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
 const argv = process.argv.slice(2), flag = k => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
@@ -218,9 +219,11 @@ function checkProduction(p, story) {
   if (!D3MODE() && checks().labels === 'from narration') E.push(...carryLabelErrors(p.shots.map((q, i) => ({ lines: story.shots[i]?.lines, carry: q?.carry }))));
   const said = story.shots.flatMap(q => q.lines.map(l => l.text));
   if (EXPLAINS()) E.push(...roleErrors(p.style.palette));
-  if (EXPLAIN('journey')) E.push(...journeyErrors(p, said), ...carriedHeroErrors(p, range(checks()['hero width'])));
+  // what repairPlan could not mend is asked for once, then settled (settlePlan): neither the strip nor a chart ends a run
+  const ask = list => list.map(e => Object.assign(new String(e), { soft: true }));
+  if (EXPLAIN('journey')) E.push(...ask(journeyErrors(p, said)), ...carriedHeroErrors(p, range(checks()['hero width'])));
   if (checks()['close hero width']) E.push(...viewErrors(p));
-  if (EXPLAIN('charts')) E.push(...chartErrors(p.shots, { lines: said, facts: (story.facts || []).map(f => f.text), max: +checks()['charts at most'] || 2 }));
+  if (EXPLAIN('charts')) E.push(...ask(chartErrors(p.shots, { lines: said, facts: (story.facts || []).map(f => f.text), max: +checks()['charts at most'] || 2 })));
   for (const [id, c] of Object.entries(p.cast || {})) if (c?.asset && !ids.has(c.asset)) E.push(`cast "${id}" is shown by unknown asset "${c.asset}"`);
   E.push(...subjectErrors(p, brief, { d3: D3MODE(), supplied: SUPPLIED && !SUPPLIED.research ? SUPPLIED.facts : null }));
   if (PHOTOMODE()) E.push(...evidenceErrors(p, story));
@@ -320,14 +323,19 @@ async function productionPlan(story) {
   const script = story.shots.map((s, i) => ({ shot: i + 1, beat: s.beat, point: s.point, device: s.device, link: s.link, lines: s.lines.map((l, k) => `${k}. ${l.who}: ${l.text}`), cue: s.cue, see: s.see, ...(s.hold ? { hold_s: s.hold } : {}) }));
   const facts = (story.facts || []).map(f => `${f.id}: ${f.text}`).join('\n'), speakers = Object.keys(story.cast || {}).filter(k => k !== 'narrator');
   const messages = [{ role: 'user', content: `Brief: ${brief}\nTitle: ${story.title}${story.question ? `\nThe question the reel answers: ${story.question}\nThe answer: ${story.answer}` : ''}\nSpeakers besides the narrator: ${speakers.join(', ') || 'none'}\n\nSCRIPT (final; line numbers are the line indexes for sfx)\n${JSON.stringify(script, null, 1)}${facts ? `\n\nFACT SHEET\n${facts}` : ''}\n\nReturn only the JSON object.` }];
+  const fixes = { journey: EXPLAIN('journey'), charts: EXPLAIN('charts'), view: !!checks()['close hero width'], labels: checks().labels === 'from narration', checks: checks(), said: story.shots.flatMap(q => q.lines.map(l => l.text)), facts: (story.facts || []).map(f => f.text), max: +checks()['charts at most'] || 2 };
+  const mends = fixes.journey || fixes.charts || fixes.view; let kept = null, asked = 0;
+  const settle = p => { for (const l of settlePlan(p, fixes)) log(`plan settled: ${l}`); return mergePlan(story, p); };
   for (let a = 1; a <= 4; a++) {
     const text = await m3(`plan#${a}`, `${prompt('plan')}${D3MODE() ? `\n\n${prompt(LPMODE() ? 'plan3dlp' : 'plan3d')}` : ''}${PHOTOMODE() ? `\n\n${prompt('planphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('planexplain')}` : ''}\n\n${guide('about', 'look', 'motion', 'plan', 'sound', 'assets', 'shots')}${refBlock()}`, messages);
-    let p, E, plan = null; try { p = extractJson(text); E = checkProduction(p, story); } catch (e) { E = [e.message]; }
+    let p, E, plan = null; try { p = extractJson(text); if (mends) for (const l of repairPlan(p, story.shots, fixes)) log(`plan repaired: ${l}`); E = checkProduction(p, story); } catch (e) { E = [e.message]; }
     if (!E.length) { plan = mergePlan(story, p); if (checks().places === 'wikipedia') E = await placeErrors(plan); }
     if (!E.length) return plan;
+    if (p && E.every(e => e.soft)) { kept = p; if (++asked > 1) { log(`plan: asked once already: ${E.slice(0, 4).join('; ')}`); break; } }
     log(`plan rejected: ${E.slice(0, 4).join('; ')}`);
     messages.push({ role: 'assistant', content: text || '(empty)' }, { role: 'user', content: `Fix these problems and return the complete JSON:\n- ${E.join('\n- ')}` });
   }
+  if (kept) return settle(kept);
   throw new Error('no usable plan');
 }
 // the shots keep the script's line objects (the voice may already be attaching its clips to them)

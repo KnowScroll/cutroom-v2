@@ -161,7 +161,7 @@ async function planStep(
   }
 }
 
-await test('the plan step refuses a chart without an axis name and a small carried hero, then keeps journey, stops and chart', async () => {
+await test('the plan step asks once for a missing axis name, drops a small carried hero itself, then keeps journey, stops and chart', async () => {
   const { requests, log, saved } = await planStep(
     'Where does haemoglobin drop oxygen',
     SCRIPT,
@@ -174,7 +174,8 @@ await test('the plan step refuses a chart without an axis name and a small carri
   assert.doesNotMatch(requests[0] ?? '', /h\.graph/);
   const second = requests[1] ?? '';
   assert.match(second, /shot 4's chart has no \\"y\\" \\"name\\"/);
-  assert.match(second, /only 224 px wide: the hero is never shown small for context/);
+  assert.match(log, /plan repaired: shot 2 carried "haemoglobin" only 224 px wide .*dropped/);
+  assert.doesNotMatch(second, /224 px/);
   assert.deepEqual(saved.journey, ['LUNGS', 'BLOOD', 'MUSCLE']);
   assert.deepEqual(
     saved.shots.map((s) => s.stop),
@@ -279,3 +280,84 @@ for (const [seconds, rows, journey, hero, subject] of LENGTHS)
     assert.equal(requests.length, 1, log);
     assert.deepEqual(saved.journey, journey);
   });
+
+// the paid run that died here (20261213-180619): its recorded script through the real plan step, with the storyboards its log describes
+const RUN = new URL('./fixtures/textbook-run/script.json', import.meta.url);
+const runPlan = (change: (p: ReturnType<typeof board>) => void) => {
+  const p = board();
+  change(p);
+  return p;
+};
+function board() {
+  const base = plan('OXYGEN BOUND', 1);
+  const at = [0, 0, 1, 1, 1, 2, 2, 2, 2, 0];
+  const views = ['wide', 'middle', 'middle', 'close', 'middle', 'wide', 'close', 'middle', 'wide', 'middle']; // prettier-ignore
+  return {
+    ...base,
+    style: {
+      ...base.style,
+      backgrounds: ['lung_capillary', 'active_tissue'].map((name) => ({ name, description: name })),
+    },
+    journey: ['LUNGS', 'TISSUE'],
+    shots: at.map((stop, i) => ({
+      ...base.shots[0],
+      background: stop === 2 ? 'active_tissue' : 'lung_capillary',
+      stop,
+      view: views[i] ?? 'wide',
+      carry: [] as object[],
+      ...(i === 8 ? { chart: chart('OXYGEN BOUND') } : {}),
+    })),
+  };
+}
+const CARRIED = [{ thing: 'haemoglobin', x: 540, y: 980, scale: 1 }];
+const replay = async (...replies: object[]) =>
+  planStep(
+    'How haemoglobin catches oxygen and lets it go.',
+    JSON.parse(await readFile(RUN, 'utf8')) as object,
+    replies,
+    75,
+    ['haemoglobin', 'runner'],
+  );
+
+await test('replay: the storyboards that ended the paid run are repaired and go on after one request', async () => {
+  const tries: [string, ReturnType<typeof board>][] = [
+    [
+      'try 1',
+      runPlan((p) => {
+        Object.assign(p.shots[8] ?? {}, { stop: 0, background: 'lung_capillary' });
+        Object.assign(p.shots[7] ?? {}, { background: 'lung_capillary' });
+        for (const i of [0, 2]) Object.assign(p.shots[i] ?? {}, { carry: CARRIED });
+      }),
+    ],
+    [
+      'try 2',
+      runPlan((p) => {
+        Object.assign(p.shots[8] ?? {}, { stop: 0 });
+        Object.assign(p.shots[9] ?? {}, { background: 'active_tissue' });
+      }),
+    ],
+    [
+      'tries 3 and 4',
+      runPlan((p) => Object.assign(p.shots[8] ?? {}, { background: 'lung_capillary' })),
+    ],
+  ];
+  for (const [name, p] of tries) {
+    const { requests, log, saved } = await replay(p);
+    assert.equal(requests.length, 1, `${name}\n${log}`);
+    assert.match(log, /plan repaired: /, name);
+    assert.deepEqual(saved.journey, ['LUNGS', 'TISSUE'], name);
+    assert.doesNotMatch(log, /plan rejected|FAILED/, name);
+  }
+});
+
+await test('replay: a way that code cannot repair is asked for once, then the Reel goes on without its strip', async () => {
+  const one = runPlan((p) => {
+    p.style.backgrounds.pop();
+    for (const s of p.shots) s.background = 'lung_capillary';
+  });
+  const { requests, log, saved } = await replay(one, one);
+  assert.equal(requests.length, 2, log);
+  assert.match(requests[1] ?? '', /change \\"background\\" in shots 6, 7, 8, 9 to one that shows/);
+  assert.match(log, /plan settled: the way does not hold .*so this Reel has no strip/);
+  assert.deepEqual(saved.journey, []);
+});

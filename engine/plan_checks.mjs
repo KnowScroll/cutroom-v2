@@ -321,18 +321,19 @@ export function journeyErrors(p, lines = []) {
   if (!Array.isArray(J) || J.length > 4 || !J.every(textOf)) return ['"journey" must be a list of 2 to 4 stops in order, each one or two plain words the script says (e.g. ["LUNGS", "BLOOD", "MUSCLE"]): the engine draws them along the top. With one step, or no real places, it has one stop or is [], and no strip is drawn'];
   // under two stops there is no way to show; a Reel that walks through several places still has to name them
   const places = new Set(shots.filter(s => !s?.chart).map(s => s?.background).filter(b => b && b !== shots[0]?.background));
-  if (J.length < 2 && places.size > 2) E.push(`the Reel goes to ${places.size} places (${[...places].map(b => `"${b}"`).join(', ')}) but "journey" has ${J.length ? 'one stop' : 'none'}: name the stops the script says, or keep the step in one place`);
+  if (J.length < 2 && places.size > 2) E.push(`the Reel goes to ${places.size} places (${[...places].map(b => `"${b}"`).join(', ')}) but "journey" has ${J.length ? 'one stop' : 'none'}: give "journey" a name the script says for each of them (and each shot its "stop"), or put these shots on fewer backgrounds`);
   J.forEach(t => E.push(...wordsProblem(textOf(t), 2, 12, source, 'the stop')));
   let last = 0; const place = {};
   if (J.length) shots.forEach((s, i) => {
     const k = s?.stop; if (!Number.isInteger(k) || k < 0 || k > J.length) { E.push(`shot ${i + 1} needs "stop": the number (1 to ${J.length}) of the journey stop it happens at, or 0 for the shots before the first stop, a chart after the last one and the answer`); return; }
     if (!k) { if (last && i < shots.length - 1 && !(s.chart && shots.slice(i + 1).every(q => !q?.stop))) E.push(`shot ${i + 1} has "stop": 0 in the middle of the journey: only the shots before the first stop, a chart after the last stop and the last shot stand outside it`); return; }
-    if (k < last) E.push(`shot ${i + 1} goes back from stop ${last} to stop ${k}: the journey only goes forward`); if (k > last + 1) E.push(`shot ${i + 1} jumps from stop ${last} to stop ${k}: visit every stop in order`);
+    if (k < last) E.push(`shot ${i + 1} has "stop": ${k} ("${J[k - 1]}") after a shot at stop ${last} ("${J[last - 1]}"): the journey only goes forward, so give it ${last}${last < J.length ? ` or ${last + 1}` : ''}`); if (k > last + 1) E.push(`shot ${i + 1} has "stop": ${k} ("${J[k - 1]}"), which jumps from stop ${last} to stop ${k}: visit every stop in order, so give it ${last + 1} ("${J[last]}")`);
     last = Math.max(last, k); (place[k] = place[k] || new Set()).add(s.background);
   });
-  if (shots.length > 2 && shots[0]?.background !== shots.at(-1)?.background) E.push(`the last shot is on "${shots.at(-1)?.background}" and the first on "${shots[0]?.background}": answer the question in the place where it was asked`);
+  const on = (k, b) => shots.flatMap((s, i) => (s?.stop === k && s.background === b ? [i + 1] : [])).join(', ');
+  if (shots.length > 2 && shots[0]?.background !== shots.at(-1)?.background) E.push(`shot ${shots.length} (the last shot) is on "${shots.at(-1)?.background}" and the first on "${shots[0]?.background}": answer the question in the place where it was asked, so its "background" is "${shots[0]?.background}"`);
   if (last < J.length) E.push(`no shot happens at the stop "${J[last]}": give it a shot or take it out of the journey`);
-  for (let k = 2; k <= J.length; k++) for (const b of place[k] || []) if (place[k - 1]?.has(b)) E.push(`"${J[k - 2]}" and "${J[k - 1]}" are both on the background "${b}": the background is the place, so each stop has its own`);
+  for (let k = 2; k <= J.length; k++) for (const b of place[k] || []) if (place[k - 1]?.has(b)) E.push(`"${J[k - 2]}" and "${J[k - 1]}" are both on the background "${b}" (shots ${on(k - 1, b)} and shots ${on(k, b)}): the background is the place, so change "background" in shots ${on(k, b)} to one that shows "${J[k - 1]}", and add it to style.backgrounds if there is none`);
   return E;
 }
 // "close hero width" in a template's checks: each shot says how near we stand ("view"), so one size does not last the whole Reel. A hero

@@ -100,12 +100,12 @@ export interface Chart {
 }
 // problems with the declared charts: an axis without a name or ends, lines without a legend, words nobody says and no fact states
 export function chartErrors(
-  shots: { idea?: string; chart?: Chart }[],
+  shots: { idea?: string; chart?: Chart | undefined }[],
   opts?: { lines?: string[]; facts?: string[]; max?: number },
 ): string[];
 // problems with the journey strip: its stops, and each shot's stop number and background (template check "journey: strip")
 export function journeyErrors(
-  p: { journey?: string[]; shots: { stop?: number; background?: string }[] },
+  p: { journey?: string[]; shots: { stop?: unknown; background?: string }[] },
   lines?: string[],
 ): string[];
 // the palette names the strip, tags, boards and charts are coloured by, missing or not a hex colour

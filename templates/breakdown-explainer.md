@@ -61,7 +61,7 @@ Where this differs from the rules above, this wins.
   cold: #d3e6da, parts #a9cbb4
   wood, brick, muscle: #f58a63, lines #c94f36
   blood, warm flow: #fbc5ba, parts #e58a86
-  behind a chart: #f3ead6 and no place at all
+  behind a chart: #f3ead6, no place at all; a broad wave of #cfa365 rolls below the captions
 - Text is ink on paper or paper on ink, never on the picture itself. A line or arrow without an outline is ink, at least 8 px wide. Background things have thinner lines (4 to 5 px) or 50 to 60% opacity.
 - Below the captions (y 1560 down) the place goes on with real things in it (grass, more cells, the next gear), nothing the viewer needs.
 - Font: Nunito, weight 800 for names and 900 for boards.
