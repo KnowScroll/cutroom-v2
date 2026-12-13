@@ -3,13 +3,15 @@
 //   node engine/cost_report.mjs reels/<name>-summary.json [more summaries...]
 // Phases follow the run order: setup (reference, template pick), plan, poses, kit, assets, sprite sheet (its review and fixes), shots, then each director round
 // (its review call plus every redraw it asked for). Inside a phase: draft = first try, fix = retry after the validator
-// rejected it, craft = the self-review pass (and its repair). Prices are MiniMax-M3 list prices per million tokens;
-// on the Token Plan the same tokens come out of the plan's quota instead.
+// rejected it, craft = the self-review pass (and its repair). A call costs what the service reported for it (cost_usd), else
+// the model's list price per million tokens (engine/llm.mjs; a summary with no model is MiniMax-M3); on the MiniMax Token Plan the
+// same tokens come out of the plan's quota instead.
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export const PRICE = { in: 0.30, cached: 0.06, out: 1.20 };
-const usd = c => (c.input_tokens * PRICE.in + c.cached * PRICE.cached + c.output_tokens * PRICE.out) / 1e6;
+import { priceOfModel } from './llm.mjs';
+
+const usdOf = price => c => typeof c.cost_usd === 'number' ? c.cost_usd : (c.input_tokens * price.in + c.cached * price.cached + c.output_tokens * price.out) / 1e6;
 
 export function phases(calls) {
   let round = 0, sheet = false;
@@ -29,19 +31,22 @@ export function phases(calls) {
 }
 
 export function report(summary) {
+  const price = priceOfModel(summary.model);
+  if (!price) throw new Error(`cost report: no price known for "${summary.model}" (engine/llm.mjs)`);
+  const usd = usdOf(price);
   const rows = phases(summary.calls || []), order = [], by = {};
   const add = (k, c) => { if (!by[k]) { by[k] = { calls: 0, input: 0, cached: 0, output: 0, usd: 0, seconds: 0 }; order.push(k); } const b = by[k]; b.calls++; b.input += c.input_tokens; b.cached += c.cached; b.output += c.output_tokens; b.usd += usd(c); b.seconds += c.seconds || 0; };
   for (const c of rows) { add(c.phase, c); add(`${c.phase}|${c.kind}`, c); add('TOTAL', c); }
   const n = x => x.toLocaleString('en-US'), pad = (s, w) => String(s).padStart(w);
   const line = (label, b) => `${label.padEnd(26)}${pad(b.calls, 6)}${pad(n(b.input), 11)}${pad(n(b.cached), 11)}${pad(n(b.output), 10)}${pad(n(b.input + b.cached + b.output), 11)}${pad('$' + b.usd.toFixed(4), 10)}${pad(Math.round(b.seconds) + 's', 8)}`;
-  const out = [`${String(summary.brief).split('\n')[0].replace(/^#+\s*/, '').slice(0, 90)} |${summary.template || ''} | ${summary.film_s?.toFixed?.(1) ?? '?'} s film | ${summary.wall_s ?? '?'} s wall`,
+  const out = [`${String(summary.brief).split('\n')[0].replace(/^#+\s*/, '').slice(0, 90)} |${summary.template || ''} | ${summary.film_s?.toFixed?.(1) ?? '?'} s film | ${summary.wall_s ?? '?'} s wall${summary.model ? ` | ${summary.model}${summary.provider ? ` via ${summary.provider}` : ''}` : ''}`,
     `${'phase'.padEnd(26)}${pad('calls', 6)}${pad('input', 11)}${pad('cached in', 11)}${pad('output', 10)}${pad('all tokens', 11)}${pad('cost', 10)}${pad('M3 time', 8)}`];
   for (const k of order.filter(k => !k.includes('|') && k !== 'TOTAL')) {
     out.push(line(k, by[k]));
     for (const kind of ['draft', 'fix', 'craft', 'review']) if (by[`${k}|${kind}`] && Object.keys(by).filter(x => x.startsWith(k + '|')).length > 1) out.push(line(`  ${kind}`, by[`${k}|${kind}`]));
   }
   const speech = summary.speech_usd || 0, music = summary.music_usd || 0, a = summary.audio;
-  out.push(line('TOTAL MiniMax', by.TOTAL || { calls: 0, input: 0, cached: 0, output: 0, usd: 0, seconds: 0 }));
+  out.push(line(summary.model?.includes('/') ? 'TOTAL OpenRouter' : 'TOTAL MiniMax', by.TOTAL || { calls: 0, input: 0, cached: 0, output: 0, usd: 0, seconds: 0 }));
   out.push(`voice (${summary.voice_model || 'hexgrad/kokoro-82m'}): $${speech.toFixed(4)}    music (${a?.music?.source || 'synth'}): $${music.toFixed(4)}    reel total: $${((by.TOTAL?.usd || 0) + speech + music).toFixed(4)}    (M3 time is summed per call; calls run in parallel, so it is more than the wall time)`);
   if (a) out.push(`audio (measured): voice ${a.voice?.voice} ${a.voice?.words_per_s} w/s, pitch spread ${a.voice?.pitch_st_sd} st (gate >= 4) | music "${a.music?.title}" from ${a.music?.fit?.start}s${a.music?.shaping?.applied ? ` (level-shaped, up to +${a.music.shaping.max_lift_db}/-${a.music.shaping.max_cut_db} dB)` : ''}, fit ${a.music?.fit?.pass ?? 'n/a'} | voice over music ${a.mix?.voice_over_music_db} dB (gate 10-14), gaps +${a.mix?.music_in_gaps_db} dB (4-10), ${a.mix?.integrated_lufs} LUFS`);
   return out.join('\n');

@@ -86,7 +86,9 @@ npm run check
 
 ### Environment
 
-Keys live in a `.env` file, at the repo root or wherever `CUTROOM_ENV_FILE` points (on WSL the Windows file works, as `/mnt/c/.../.env`). Never copy keys into the repo. Needed: `MINIMAX_API_KEY`. Optional: `OPENROUTER_API_KEY`, `ELEVENLABS_API_KEY`. For `serve`: `CUTROOM_API_TOKEN`. Other variables: `CUTROOM_VAR` (state folder, default `<repo>/var`), `CUTROOM_HOST` and `CUTROOM_PORT` (default `127.0.0.1:8080`), `CUTROOM_VOICE_MODELS`, `CHROME_PATH`.
+Keys live in a `.env` file, at the repo root or wherever `CUTROOM_ENV_FILE` points (on WSL the Windows file works, as `/mnt/c/.../.env`). Never copy keys into the repo. Needed: `MINIMAX_API_KEY` (or `OPENROUTER_API_KEY` instead, when `CUTROOM_LLM_MODEL` names an OpenRouter model). Optional: `OPENROUTER_API_KEY`, `ELEVENLABS_API_KEY`. For `serve`: `CUTROOM_API_TOKEN`. Other variables: `CUTROOM_VAR` (state folder, default `<repo>/var`), `CUTROOM_HOST` and `CUTROOM_PORT` (default `127.0.0.1:8080`), `CUTROOM_VOICE_MODELS`, `CHROME_PATH`, `CUTROOM_LLM_MODEL`, `CUTROOM_LLM_PROVIDER`.
+
+The language model is MiniMax-M3 unless you choose another. `CUTROOM_LLM_MODEL=deepseek/deepseek-v4.1-flash-1017` (an id with a `/`) runs the whole job (writing, drawing, sprite sheets, reviews) on that OpenRouter model with `OPENROUTER_API_KEY`; `CUTROOM_LLM_PROVIDER=deepinfra/fp8` pins it to that provider with no fallback (a provider your OpenRouter account excludes, for example under its data-training setting, answers HTTP 404, so pick one it allows). See `docs/usage.md`.
 
 On WSL use a Linux `CUTROOM_VAR`: process ids differ between Windows and WSL, so the two must not share `var/engine.lock`.
 

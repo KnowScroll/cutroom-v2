@@ -116,13 +116,17 @@ async function job(
     originals?: string;
     log?: (line: string) => void;
     request?: JobRequest;
+    /** The language model settings (CUTROOM_LLM_MODEL, ...): the job then runs on OpenRouter with this key. */
+    llmEnv?: Record<string, string>;
   } = {},
 ): Promise<Ran> {
   const varDir = opts.varDir ?? path.join(root, `var${String(++counter)}`);
   const fake = await startFakeMiniMax(script);
   try {
     const config = parseConfig({
-      MINIMAX_API_KEY: 'test-key',
+      ...(opts.llmEnv === undefined
+        ? { MINIMAX_API_KEY: 'test-key' }
+        : { OPENROUTER_API_KEY: 'test-key', ...opts.llmEnv }),
       CUTROOM_VAR: varDir,
       CUTROOM_ENGINE: fakeEngine,
       CUTROOM_VOICE_MODELS: voices,
@@ -130,7 +134,7 @@ async function job(
     const run = await runJob({
       config,
       request: opts.request ?? { request: 'how big is the Sun' },
-      m3: createM3({ apiKey: 'test-key', endpoint: fake.url }),
+      m3: createM3({ apiKey: 'test-key', llm: config.llm, endpoint: fake.url }),
       originalsDir: opts.originals ?? originalsDir,
       engineEnv,
       ...(opts.log === undefined ? {} : { log: opts.log }),
@@ -143,6 +147,7 @@ async function job(
 
 const Invocation = z.object({
   argv: z.array(z.string()),
+  llm: z.object({ model: z.string().nullable(), provider: z.string().nullable() }).optional(),
   env: z.string().optional(),
   present: z.array(z.string()),
   notes: z.string().nullable(),
@@ -1390,6 +1395,38 @@ await test('a cut over max_seconds never ranks before one within it, whatever it
   assert.equal(bestCut([over, within])?.n, 1);
   const none = cut(3, [gate('voice_pitch', false), gate('music_fit', false)]);
   assert.equal(bestCut([none, over])?.n, 3, 'no length gate counts as within');
+});
+
+await test('an OpenRouter model is priced from the table, named in run.json and report.md, and reaches the engine (#135)', async () => {
+  const { run, dir, varDir } = await job([intake, review(true)], {}, 'heygen,minimax', {
+    llmEnv: {
+      CUTROOM_LLM_MODEL: 'deepseek/deepseek-v4.1-flash-1017',
+      CUTROOM_LLM_PROVIDER: 'deepseek',
+    },
+  });
+  assert.equal(run.status, 'done');
+  assert.deepEqual(run.llm, { model: 'deepseek/deepseek-v4.1-flash-1017', provider: 'deepseek' });
+  assert.ok(run.harness_calls.length > 0);
+  for (const c of run.harness_calls)
+    assert.ok(near(c.usd, (1000 * 0.15 + 100 * 0.6) / 1e6), c.step);
+  const saved = await readRunRecord(varDir, run.id);
+  assert.equal(saved.llm?.model, 'deepseek/deepseek-v4.1-flash-1017');
+  assert.match(
+    await readFile(path.join(dir, 'report.md'), 'utf8'),
+    /Model: deepseek\/deepseek-v4\.1-flash-1017 \(provider deepseek\)\./,
+  );
+  const first = (await invocations(dir))[0];
+  assert.deepEqual(first?.llm, {
+    model: 'deepseek/deepseek-v4.1-flash-1017',
+    provider: 'deepseek',
+  });
+});
+
+await test('the default model is MiniMax-M3 in run.json and in the engine environment (#135)', async () => {
+  const { run, dir } = await job([intake, review(true)]);
+  assert.deepEqual(run.llm, { model: 'MiniMax-M3', provider: null });
+  assert.match(await readFile(path.join(dir, 'report.md'), 'utf8'), /Model: MiniMax-M3\./);
+  assert.deepEqual((await invocations(dir))[0]?.llm, { model: 'MiniMax-M3', provider: '' });
 });
 
 await test('an original marked retired counts even when sync keeps an unmarked working copy (#136)', async () => {

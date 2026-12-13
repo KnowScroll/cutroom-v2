@@ -1,10 +1,15 @@
 import { z } from 'zod';
+import {
+  llmBody,
+  llmHeaders,
+  llmHttpError,
+  llmUsd,
+  mergeUsage,
+  resolveLlm,
+  type Llm,
+} from '../engine/llm.mjs';
 
-// Engine price, USD per million tokens (fastreel asset_reel.mjs line 20).
-export const PRICE = { in: 0.3, cached: 0.06, out: 1.2 } as const;
-
-const ENDPOINT = 'https://api.minimax.io/anthropic/v1/messages';
-const MODEL = 'MiniMax-M3';
+// The model, endpoint, price table and request body are the engine's (engine/llm.mjs): one definition for both.
 
 export type ContentBlock =
   | { type: 'text'; text: string }
@@ -31,10 +36,16 @@ export interface M3Result {
   text: string;
   usage: { input: number; cached: number; output: number; thinking: number };
   usd: number;
+  /** The provider that served the call, when the service says (OpenRouter). */
+  provider?: string;
 }
 
 export interface MiniMaxOptions {
+  /** The key of the chosen service (`llm.keyName`). */
   apiKey: string;
+  /** Default: MiniMax-M3 (CUTROOM_LLM_MODEL unset). */
+  llm?: Llm;
+  /** Replaces the service's URL (tests). */
   endpoint?: string;
   /** Waits in ms before each network-error retry (engine: 5, 15, 30, 60, 120 s). */
   retryWaitsMs?: readonly number[];
@@ -45,18 +56,26 @@ export interface MiniMaxOptions {
   log?: (line: string) => void;
 }
 
+// OpenRouter sends nulls for fields it has nothing for; a null is the same as absent (mergeUsage never lets one overwrite a number).
 const usageSchema = z.object({
-  input_tokens: z.number().optional(),
-  cache_read_input_tokens: z.number().optional(),
-  output_tokens: z.number().optional(),
-  output_tokens_details: z.object({ thinking_tokens: z.number().optional() }).optional(),
+  input_tokens: z.number().nullish(),
+  cache_read_input_tokens: z.number().nullish(),
+  output_tokens: z.number().nullish(),
+  /** OpenRouter: what the call cost, in USD. */
+  cost: z.number().nullish(),
+  output_tokens_details: z.object({ thinking_tokens: z.number().nullish() }).nullish(),
 });
 type Usage = z.infer<typeof usageSchema>;
+interface Answer {
+  text: string;
+  usage: Usage;
+  provider: string | undefined;
+}
 
 const eventSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('message_start'),
-    message: z.object({ usage: usageSchema.optional() }),
+    message: z.object({ usage: usageSchema.optional(), provider: z.string().nullish() }),
   }),
   z.object({
     type: z.literal('content_block_delta'),
@@ -70,7 +89,7 @@ const eventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('error') }),
 ]);
 
-class MiniMaxError extends Error {
+class LlmError extends Error {
   readonly retryable: boolean;
   readonly quota: boolean;
   constructor(message: string, retryable: boolean, quota: boolean) {
@@ -93,33 +112,31 @@ function errorText(e: unknown): string {
 /** Build the client. Same request body and retry semantics as the engine's m3Request, m3 and netRetry. */
 export function createM3(options: MiniMaxOptions): (req: M3Request) => Promise<M3Result> {
   const { apiKey } = options;
-  const endpoint = options.endpoint ?? ENDPOINT;
+  const llm = options.llm ?? resolveLlm({});
+  const endpoint = options.endpoint ?? llm.url;
   const waits = options.retryWaitsMs ?? [5000, 15000, 30000, 60000, 120000];
   const quotaRecheckMs = options.quotaRecheckMs ?? 600_000;
   const maxQuotaRechecks = options.maxQuotaRechecks ?? 144;
   const log = options.log ?? (() => undefined);
   const redact = (s: string) => s.split(apiKey).join('[redacted]');
 
-  async function once(body: unknown): Promise<{ text: string; usage: Usage }> {
+  async function once(body: unknown, step: string): Promise<Answer> {
     let res: Response;
     try {
       res = await fetch(endpoint, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'anthropic-version': '2023-06-01',
-        },
+        headers: llmHeaders(llm, apiKey),
         body: JSON.stringify(body),
       });
     } catch (e) {
-      throw new MiniMaxError(redact(`network error: ${errorText(e)}`), true, false);
+      throw new LlmError(redact(`network error: ${errorText(e)}`), true, false);
     }
 
     let text = '';
     let streamError = '';
     let raw = '';
-    const usage: Usage = {};
+    const merged: Record<string, unknown> = {};
+    let provider: string | undefined;
     const consume = (line: string) => {
       if (!line.startsWith('data:')) return;
       let json: unknown;
@@ -131,10 +148,12 @@ export function createM3(options: MiniMaxOptions): (req: M3Request) => Promise<M
       const ev = eventSchema.safeParse(json);
       if (!ev.success) return;
       const d = ev.data;
-      if (d.type === 'message_start') Object.assign(usage, d.message.usage);
-      else if (d.type === 'content_block_delta') {
+      if (d.type === 'message_start') {
+        mergeUsage(merged, d.message.usage);
+        provider = d.message.provider ?? provider;
+      } else if (d.type === 'content_block_delta') {
         if (d.delta.type === 'text_delta') text += d.delta.text ?? '';
-      } else if (d.type === 'message_delta') Object.assign(usage, d.usage);
+      } else if (d.type === 'message_delta') mergeUsage(merged, d.usage);
       else streamError = JSON.stringify(json);
     };
     try {
@@ -154,30 +173,31 @@ export function createM3(options: MiniMaxOptions): (req: M3Request) => Promise<M
       }
       consume(buf.trim());
     } catch (e) {
-      throw new MiniMaxError(redact(`network error: ${errorText(e)}`), true, false);
+      throw new LlmError(redact(`network error: ${errorText(e)}`), true, false);
     }
 
     const err = res.status === 200 ? streamError : raw;
-    if (res.status === 200 && err === '') return { text, usage };
-    const quota = /\b2056\b/.test(err);
-    const retryable = res.status >= 500 || res.status === 429 || res.status === 200;
-    throw new MiniMaxError(
-      redact(`MiniMax HTTP ${String(res.status)}: ${err.slice(0, 300)}`),
-      retryable,
-      quota,
-    );
+    if (res.status === 200 && err === '') {
+      const usage = usageSchema.parse(merged);
+      if (!usage.input_tokens && !usage.output_tokens) {
+        log(`${step}: the service reported no usage; this call counts as 0 tokens`);
+      }
+      return { text, usage, provider };
+    }
+    const failed = llmHttpError(llm, res.status, err);
+    throw new LlmError(redact(failed.message), failed.retryable, failed.quota);
   }
 
-  async function withRetry(body: unknown, step: string): Promise<{ text: string; usage: Usage }> {
+  async function withRetry(body: unknown, step: string): Promise<Answer> {
     let quotaRechecks = 0;
     for (let attempt = 0; ; attempt++) {
       try {
-        return await once(body);
+        return await once(body, step);
       } catch (e) {
-        if (!(e instanceof MiniMaxError)) throw e;
+        if (!(e instanceof LlmError)) throw e;
         if (e.quota && quotaRechecks++ < maxQuotaRechecks) {
           log(
-            `${step}: MiniMax Token Plan limit reached (2056); rechecking in ${String(quotaRecheckMs)} ms`,
+            `${step}: ${llm.label} Token Plan limit reached (2056); rechecking in ${String(quotaRecheckMs)} ms`,
           );
           await sleep(quotaRecheckMs);
           attempt = -1;
@@ -193,25 +213,21 @@ export function createM3(options: MiniMaxOptions): (req: M3Request) => Promise<M
 
   return async function m3(req: M3Request): Promise<M3Result> {
     const effort = req.effort ?? 'off';
-    const body = {
-      model: MODEL,
-      max_tokens: req.maxTokens ?? 64000,
-      ...(effort === 'off'
-        ? { thinking: { type: 'disabled' } }
-        : { thinking: { type: 'adaptive' }, output_config: { effort } }),
+    const body = llmBody(llm, {
+      maxTokens: req.maxTokens ?? 64000,
+      effort,
       system: req.system,
       messages: req.messages,
-      stream: true,
-    };
-    const { text, usage: u } = await withRetry(body, req.step);
+    });
+    const { text, usage: u, provider } = await withRetry(body, req.step);
     const usage = {
       input: u.input_tokens ?? 0,
       cached: u.cache_read_input_tokens ?? 0,
       output: u.output_tokens ?? 0,
       thinking: u.output_tokens_details?.thinking_tokens ?? 0,
     };
-    const usd =
-      (usage.input * PRICE.in + usage.cached * PRICE.cached + usage.output * PRICE.out) / 1e6;
-    return { text, usage, usd };
+    // the service's own figure for the call wins; the table prices input and cached tokens apart (cached is not in input)
+    const usd = llmUsd(llm, { ...usage, ...(typeof u.cost === 'number' ? { cost: u.cost } : {}) });
+    return { text, usage, usd, ...(provider === undefined ? {} : { provider }) };
   };
 }
