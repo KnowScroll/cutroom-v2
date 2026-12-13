@@ -840,7 +840,7 @@ async function main() {
     // --until stills: one still per shot at its payoff and a contact sheet, then stop: no music is bought and no video is rendered. The voice is
     // already made and cached (var/cache/voice), so the continuation takes it from there for free; the harness reads <out>-stills.json
     if (flag('--until') === 'stills') {
-      const st = await saveStills(timeline(plan), `${base}-stills`, stage), costs = report({ brief, template: TPL.name, model: LLM.model, calls }); fs.writeFileSync(`${base}-cost.txt`, costs + '\n');
+      const st = await saveStills(timeline(plan), `${base}-stills`, stage), costs = report({ brief, template: TPL.name, model: LLM.model, calls, voice_model: voiceModel(VM).id, speech_usd: +speechUsd.toFixed(5) }); fs.writeFileSync(`${base}-cost.txt`, costs + '\n');
       fs.writeFileSync(`${base}-stills.json`, JSON.stringify({ files: st.files, sheet: st.sheet, voice_model: voiceModel(VM).id, ...(calls.find(c => c.provider) ? { provider: calls.find(c => c.provider).provider } : LLM.provider ? { provider: LLM.provider } : {}), input_tokens: calls.reduce((a, c) => a + c.input_tokens, 0), cached_tokens: calls.reduce((a, c) => a + c.cached, 0), output_tokens: calls.reduce((a, c) => a + c.output_tokens, 0), llm_usd: +cost().toFixed(4), speech_usd: +speechUsd.toFixed(5), wall_s: +((performance.now() - T0) / 1000).toFixed(0) }, null, 2));
       console.log(costs); log(`stopped after the stills (--until stills): ${st.files.length} stills and the contact sheet ${st.sheet}`); return;
     }

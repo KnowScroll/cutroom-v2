@@ -33,13 +33,13 @@ node src/cli.ts make "Why is Point Nemo so remote?" --template globe-zoom-explai
 
 ### Approve the look before the video is made
 
-A reel costs most of its money after the drawing: the music and the render. To see the look first, add `--stills`. It is off by default, and the HTTP API never sets it.
+Almost all of a cut's money is spent before the video: in a recorded run $0.231 of the cut's $0.239 was spent by the time the stills exist. The render is local and free and the music is small. So stopping at the stills does not save cut 1. It saves what follows when you dislike the look: the review and the fix rounds (cut 1 is roughly 30 to 40% of a four-cut run). Add `--stills` to look first. It is off by default, and the HTTP API never sets it.
 
 ```sh
 node src/cli.ts make "How does a microwave oven actually heat your food?" --stills
 ```
 
-The run does the intake, script, voice, plan and drawing, then stops. It saves one full-size still per shot (at the cue word plus 0.8 s, the moment the review looks at; 55% of the shot when it has no cue) and a contact sheet with the shot numbers, prints their paths and the cost so far, and ends with the line to continue. No music is bought and no video is made.
+The run does the intake, script, voice, plan and drawing, then stops. It saves one full-size still per shot (at the cue word plus 0.8 s, the moment the review looks at; 55% of the shot when it has no cue) and a contact sheet with the shot numbers, prints their paths and the cost so far (the intake call included), and ends with the line to continue. No music is bought and no video is made.
 
 ```
 contact sheet: ...\runs\<id>\reel-stills\contact-sheet.jpg
@@ -55,6 +55,8 @@ node src/cli.ts continue <id>
 ```
 
 `continue` takes the script, voice, plan, kit, assets and shots from the run's checkpoints, buys the music, renders, and then the normal review and fix rounds follow. The cost so far is counted in the job's total as "earlier attempts". The voice is made before the stop (it is needed for the timing) and kept in `$CUTROOM_VAR/cache/voice`, so it costs once. If you do not like the look, start a new `make`; a waiting run costs nothing more and is left as it is.
+
+If `continue` crashes (the PC restarts, you close the window), run `continue <id>` again: it takes over its own dead run from the checkpoints, and `serve` would finish it too. If `continue` ends `failed`, that is final, like any failed job: start a new `make`. Two `continue`s on one run are refused: the second says it is already being continued.
 
 A run waiting for you has `status: waiting` and `stage: stills` (`status <id>`). It is not failed and not done, and `serve` never takes it or resumes it at start. The HTTP API shows such a run as `running` at stage `stills` and has no result for it.
 

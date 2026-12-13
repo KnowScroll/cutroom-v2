@@ -173,6 +173,9 @@ if (flag('--until') === 'stills') {
   fs.mkdirSync(stills, { recursive: true });
   const files = ['shot-01.jpg', 'shot-02.jpg'].map((f) => path.join(stills, f));
   for (const f of [...files, path.join(stills, 'contact-sheet.jpg')]) write(f, 'a still');
+  // like the engine: the asset sheets are drawn into reel-v<n>/ before the stop; no reel, timeline or audio
+  fs.mkdirSync(dir, { recursive: true });
+  write(path.join(dir, 'assets.jpg'), 'a sheet');
   write(`${out}-stills.json`, {
     files,
     sheet: path.join(stills, 'contact-sheet.jpg'),

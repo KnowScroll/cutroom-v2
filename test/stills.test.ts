@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { access, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { payoffAt, saveStills } from '../engine/stills.mjs';
 import { parseConfig } from '../src/config.ts';
 import { continueStills, runJob, type StillsWaiting } from '../src/job.ts';
+import { readLoop } from '../src/loop.ts';
 import { createM3 } from '../src/minimax.ts';
 import { drain, enqueue, startWorker, type WorkerOptions } from '../src/queue.ts';
 import { readJob, readRunRecord, runDir } from '../src/record.ts';
@@ -114,10 +115,17 @@ await test('--stills stops after the stills: files and sheet exist, no music, no
     const inv = await invocations(varDir, run.id);
     assert.equal(inv.length, 1);
     assert.ok(inv[0]?.argv.join(' ').includes('--until stills'));
-    assert.equal(await exists(path.join(run.folder, 'reel-v1')), false);
+    // only the asset sheets are drawn before the stop (as the engine does): no reel, timeline or audio
+    assert.equal(await exists(path.join(run.folder, 'reel-v1', 'assets.jpg')), true);
+    for (const f of ['reel.mp4', 'timeline.json', 'audio.json', 'plan.json']) {
+      assert.equal(await exists(path.join(run.folder, 'reel-v1', f)), false, f);
+    }
     assert.equal(await exists(path.join(run.folder, 'run.json')), false);
-    // the cost so far: the engine's calls (0.005) and its voice (0.002)
-    assert.ok(Math.abs(run.usd - 0.007) < 1e-9, String(run.usd));
+    // the cost so far: the engine's calls (0.005) and its voice (0.002), and the intake call
+    const intakeUsd =
+      (await readLoop(run.folder))?.harness_calls.reduce((a, c) => a + c.usd, 0) ?? 0;
+    assert.ok(intakeUsd > 0);
+    assert.ok(Math.abs(run.usd - (0.007 + intakeUsd)) < 1e-9, String(run.usd));
     const job = await readJob(varDir, run.id);
     assert.equal(job.status, 'waiting');
     assert.equal(job.stage, 'stills');
@@ -164,7 +172,9 @@ await test('the API shows a waiting run as running at stage stills, and has no r
 await test('continue finishes the same run from its saved work: nothing is made or bought again', async () => {
   await stopped([intake, approve], async (o, waiting) => {
     const varDir = o.config.varDir;
+    const startedBefore = (await readJob(varDir, waiting.id)).started;
     const run = await continueStills({ ...o, id: waiting.id });
+    assert.equal((await readJob(varDir, waiting.id)).started, startedBefore); // the first start is kept
     assert.equal(run.id, waiting.id);
     assert.equal(run.status, 'done');
     assert.equal(run.approved, true);
@@ -309,4 +319,93 @@ await test('the stage draws a full-size still per shot at its payoff and a numbe
   } finally {
     await stage.browser.close();
   }
+});
+
+const continueScript = path.join(import.meta.dirname, 'fixtures', 'continue.ts');
+function runContinue(
+  o: WorkerOptions,
+  endpoint: string,
+  id: string,
+): Promise<{ ok?: true | undefined; error?: string | undefined }> {
+  const child = spawn(
+    process.execPath,
+    [
+      continueScript,
+      JSON.stringify({
+        varDir: o.config.varDir,
+        engine: fakeEngine,
+        endpoint,
+        originals: originalsDir,
+        id,
+      }),
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
+  );
+  let out = '';
+  child.stdout.on('data', (d: Buffer) => {
+    out += d.toString();
+  });
+  return new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', () => {
+      try {
+        resolve(
+          z
+            .object({ ok: z.literal(true).optional(), error: z.string().optional() })
+            .parse(JSON.parse(out.trim().split('\n').at(-1) ?? '')),
+        );
+      } catch (e) {
+        reject(e instanceof Error ? e : new Error(String(e)));
+      }
+    });
+  });
+}
+
+await test('two continues started together: one finishes the run, the other is refused, the run is not failed', async () => {
+  for (let round = 0; round < 3; round++) {
+    await stopped([intake, approve, approve], async (o, waiting) => {
+      const fake = await startFakeMiniMax([approve, approve]);
+      try {
+        const both = await Promise.all([
+          runContinue(o, fake.url, waiting.id),
+          runContinue(o, fake.url, waiting.id),
+        ]);
+        assert.equal(both.filter((r) => r.ok === true).length, 1, JSON.stringify(both));
+        assert.equal(both.filter((r) => r.error !== undefined).length, 1, JSON.stringify(both));
+        const job = await readJob(o.config.varDir, waiting.id);
+        assert.equal(job.status, 'done', String(job.error));
+        assert.equal((await invocations(o.config.varDir, waiting.id)).length, 2);
+      } finally {
+        await fake.close();
+      }
+    });
+  }
+});
+
+await test('continue takes over a continued run whose process died; a live run, or one never continued, is refused', async () => {
+  await stopped([intake, approve], async (o, waiting) => {
+    const varDir = o.config.varDir;
+    const dead = spawnSync(process.execPath, ['-e', '']).pid;
+    // a continue that crashed: running, owner and claim from a dead process, the marker written
+    const jobFile = path.join(waiting.folder, 'job.json');
+    const job = JSON.parse(await readFile(jobFile, 'utf8')) as Record<string, unknown>;
+    await writeFile(
+      jobFile,
+      JSON.stringify({ ...job, status: 'running', stage: 'cut-1', owner: { pid: dead } }),
+    );
+    await writeFile(path.join(waiting.folder, 'continue.claim'), String(dead));
+    // never continued (no marker): refused
+    await assert.rejects(continueStills({ ...o, id: waiting.id }), /not waiting/);
+    await writeFile(path.join(waiting.folder, 'stills-approved.json'), '{}');
+    // a live owner: refused
+    await writeFile(
+      jobFile,
+      JSON.stringify({ ...job, status: 'running', owner: { pid: process.pid } }),
+    );
+    await assert.rejects(continueStills({ ...o, id: waiting.id }), /not waiting/);
+    await writeFile(jobFile, JSON.stringify({ ...job, status: 'running', owner: { pid: dead } }));
+    const run = await continueStills({ ...o, id: waiting.id });
+    assert.equal(run.status, 'done');
+    assert.equal((await readJob(varDir, waiting.id)).status, 'done');
+  });
 });

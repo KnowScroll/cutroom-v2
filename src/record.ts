@@ -412,7 +412,7 @@ export async function setJobStatus(
     status,
     stage: opts.stage ?? status,
     updated: t,
-    started: status === 'running' ? t : job.started,
+    started: status === 'running' ? (job.started ?? t) : job.started,
     finished: status === 'done' || status === 'failed' ? t : null,
     error: status === 'failed' ? (opts.error ?? null) : null,
     owner: status === 'running' ? { pid: process.pid } : status === 'waiting' ? null : job.owner,

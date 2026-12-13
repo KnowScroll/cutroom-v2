@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { access, readdir, readFile, writeFile } from 'node:fs/promises';
+import { access, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { numbersNotInSource } from '../engine/writer.mjs';
@@ -49,6 +49,7 @@ import {
   type FixRound,
   type HarnessCall,
   type Intake,
+  type Job,
   type JobRequest,
   type NoteTargets,
   type Review,
@@ -58,6 +59,7 @@ import {
   type VoiceSwitch,
 } from './record.ts';
 import { checkReviewLines } from './linecheck.ts';
+import { pidAlive } from './proc.ts';
 import { reviewCut } from './review.ts';
 import { readLoop, writeLoop, type LoopState } from './loop.ts';
 import {
@@ -102,7 +104,7 @@ export interface StillsWaiting {
   folder: string;
   files: string[];
   sheet: string;
-  /** Spent so far (the continuation counts it in the job's total). */
+  /** Spent so far, the intake included (the continuation counts it in the job's total). */
   usd: number;
 }
 
@@ -1070,11 +1072,13 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
             current = model;
             tried.add(model);
             await save();
+            // the whole spend so far: the engine's (run.spent) and the harness's own calls (the intake)
+            const usd = run.spent.usd + calls.reduce((a, c) => a + c.usd, 0);
             await event('engine', 'stills.ready', {
               cut: n,
               files: run.files,
               sheet: run.sheet,
-              usd: run.spent.usd,
+              usd,
             });
             await setJobStatus(varDir, id, 'waiting', { stage: 'stills' });
             log(`stills ready: ${run.sheet}`);
@@ -1084,7 +1088,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
               folder: dir,
               files: run.files,
               sheet: run.sheet,
-              usd: run.spent.usd,
+              usd,
             };
           }
           if (run.kind === 'voice_refused') {
@@ -1383,21 +1387,66 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
   return run;
 }
 
+const CONTINUE_CLAIM = 'continue.claim';
+
+/**
+ * One `continue` per run: the claim file is created with `wx`, so of two processes started together only one gets
+ * it. A claim whose process is gone (a crash) is replaced; an empty one is a writer in the middle of creating it
+ * unless it is old.
+ */
+async function claimContinue(dir: string, id: string): Promise<void> {
+  const file = path.join(dir, CONTINUE_CLAIM);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await writeFile(file, String(process.pid), { flag: 'wx' });
+      return;
+    } catch (e) {
+      if (!(e instanceof Error && 'code' in e && e.code === 'EEXIST')) throw e;
+    }
+    const owner = Number((await readFile(file, 'utf8').catch(() => '')).trim());
+    const fresh =
+      Date.now() -
+        (await stat(file).then(
+          (s) => s.mtimeMs,
+          () => 0,
+        )) <
+      10_000;
+    if ((owner > 0 && pidAlive(owner)) || (!(owner > 0) && fresh)) {
+      throw new Error(`job ${id} is already being continued by another process`);
+    }
+    await rm(file, { force: true }); // left by a process that died
+  }
+  throw new Error(`job ${id}: could not take the continue claim`);
+}
+
 /**
  * `cutroom continue <id>`: finishes a run that stopped at its stills. The marker keeps a crash from stopping it
  * there again; the engine takes the script, voice, plan, kit, assets and shots from its checkpoints and the voice
- * cache, so nothing paid for is bought again. Throws unless the job is `waiting`.
+ * cache, so nothing paid for is bought again. Only one process continues a run (the claim file), and it never takes
+ * a `running` job that is alive. Throws unless the job is `waiting`, or a continued run whose process died (then it
+ * is taken over, by the same rule the worker uses for orphans).
  */
 export async function continueStills(
   options: Omit<JobOptions, 'request' | 'jobId'> & { id: string },
 ): Promise<RunRecord> {
   const { id, ...rest } = options;
-  const job = await readJob(options.config.varDir, id);
-  if (job.status !== 'waiting') {
+  const varDir = options.config.varDir;
+  const dir = runDir(varDir, id);
+  const eligible = async (): Promise<Job> => {
+    const job = await readJob(varDir, id);
+    const died = job.status === 'running' && (job.owner === null || !pidAlive(job.owner.pid));
+    const continued = await access(path.join(dir, STILLS_APPROVED)).then(
+      () => true,
+      () => false,
+    );
+    if (job.status === 'waiting' || (died && continued)) return job;
     throw new Error(`job ${id} is ${job.status}, not waiting for its stills`);
-  }
+  };
+  await eligible();
+  await claimContinue(dir, id);
+  const job = await eligible(); // the state may have changed while the claim was taken
   await writeFile(
-    path.join(runDir(options.config.varDir, id), STILLS_APPROVED),
+    path.join(dir, STILLS_APPROVED),
     `${JSON.stringify({ approved: new Date().toISOString() })}\n`,
   );
   const run = await runJob({ ...rest, request: job.request, jobId: id });
