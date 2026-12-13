@@ -364,8 +364,8 @@ const nonBlank = (v: unknown): string | undefined =>
 
 /**
  * The review's template_patch entries, each as a usable patch or as what is wrong with it (#129). A missing, null or
- * blank `reason` is no flaw: it gets NO_REASON. A patch is unusable without a section, a text, a known op, or an `old`
- * for a replace. `old` on an append is ignored when empty.
+ * blank `reason` is no flaw: it gets NO_REASON. A patch is unusable without a section, a known op, or (append) a text,
+ * or (replace) an `old`. A replace's text may be empty: that deletes `old`. `old` on an append is ignored.
  */
 function sortPatches(raw: readonly unknown[]): { usable: unknown[]; unusable: UnusablePatch[] } {
   const usable: unknown[] = [];
@@ -381,11 +381,12 @@ function sortPatches(raw: readonly unknown[]): { usable: unknown[]; unusable: Un
     const e = entry as Record<string, unknown>;
     const op = typeof e.op === 'string' ? e.op.trim().toLowerCase() : undefined;
     const section = nonBlank(e.section);
-    const body = nonBlank(e.text);
     const old = nonBlank(e.old);
+    const body = typeof e.text === 'string' ? e.text : undefined;
     if (section === undefined) bad('has no section');
-    else if (body === undefined) bad('has no text');
-    else if (op !== 'append' && op !== 'replace') bad(`op must be "append" or "replace"`);
+    else if (op !== 'append' && op !== 'replace') bad('op must be "append" or "replace"');
+    else if (op === 'append' && nonBlank(body) === undefined) bad('is an append with no text');
+    else if (op === 'replace' && body === undefined) bad('is a replace with no text');
     else if (op === 'replace' && old === undefined) bad('is a replace without old');
     else {
       usable.push({
@@ -401,29 +402,22 @@ function sortPatches(raw: readonly unknown[]): { usable: unknown[]; unusable: Un
 }
 
 /**
- * The answer as a Review, with every note on a shot and asset of this cut. An unusable template_patch entry makes the
- * answer unusable (so it is asked again once), unless `last`: then the entry is left out of `template_patch` and kept
- * in `unusable_patches`, where it still blocks approval like any template patch (D26, #129).
+ * The answer as a Review, with every note on a shot and asset of this cut. A template_patch entry that cannot be used
+ * never makes the answer unusable and is never asked again (that would invite the model to drop a patch that blocks
+ * approval): it is left out of `template_patch` and kept in `unusable_patches`, where it still blocks approval like any
+ * template patch (D26, #129). A single entry sent as an object is read as a list of one.
  */
-function readAnswer(
-  json: string,
-  shots: number,
-  assetIds: readonly string[],
-  last: boolean,
-): Review {
+function readAnswer(json: string, shots: number, assetIds: readonly string[]): Review {
   const raw = normaliseSeverity(parseJson(json));
   let input = raw;
   if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
     const obj: Record<string, unknown> = { ...raw };
     // only this function writes unusable_patches; one the model sent is not a record of ours
     delete obj.unusable_patches;
-    if (Array.isArray(obj.template_patch)) {
-      const { usable, unusable } = sortPatches(obj.template_patch);
-      if (unusable.length > 0 && !last) {
-        throw new Error(
-          `template_patch cannot be used: ${unusable.map((u) => u.problem).join('; ')}. Each entry needs section, text and op ("append", or "replace" with the exact "old"); leave "template_patch" out when there is no usable patch`,
-        );
-      }
+    const sent: unknown = obj.template_patch;
+    const list = sent !== null && typeof sent === 'object' && !Array.isArray(sent) ? [sent] : sent;
+    if (Array.isArray(list)) {
+      const { usable, unusable } = sortPatches(list);
       obj.template_patch = usable;
       if (unusable.length > 0) obj.unusable_patches = unusable;
     }
@@ -611,7 +605,7 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
     });
     let review: Review;
     try {
-      review = readAnswer(res.text, tl.shots.length, assetIds, retried);
+      review = readAnswer(res.text, tl.shots.length, assetIds);
     } catch (e) {
       if (retried)
         throw new Error(`review of cut ${n}: no usable answer twice: ${problemOf(e)}`, {

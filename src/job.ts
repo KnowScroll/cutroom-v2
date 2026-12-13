@@ -778,7 +778,9 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
   const why = [
     patches.length > 0
       ? `${String(record.rejected_patches.length)} patch(es) rejected`
-      : 'no patch',
+      : (i.review.unusable_patches?.length ?? 0) > 0
+        ? `${String(i.review.unusable_patches?.length)} patch(es) unusable`
+        : 'no patch',
     checked.ignored.length > 0
       ? `${String(checked.ignored.length)} note(s) not usable`
       : 'no notes',

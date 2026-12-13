@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { z } from 'zod';
 import { runCut, type CutResult } from '../src/engine.ts';
 import { createM3 } from '../src/minimax.ts';
-import { mustFixNotes, type Gate, type ShippedStep } from '../src/record.ts';
+import { CutRecord, isApproved, mustFixNotes, type Gate, type ShippedStep } from '../src/record.ts';
 import { rereviewCut } from '../src/rereview.ts';
 import { reviewCut, type ReviewResult } from '../src/review.ts';
 import { startFakeMiniMax, type Step } from './fixtures/fake-minimax.ts';
@@ -638,6 +638,23 @@ await test('a fact error whose true part restates the claim is asked once more; 
   assert.equal(ok(fine.result).review.first_fact_errors, undefined, 'only kept after a re-ask');
 });
 
+const fakeRecord = {
+  n: 1,
+  dir: 'reel-v1',
+  template: 'alpha',
+  template_sha: 'a',
+  voice_model: 'heygen',
+  film_s: 1,
+  wall_s: 1,
+  engine_cost: {},
+  gates: [],
+  review: null,
+  notes_applied: null,
+  patch_applied: null,
+  engine_rejections: [],
+  credits: '',
+};
+
 // Job 6 (20261213-141647): the review twice returned template_patch entries without "reason" and the job died (#129).
 const patchOf = (o: Record<string, unknown>): Record<string, unknown> => ({
   section: 'shots',
@@ -663,55 +680,59 @@ await test('a missing, null or blank reason gets a default and the entry stays, 
   assert.equal(ok(named.result).review.template_patch?.[0]?.reason, 'edge');
 });
 
-await test('an unusable patch entry is asked once; a usable second answer is kept whole (#129)', async () => {
-  const bad = { ...valid, template_patch: [patchOf({ op: 'replace' }), patchOf({ text: ' ' })] };
-  const { result, bodies } = await review([answer(bad), answer(valid)]);
-  const r = ok(result);
-  assert.equal(bodies.length, 2);
-  const [, retry] = bodies;
-  assert.ok(retry !== undefined);
-  assert.match(
-    lastUser(retry),
-    /^Not usable: template_patch cannot be used: .*template_patch\[0\]: is a replace without old; template_patch\[1\]: has no text/s,
-  );
-  assert.equal(r.review.template_patch?.length, 1);
-  assert.equal(r.review.unusable_patches, undefined);
+await test('an unusable patch entry is never asked again: recorded at once, the rest of the review kept, never approved (#129)', async () => {
+  const P = patchOf({});
+  const cases: [string, unknown[]][] = [
+    ['replace without old', [patchOf({ op: 'replace' })]],
+    ['blank text on an append', [patchOf({ text: '' })]],
+    ['blank section', [patchOf({ section: ' ' })]],
+    ['unknown op', [patchOf({ op: 'delete' })]],
+    ['not an object', ['x']],
+    ['one usable, one not', [P, patchOf({ op: 'replace' })]],
+  ];
+  for (const [what, entries] of cases) {
+    const sent = { ...approved, template_patch: entries };
+    const { result, bodies } = await review([answer(sent)], [], cut, []);
+    const r = ok(result);
+    assert.equal(bodies.length, 1, `${what}: one call`);
+    assert.equal(r.review.approve, true, what);
+    assert.equal(r.review.unusable_patches?.length, 1, what);
+    assert.equal(r.review.template_patch?.length, entries.length - 1, what);
+    assert.deepEqual(mustFixNotes(r.review), ['template patch'], what);
+    const rec = { ...fakeRecord, review: r.review };
+    assert.equal(isApproved(CutRecord.parse(rec)), false, `${what}: not approved`);
+  }
 });
 
-await test('an entry still unusable in the second answer is left out, recorded, and still blocks approval (#129)', async () => {
-  const entries = [
-    patchOf({ reason: 'ok' }),
-    { section: 'shots', op: 'delete', text: 'x', reason: 'r' },
-    patchOf({ section: '' }),
-    'not an object',
-  ];
-  // approve true and nothing else wrong: the unusable entries alone keep the cut unapproved
-  const sent = { ...approved, template_patch: entries };
-  const { result, bodies, outDir } = await review([answer(sent), answer(sent)], [], cut, []);
-  const r = ok(result);
-  assert.equal(bodies.length, 2, 'asked once, not forever');
-  assert.equal(r.review.template_patch?.length, 1);
-  assert.equal(r.review.unusable_patches?.length, 3);
-  assert.deepEqual(r.review.unusable_patches[0]?.entry, entries[1]);
-  assert.match(r.review.unusable_patches[1]?.problem ?? '', /template_patch\[2\]: has no section/);
-  assert.equal(r.review.approve, true);
-  assert.deepEqual(mustFixNotes(r.review), ['template patch']);
-  const file = JSON.parse(await readFile(path.join(outDir, 'review-1.json'), 'utf8')) as {
-    unusable_patches: unknown[];
-  };
-  assert.equal(file.unusable_patches.length, 3);
+await test('a replace with empty text is a deletion and is usable; a single object is a list of one (#129)', async () => {
+  const del = patchOf({ op: 'replace', old: 'x', text: '' });
+  const r = ok((await review([answer({ ...valid, template_patch: [del] })])).result);
+  assert.equal(r.review.unusable_patches, undefined);
+  assert.equal(r.review.template_patch?.[0]?.text, '');
+  const one = ok((await review([answer({ ...valid, template_patch: patchOf({}) })])).result);
+  assert.equal(one.review.template_patch?.length, 1);
+  assert.equal(one.review.unusable_patches, undefined);
+});
 
-  // only unusable entries, no usable one: still a template patch for approval
-  const only = { ...approved, template_patch: [entries[1]] };
-  const o = ok((await review([answer(only), answer(only)], [], cut, [])).result);
-  assert.deepEqual(o.review.template_patch, []);
-  assert.deepEqual(mustFixNotes(o.review), ['template patch']);
-  // the model cannot send the record itself
-  const forged = { ...approved, unusable_patches: [] };
+await test('a patch entry does not use the one retry: a later flaw is still asked once and the patch record is kept (#129)', async () => {
+  const bad = { ...approved, template_patch: [patchOf({ op: 'replace' })] };
+  const broken = '{"approve": tru';
+  const q = await review([
+    answer({ ...valid, template_patch: [patchOf({ op: 'replace' })] }),
+    { kind: 'stream', chunks: [broken], usage },
+  ]);
+  const r = ok(q.result);
   assert.equal(
-    ok((await review([answer(forged)], [], cut, [])).result).review.unusable_patches,
-    undefined,
+    q.bodies.length,
+    1,
+    'accepted on the first answer, as base accepted a replace without old',
   );
+  assert.equal(r.review.unusable_patches?.length, 1);
+  // another flaw on the first answer still gets its retry; the second answer's own patch entries are recorded
+  const flawed = { ...bad, scores: { ...bad.scores, hook: 9 } };
+  const t = ok((await review([answer(flawed), answer(bad)], [], cut, [])).result);
+  assert.equal(t.review.unusable_patches?.length, 1);
+  assert.deepEqual(mustFixNotes(t.review), ['template patch']);
 });
 
 await test('a malformed approve, scores, notes or fact_errors is still refused, even beside a tolerated patch (#129)', async () => {

@@ -1422,13 +1422,13 @@ await test("job 6's error shape (patches with no reason, twice) goes on to a fix
   assert.equal(run.approved, true);
 });
 
-await test('patch entries still unusable after one ask are recorded and the fix round goes on with the notes, the cut staying unapproved (#129)', async () => {
+await test('patch entries that cannot be used are recorded at once and the fix round goes on with the notes, the cut staying unapproved (#129)', async () => {
   const bad = rawAnswer(false, [BROKEN_ENTRY]);
-  const { run, varDir } = await job([intake, bad, bad, review(true)]);
+  const { run, varDir } = await job([intake, bad, review(true)]);
   assert.equal(run.status, 'done', run.error ?? '');
   assert.deepEqual(
     run.harness_calls.map((c) => c.step),
-    ['intake', 'review-1', 'review-1', 'review-2'],
+    ['intake', 'review-1', 'review-2'],
   );
   assert.equal(run.cuts[0]?.review?.unusable_patches?.length, 1);
   assert.equal(run.cuts[0].review.template_patch?.length, 0);
@@ -1440,10 +1440,11 @@ await test('patch entries still unusable after one ask are recorded and the fix 
 
 await test('an approve with only unusable patch entries is not approved, and tolerance approves nothing (#129)', async () => {
   const bad = rawAnswer(true, [BROKEN_ENTRY]);
-  const { run, dir } = await job([intake, bad, bad, bad, bad, bad, bad]);
+  const { run, dir } = await job([intake, bad]);
   assert.equal(run.status, 'done', run.error ?? '');
   assert.equal(run.cuts[0]?.review?.approve, true);
   assert.deepEqual(run.cuts[0].review.unusable_patches?.length, 1);
   assert.equal(run.approved, false);
+  assert.match(run.loop_end, /1 patch\(es\) unusable/);
   assert.match(await readFile(path.join(dir, 'report.md'), 'utf8'), /could not be used/);
 });
