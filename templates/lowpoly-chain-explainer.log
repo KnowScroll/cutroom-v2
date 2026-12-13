@@ -51,3 +51,4 @@ The rewrite worked: one missile per frame (the previous flies out, the next glid
 - The comparison had a 4th box for the twist's problem ("PLASMA WAKE") and the header took a 4th letter (B·C·H·P) -> boxes and letters only for the things named in the hook and link shots.
 - An extra link after the comparison repeated the cruise missile; the payoff line was vague ("you get one clear distinction") -> N + 3 shots in a fixed order (hook, links, twist, payoff, loop); the takeaway must be concrete and true.
 - The hook's first frame showed an empty header plate and "B · ·" placeholder dots -> the header (plate and letter together) only from the naming word.
+- Retired from automatic choice (#136, owner decision 2026-12-13): the look is not good enough. `retired: yes` under ## checks keeps intake and the intake round from offering or picking it; naming it with --template or the order's template still works, and old runs resume.

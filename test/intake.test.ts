@@ -79,8 +79,8 @@ async function run(
 await test('lists templates with their about, skipping _base', async () => {
   const list = await listTemplates(await setup());
   assert.deepEqual(list, [
-    { name: 'alpha', about: 'Alpha is for sizes.' },
-    { name: 'beta-two', about: 'Beta is for history.\nSecond line.' },
+    { name: 'alpha', about: 'Alpha is for sizes.', retired: false },
+    { name: 'beta-two', about: 'Beta is for history.\nSecond line.', retired: false },
   ]);
 });
 
@@ -338,4 +338,75 @@ await test('an excluded template is left out of the list, the review says why, a
     /review found that template cannot show this request's subject: it draws only the Earth/,
   );
   assert.match(JSON.stringify(requests[1]?.body), /unknown template \\"globe\\"/);
+});
+
+// #136: a template marked `retired: yes` under ## checks is never offered or picked by intake
+async function withRetired(): Promise<string> {
+  const dir = await setup();
+  await writeFile(
+    path.join(dir, 'old-one.md'),
+    '# old\n\n## about\nOld is for sizes and the Sun.\n\n## checks\nretired: yes\nshots: 6-9\n',
+  );
+  return dir;
+}
+const oldAnswer = { ...base, template: 'old-one', covers: 'Old is for sizes' };
+
+await test('a retired template is listed with its mark but absent from the intake prompt', async () => {
+  const dir = await withRetired();
+  assert.equal((await listTemplates(dir)).find((t) => t.name === 'old-one')?.retired, true);
+  const { result, requests } = await run([answer(base)], {}, dir);
+  assert.ok(!(result instanceof Error));
+  const body = JSON.stringify(requests[0]?.body);
+  assert.ok(!body.includes('old-one') && !body.includes('Old is for sizes'));
+  assert.ok(body.includes('### alpha'));
+});
+
+await test('a model answer naming a retired template is refused like an unknown name', async () => {
+  const dir = await withRetired();
+  const retried = await run([answer(oldAnswer), answer(base)], {}, dir);
+  assert.ok(!(retried.result instanceof Error));
+  assert.equal(retried.result.intake.template, 'alpha');
+  assert.equal(retried.requests.length, 2);
+  const failed = await run([answer(oldAnswer)], {}, dir);
+  assert.ok(
+    failed.result instanceof Error && /unknown template "old-one"/.test(failed.result.message),
+  );
+});
+
+await test('the intake round leaves a retired template out too', async () => {
+  const dir = await withRetired();
+  const { result, requests } = await run(
+    [answer(beta)],
+    { exclude: { template: 'alpha', why: 'shows only sizes' } },
+    dir,
+  );
+  assert.ok(!(result instanceof Error));
+  assert.equal(result.intake.template, 'beta-two');
+  const body = JSON.stringify(requests[0]?.body);
+  assert.ok(!body.includes('old-one') && !body.includes('Alpha is for sizes'));
+});
+
+await test('an explicitly named retired template still works', async () => {
+  const dir = await withRetired();
+  const { result, requests } = await run([answer(oldAnswer)], { template: 'old-one' }, dir);
+  assert.ok(!(result instanceof Error));
+  assert.equal(result.intake.template, 'old-one');
+  assert.ok(JSON.stringify(requests[0]?.body).includes('The caller chose the template'));
+});
+
+await test('when every template is retired intake says so, without a model call', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'intake-retired-'));
+  await writeFile(
+    path.join(dir, 'only.md'),
+    '# only\n\n## about\nOnly is for sizes.\n\n## checks\nretired: yes\n',
+  );
+  const { result, requests } = await run([answer(base)], {}, dir);
+  assert.ok(result instanceof Error && /every template is retired/.test(result.message));
+  assert.equal(requests.length, 0);
+});
+
+await test('the real mirror-parable and lowpoly-chain-explainer are retired', async () => {
+  const list = await listTemplates(path.join(import.meta.dirname, '..', 'templates'));
+  const retired = list.filter((t) => t.retired).map((t) => t.name);
+  assert.deepEqual(retired, ['lowpoly-chain-explainer', 'mirror-parable']);
 });

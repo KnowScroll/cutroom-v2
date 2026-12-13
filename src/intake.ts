@@ -24,6 +24,8 @@ const PROMPT_FILE = new URL('./prompts/intake.txt', import.meta.url);
 export interface TemplateAbout {
   name: string;
   about: string;
+  /** `retired: yes` under `## checks`: intake never offers or picks it; naming it still works (design §6.2). */
+  retired: boolean;
 }
 
 export interface IntakeInput {
@@ -48,7 +50,15 @@ export interface IntakeResult {
   usd: number;
 }
 
-/** Every `<name>.md` in the folder except `_base.md`, with the text of its `## about` section. */
+// the engine reads `## checks` as "key: value" lines (asset_reel.mjs); this is the same line shape, for the one key intake needs
+function isRetired(text: string): boolean {
+  const m = /^## checks[ \t]*\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text);
+  return (m?.[1] ?? '')
+    .split(/\r?\n/)
+    .some((l) => /^\s*-?\s*retired\s*:\s*(yes|true)\s*$/i.test(l));
+}
+
+/** Every `<name>.md` in the folder except `_base.md`, with its `## about` text and its retired mark. */
 export async function listTemplates(dir: string): Promise<TemplateAbout[]> {
   const files = (await readdir(dir)).filter((f) => f.endsWith('.md') && !f.startsWith('_')).sort();
   const out: TemplateAbout[] = [];
@@ -57,7 +67,7 @@ export async function listTemplates(dir: string): Promise<TemplateAbout[]> {
     const m = /^## about[ \t]*\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text);
     const about = m?.[1]?.trim();
     if (about === undefined || about === '') throw new Error(`${file}: no "## about" section`);
-    out.push({ name: file.slice(0, -3), about });
+    out.push({ name: file.slice(0, -3), about, retired: isRetired(text) });
   }
   if (out.length === 0) throw new Error(`no templates in ${dir}`);
   return out;
@@ -108,12 +118,20 @@ function parseModelJson(text: string): unknown {
  */
 export async function runIntake(input: IntakeInput): Promise<IntakeResult> {
   const excluded = input.exclude?.template;
-  const templates = (await listTemplates(input.templatesDir)).filter((t) => t.name !== excluded);
-  if (templates.length === 0) throw new Error(`no template left besides "${String(excluded)}"`);
-  const names = templates.map((t) => t.name);
-  if (input.template !== undefined && !names.includes(input.template)) {
+  const all = (await listTemplates(input.templatesDir)).filter((t) => t.name !== excluded);
+  // a retired template is never offered or picked, unless the caller named it
+  const templates = all.filter((t) => !t.retired || t.name === input.template);
+  if (input.template !== undefined && !templates.some((t) => t.name === input.template)) {
     throw new Error(`unknown template "${input.template}"`);
   }
+  if (templates.length === 0) {
+    throw new Error(
+      all.length === 0
+        ? `no template left besides "${String(excluded)}"`
+        : 'every template is retired (retired: yes under ## checks): intake has none to choose from; name one with --template or the order\'s "template"',
+    );
+  }
+  const names = templates.map((t) => t.name);
 
   const system = await readFile(PROMPT_FILE, 'utf8');
   const list = templates.map((t) => `### ${t.name}\n${t.about}`).join('\n\n');
