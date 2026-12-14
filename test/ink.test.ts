@@ -221,3 +221,63 @@ await test('#166: the draws-nothing watch runs for a template without "drawing: 
 
 await ink.close();
 await plain.close();
+
+// cutroom-v2 #176 (run 20261214-173809, shot 4): kit.title(..., {color: 'ink'}) drew pale text on a pale panel because the option was
+// read as a colour name nobody resolved. Both spellings now work, a palette name or a colour, and the stage refuses text that is
+// drawn in almost the colour of what is right behind it.
+import { validateShot } from './fixtures/stage.ts';
+const fresh = await openStage();
+await fresh.page.evaluate('window.useInk()');
+const GROUND = kit("ctx.fillStyle = '#fffaf0'; ctx.fillRect(0, 0, h.W, h.H);");
+const look = async (inner: string) =>
+  (
+    await validateShot(fresh, {
+      kit: GROUND,
+      code: `function draw(ctx, lt, sh, h, kit) { kit.bg(ctx, lt, 'place'); ${inner} }`,
+    })
+  ).errors.filter((e) => /almost the same colour/.test(e));
+
+await test('ink: color and colour both set a text and a panel, as a palette name or a colour', async () => {
+  for (const opt of ['color', 'colour']) {
+    // ink on paper reads, whichever way it is spelled
+    assert.deepEqual(await look(`kit.title(ctx, 'SHAPE CHANGES', 540, 800, { size: 60, ${opt}: 'ink' });`), [], opt); // prettier-ignore
+    assert.deepEqual(await look(`kit.title(ctx, 'SHAPE CHANGES', 540, 800, { size: 60, ${opt}: '#1d1a4a' });`), [], opt); // prettier-ignore
+  }
+  // a pale text on the pale ground is refused, and the message names the text and its colour
+  for (const opt of ['color', 'colour']) {
+    const e = await look(`kit.title(ctx, 'SHAPE CHANGES', 540, 800, { size: 60, ${opt}: 'paper' });`);
+    assert.equal(e.length, 1, opt);
+    assert.match(e[0] ?? '', /text "SHAPE CHANGES" is drawn in #fffaf0 on a background of almost the same colour/);
+  }
+  // a panel takes the colour too (either spelling): paper words on a paper panel are refused, on an ink panel they read
+  const onPanel = (o: string) => look(`kit.panel(ctx, 200, 700, 680, 200, ${o}); kit.title(ctx, 'ON PANEL', 540, 800, { size: 60, color: 'paper' });`); // prettier-ignore
+  assert.equal((await onPanel('{}')).length, 1);
+  assert.deepEqual(await onPanel("{ colour: 'ink' }"), []);
+  assert.deepEqual(await onPanel("{ color: 'ink' }"), []);
+});
+
+await test('ink: the contrast check leaves fades, outlines, shadows and the engine\'s captions alone', async () => {
+  // a fade in: the text is not yet fully shown
+  assert.deepEqual(await look("kit.title(ctx, 'FADING', 540, 800, { size: 60, color: 'paper', k: 0.05 });"), []);
+  // pale text with a dark outline drawn round it
+  assert.deepEqual(
+    await look(
+      "ctx.font = kit.font(60, 900); ctx.textAlign = 'center'; ctx.lineWidth = 10; ctx.strokeStyle = '#111111'; ctx.strokeText('OUTLINED', 540, 800); ctx.fillStyle = '#fffaf0'; ctx.fillText('OUTLINED', 540, 800);",
+    ),
+    [],
+  );
+  // pale text with a dark shadow
+  assert.deepEqual(
+    await look(
+      "ctx.font = kit.font(60, 900); ctx.textAlign = 'center'; ctx.shadowColor = '#111111'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 4; ctx.fillStyle = '#fffaf0'; ctx.fillText('SHADOWED', 540, 800);",
+    ),
+    [],
+  );
+  // a shadow in the colour of the text is no help
+  assert.equal(
+    (await look("ctx.font = kit.font(60, 900); ctx.textAlign = 'center'; ctx.shadowColor = '#fffaf0'; ctx.shadowBlur = 8; ctx.fillStyle = '#fffaf0'; ctx.fillText('SAME', 540, 800);")).length, // prettier-ignore
+    1,
+  );
+});
+
+await fresh.close();

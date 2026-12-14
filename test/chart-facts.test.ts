@@ -7,6 +7,8 @@ import {
   chartSentences,
   contradiction,
   directionOf,
+  dotMove,
+  judgeInput,
   judgedRight,
   keptChart,
   readVerdicts,
@@ -166,13 +168,13 @@ await test('a verdict needs a quote that is really in the lines or the facts: wi
   const made = judge(WRONG, { 1: 'false', 2: 'false' }, 'a sentence nobody wrote anywhere');
   assert.deepEqual(
     made.map((q) => q.verdict),
-    ['unknown', 'unknown', 'unknown'],
+    ['unknown', 'unknown', 'unknown', 'unknown'], // the places, the height, the curve and the dot
   );
   assert.equal(settleChart(WRONG, made).action, 'keep');
   assert.equal(judge(WRONG, { 1: 'false' }, 'high')[0]?.verdict, 'unknown'); // too short to be a quote
   assert.deepEqual(
     readVerdicts('nonsense', chartClaims(WRONG), src).map((q) => q.verdict),
-    ['unknown', 'unknown', 'unknown'],
+    ['unknown', 'unknown', 'unknown', 'unknown'],
   );
 });
 
@@ -270,7 +272,7 @@ await test('a chart is judged right only when the order of its places was confir
     judgedRight(claims.map((q, i) => ({ n: i + 1, kind: q.kind, sentence: q.text, verdict: verdicts[i] ?? 'unknown', quote: '', say: '' }))); // prettier-ignore
   assert.deepEqual(
     claims.map((q) => q.kind),
-    ['x', 'y', 'curve'],
+    ['x', 'y', 'curve', 'dot'],
   );
   assert.equal(right('unknown', 'unknown', 'true'), false);
   assert.equal(right('true', 'unknown', 'true'), true);
@@ -278,4 +280,74 @@ await test('a chart is judged right only when the order of its places was confir
   // without places the curve is all the chart says
   const curve = claims.filter((q) => q.kind === 'curve');
   assert.equal(judgedRight(curve.map((q) => ({ n: 1, kind: q.kind, sentence: q.text, verdict: 'true', quote: '', say: '' }))), true); // prettier-ignore
+});
+
+// cutroom-v2 #176: run 20261214-173809 shot 9. The shot says that more carbon dioxide makes haemoglobin let go of oxygen, and the dot
+// climbed from EMPTY to FULL. The dot's move is put in words by code from the places, the line and the axis ends.
+const SHOT9 = {
+  x: {
+    name: 'OXYGEN PRESSURE',
+    low: 'NONE',
+    high: 'FULL',
+    places: [
+      { name: 'NONE', at: 0.1 },
+      { name: 'FULL', at: 0.9 },
+    ],
+  },
+  y: { name: 'HOW FULL', low: 'EMPTY', high: 'FULL' },
+  lines: [{ name: '', shape: 's-curve', mid: 0.5 }],
+  dot: 'haemoglobin',
+} satisfies Chart;
+const SHOT9_LINES = [
+  'This curve shows oxygen filling haemoglobin. More carbon dioxide makes it release oxygen more easily.',
+];
+
+await test('chart #176: the dot\'s move is told in words, from the places, the line and the axis ends', () => {
+  assert.deepEqual(dotMove(SHOT9), {
+    dot: 'haemoglobin',
+    Y: 'HOW FULL',
+    from: 'NONE',
+    to: 'FULL',
+    start: 'EMPTY',
+    end: 'FULL',
+  });
+  const dot = chartClaims(SHOT9).find((q) => q.kind === 'dot');
+  assert.match(
+    dot?.text ?? '',
+    /the dot \(haemoglobin\) starts at NONE, where HOW FULL is EMPTY, and ends at FULL, where HOW FULL is FULL\./,
+  );
+  // another chart tells its own values: a falling line over two places, and a middle height
+  const fall = { ...SHOT9, y: { name: 'SPEED', low: 'SLOW', high: 'FAST' }, lines: [{ shape: 'fall' }], dot: 'the car' };
+  assert.match(
+    chartClaims(fall).find((q) => q.kind === 'dot')?.text ?? '',
+    /starts at NONE, where SPEED is FAST, and ends at FULL, where SPEED is SLOW\./,
+  );
+  // no dot, one place, two lines, or no change in height: nothing to say about a move
+  assert.equal(dotMove({ ...SHOT9, dot: '' }), null);
+  assert.equal(dotMove({ ...SHOT9, x: { ...SHOT9.x, places: [{ name: 'A', at: 0.5 }] } }), null);
+  assert.equal(dotMove({ ...SHOT9, lines: [{ shape: 'rise' }, { shape: 'fall' }] }), null);
+  assert.equal(dotMove({ ...SHOT9, lines: [{ points: [[0, 0.5], [1, 0.5]] }] }), null);
+});
+
+await test('chart #176: the judge gets the shot\'s own lines, and a no about where the dot ends is a false verdict that drops the chart', () => {
+  const { claims, user } = judgeInput(SHOT9, { lines: SHOT9_LINES, facts: FACTS, shot: SHOT9_LINES });
+  assert.match(user, /THIS SHOT'S OWN LINES[^\n]*\n- This curve shows oxygen filling haemoglobin\./);
+  assert.ok(claims.some((q) => q.kind === 'dot'));
+  assert.doesNotMatch(judgeInput(SHOT9, { lines: SHOT9_LINES, facts: FACTS }).user, /OWN LINES/);
+  const quote = 'More carbon dioxide makes it release oxygen more easily';
+  const checks = readVerdicts(
+    { checks: claims.map((q, i) => ({ n: i + 1, verdict: q.kind === 'dot' ? 'false' : 'true', quote, say: 'it ends EMPTY' })) },
+    claims,
+    { lines: SHOT9_LINES, facts: FACTS },
+  );
+  assert.equal(judgedRight(checks), false);
+  const settled = settleChart(SHOT9, checks);
+  assert.equal(settled.action, 'drop'); // a false dot is no order of places to swap
+  assert.match(contradiction(9, SHOT9, checks), /the dot \(haemoglobin\) starts at NONE.* is false: it ends EMPTY/);
+});
+
+await test('chart #176: a judge answered twice in a form nobody can read drops the chart like a false one', () => {
+  const none = Object.assign(readVerdicts({}, chartClaims(SHOT9), src), { unreadable: true });
+  assert.equal(settleChart(SHOT9, none).action, 'drop');
+  assert.match(contradiction(9, SHOT9, none), /could not be checked against the script/);
 });

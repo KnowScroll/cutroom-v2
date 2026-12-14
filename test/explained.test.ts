@@ -71,6 +71,15 @@ await test('plan: an axis without a name or an end, lines without names and a ch
   assert.match(two.join('\n'), /2 shots have a chart, at most 1/);
 });
 
+await test('plan: a place named like an end of the bottom axis says nothing and is refused (#176)', () => {
+  const echo: Chart = {
+    ...CHART,
+    x: { name: 'OXYGEN AROUND', low: 'LOW', high: 'HIGH', places: [{ name: 'low', at: 0.2 }, { name: 'LUNGS', at: 0.77 }] }, // prettier-ignore
+  };
+  assert.match(plan(echo).join('\n'), /the place "low" only repeats the low end of the bottom axis/);
+  assert.deepEqual(plan(CHART), []);
+});
+
 await test('plan: chart text is no way round the narration: unsaid words and unstated numbers are refused, facts count as said', () => {
   const jargon: Chart = { ...CHART, x: { name: 'PARTIAL PRESSURE', low: 'LOW', high: 'HIGH' } };
   assert.match(plan(jargon).join('\n'), /uses the words "partial", "pressure", which the Reel/);

@@ -371,7 +371,7 @@ async function judgeChart(chart, src) {
     let raw = null, failed = false;
     for (let t = 1; t <= 2 && raw == null && !failed; t++) {
       let said; try { said = await m3(`chart-judge#${CJ.size + 1}${t > 1 ? 'b' : ''}`, prompt('chartjudge'), [{ role: 'user', content: user }], 4000); } catch (e) { if (e.fatal) throw e; log(`chart judge: no usable answer (${String(e.message).slice(0, 80)}), the chart is kept`); failed = true; break; }
-      try { raw = extractJson(said); } catch (e) { log(`chart judge: the answer could not be read (${String(e.message).slice(0, 80)})${t < 2 ? ', asking once more' : ''}`); }
+      try { raw = extractJson(said); if (!raw || !Array.isArray(raw.checks)) throw new Error('no "checks" list'); } catch (e) { raw = null; log(`chart judge: the answer could not be read (${String(e.message).slice(0, 80)})${t < 2 ? ', asking once more' : ''}`); }
     }
     checks = readVerdicts(raw || {}, claims, src); if (raw == null && !failed) checks.unreadable = true;
     log(`chart judge: ${checks.map(q => q.verdict).join(', ')} for ${claims.length} sentence${claims.length > 1 ? 's' : ''}${checks.filter(q => q.verdict === 'false').map(q => `; false: ${q.sentence.slice(0, 90)} (${q.quote.slice(0, 80)})`).join('')}`);

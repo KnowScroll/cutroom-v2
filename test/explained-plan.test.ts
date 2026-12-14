@@ -549,6 +549,22 @@ await test('chart: a wrong chart that stays wrong is swapped, and the swapped ch
   assert.equal(back.ok, null);
 });
 
+await test('chart #176: an answer nobody can read is asked for once more; unreadable twice, the chart goes like a false one', async () => {
+  // run 20261214-173809: chart-judge#1 answered with broken JSON and the chart was kept unjudged
+  const unreadable = { note: 'no checks here' };
+  const again = await chartRun([withChart(RIGHT), unreadable, verdicts('true', 'true', 'true')]);
+  assert.equal(again.requests.length, 3, again.log); // plan, judge, the same judge asked once more
+  assert.match(again.log, /the answer could not be read.*asking once more/);
+  assert.deepEqual(chartOf(again.saved)?.x?.places, RIGHT.x?.places);
+  assert.deepEqual((again.ok?.chart as Chart).x?.places, RIGHT.x?.places);
+  const never = await chartRun([withChart(RIGHT), unreadable, unreadable, withChart(RIGHT)]);
+  assert.equal(never.requests.length, 4, never.log); // plan, judge, judge again, plan sent back once
+  assert.match(never.requests[3] ?? '', /could not be checked against the script and the facts/);
+  assert.equal(chartOf(never.saved), undefined, never.log);
+  assert.equal(never.ok, null);
+  assert.match(never.log, /plan settled: shot 9's chart contradicts the facts .*so the thing itself is shown/);
+});
+
 await test('chart: a reviewer who found a chart wrong is heard by the next plan, whatever else it keeps', async () => {
   const seeded = {
     'chart-wrong.json': JSON.stringify({

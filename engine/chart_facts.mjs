@@ -71,14 +71,14 @@ export function chartClaims(chart) {
       const st = stretch(one, a.at, b.at); if (st) out.push({ kind: 'curve', text: `On the chart, between ${an} and ${bn} the line goes ${st === 'up' ? `up toward ${yhi}` : `down toward ${ylo}`}.` });
     }
   }
-  const mv = dotMove(c);
-  if (mv) out.push({ kind: 'dot', text: `On the chart, the dot (${mv.dot}) starts at ${mv.from}, where ${mv.Y} is ${mv.start}, and ends at ${mv.to}, where ${mv.Y} is ${mv.end}. What the shot shows last is the dot at ${mv.to}, with ${mv.Y} ${mv.end}.` });
   lines.forEach(l => {
     const d = directionOf(l);
     if (d === 'up') out.push({ kind: 'curve', text: said(l, `On the chart, the line goes from ${ylo} toward ${yhi} as it goes from ${lo} toward ${hi} (${Y} against ${X})`) + '.' });
     else if (d === 'down') out.push({ kind: 'curve', text: said(l, `On the chart, the line goes from ${yhi} toward ${ylo} as it goes from ${lo} toward ${hi} (${Y} against ${X})`) + '.' });
     else if (d === 'hump') out.push({ kind: 'curve', text: said(l, `On the chart, the line first goes up toward ${yhi} and then comes down again as it goes from ${lo} toward ${hi} (${Y} against ${X})`) + '.' });
   });
+  const mv = dotMove(c);
+  if (mv) out.push({ kind: 'dot', text: `On the chart, the dot (${mv.dot}) starts at ${mv.from}, where ${mv.Y} is ${mv.start}, and ends at ${mv.to}, where ${mv.Y} is ${mv.end}. What the shot shows last is the dot at ${mv.to}, with ${mv.Y} ${mv.end}.` });
   return out;
 }
 export const chartSentences = chart => chartClaims(chart).map(q => q.text);
