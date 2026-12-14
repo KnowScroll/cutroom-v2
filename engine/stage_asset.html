@@ -987,7 +987,7 @@ function trackThing(id, u, sig) { // u = the drawn box in the canvas's own units
 }
 function tagAt(text, x, y, o) { // kit.tag when the kit has one, else a plain pill; the label is linked to its thing
   const k = o.k; if (k != null && k < 0) return;
-  if (KIT && KIT.tag) { KIT.tag(ctx, text, x, y, { color: o.color, k, align: o.align || 'center', size: o.size || 42 }); return; }
+  if (KIT && KIT.tag) { KIT.tag(ctx, text, x, y, { color: o.color == null ? undefined : pal(o.color, undefined), k, align: o.align || 'center', size: o.size || 42 }); return; }
   ctx.save(); const size = o.size || 42; ctx.font = `700 ${size}px sans-serif`; const w = ctx.measureText(text).width + size * 1.24, hh = size * 1.62, x0 = clamp(x - w / 2, 60, W - 60 - w);
   ctx.fillStyle = pal(o.color, '#8d7eff'); ctx.beginPath(); ctx.roundRect(x0, y - hh / 2, w, hh, hh * 0.27); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x0 + w / 2, y); ctx.restore();
 }
@@ -1029,10 +1029,11 @@ function water(...args) {
   const o0 = withoutCtx(args)[0], o = o0 && typeof o0 === 'object' ? o0 : {}, x0 = o.x ?? 80, y0 = o.y ?? 760, w = o.w ?? 920, hh = o.h ?? 520, lt = +o.lt || 0, level = clamp(o.level ?? 0.6), bot = y0 + hh;
   const wc = pal(o.color, '#2f7fe8'), fc = pal(o.floorColor, '#7c66d9'), amp = 0.016 * hh, kind = ['flat', 'shelf', 'slope'].includes(o.floor) ? o.floor : 'flat', waves = (Array.isArray(o.waves) ? o.waves : []).filter(v => v && Number.isFinite(+v.at));
   const floor = f => (kind === 'flat' ? bot - 0.12 * hh : kind === 'shelf' ? bot - 0.12 * hh - 0.34 * hh * clamp((f - 0.45) / 0.12) : bot - 0.12 * hh - 0.96 * hh * clamp((f - 0.3) / 0.7) ** 1.3);
-  const surface = f => { let y = y0 + hh * (1 - level) + amp * Math.sin(f * w / 120 + lt * 2.2) + 0.4 * amp * Math.sin(f * w / 55 - lt * 1.7); for (const v of waves) y -= (v.size ?? 0.5) * 0.14 * hh * Math.exp(-(((f - v.at) / (v.width ?? 0.09)) ** 2)); return y; };
+  const surface = f => { let y = y0 + hh * (1 - level) + amp * Math.sin(f * w / 120 + lt * 2.2) + 0.4 * amp * Math.sin(f * w / 55 - lt * 1.7); for (const v of waves) y -= (v.size ?? 0.5) * 0.22 * hh * Math.exp(-(((f - v.at) / (v.width ?? 0.09)) ** 2)); return y; };
   const N = 100; ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, w, hh); ctx.clip();
   const g = ctx.createLinearGradient(0, y0 + hh * (1 - level) - 0.1 * hh, 0, bot); g.addColorStop(0, mix(wc, '#ffffff', 0.35)); g.addColorStop(0.18, wc); g.addColorStop(1, mix(wc, '#000000', 0.25));
   ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x0, bot); for (let i = 0; i <= N; i++) ctx.lineTo(x0 + w * i / N, surface(i / N)); ctx.lineTo(x0 + w, bot); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = rgba(mix(wc, '#ffffff', 0.7), 0.6); ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.beginPath(); for (let i = 0; i <= N; i++) ctx[i ? 'lineTo' : 'moveTo'](x0 + w * i / N, surface(i / N) + 3); ctx.stroke(); // the foam line on the surface
   ctx.fillStyle = fc; ctx.beginPath(); ctx.moveTo(x0, bot); for (let i = 0; i <= N; i++) ctx.lineTo(x0 + w * i / N, floor(i / N)); ctx.lineTo(x0 + w, bot); ctx.closePath(); ctx.fill();
   ctx.restore();
   const u = { x0, x1: x0 + w, y0, y1: bot }, tr = trackThing('water', u, JSON.stringify([kind, level])), out = { ...u, surface: f => surface(clamp(f)), floor: f => floor(clamp(f)) }; if (tr) Object.defineProperty(out, '_track', { value: tr }); return out;
