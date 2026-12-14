@@ -425,13 +425,17 @@ export const shotChecks = (ck = {}, s = {}) => ({ ...ck,
 // a prompt without the bare line graph (h.graph), for a template whose charts are declared and drawn by h.chart
 export const withoutGraph = text => text.replace(/A number that changes over time is a line graph drawn with h\.graph[^;\n]*; a journey/g, 'A journey').split('\n').filter(l => !/^- h\.graph\(/.test(l)).join('\n');
 
-// what a shot must keep when it is drawn again simpler (asset_reel make, try 3), from the shot's own data; null for 3D and low-poly reels,
-// whose checks (a new host pose on every sentence, the slice, the closed subject) fight "fewer things": they keep the plain retry text.
+// what a shot must keep when it is drawn again simpler (asset_reel make, try 3), from the shot's own data; 3D and low-poly reels get a short
+// list (the director's note, the cue word): their checks (a new host pose on every sentence, the slice, the closed subject) fight "fewer things".
 // s: the plan's shot (cue, uses, carry, demo); prev: the shot before; hero: the hero asset id the stage judges (null when it does not);
 // scenery: ids of scenery assets; ck: the template's checks; carryNote: the centre-first sentence when the hero is carried out outside its
 // band; carried: the engine's text of a carry list; speakers: who speaks in each line; mine: the pinned [kind, id] pairs of a documentary reel.
 export function mustStay({ s, i, prev, notes, hero, scenery = [], ck = {}, carryNote = '', carried, speakers = [], mine = [], d3 = false, strip = false }) {
-  if (d3) return null;
+  if (d3) { // 3D and low-poly: their own checks (a new host pose on every sentence, the slice, the closed subject) stay as they are; only what the director asked and the cue word must stay
+    const list = [notes && "what the director's note in the first message asked for in this redraw, exactly as asked",
+      s.cue?.word && `the change on the cue word "${s.cue.word}" (h.cue(${JSON.stringify(s.cue.word)}))${s.cue.show ? `: ${String(s.cue.show).replace(/[.\s]+$/, '')}` : ''}, settled at least 0.8 s before the shot ends`].filter(Boolean);
+    return list.length ? list : null; // nothing to keep: the plain retry text
+  }
   const boards = ck.journey === 'strip' || ck.charts === 'explained';
   const uses = s.uses || [], heroUsed = !!hero && uses.includes(hero), heroActs = heroUsed && !scenery.includes(hero);
   const ranges = [ck['hero width'] && `width ${ck['hero width']} of the frame`, ck['hero size'] && `larger side ${ck['hero size']} of the frame`, ck['hero centre y'] && `centre y ${ck['hero centre y']} px`].filter(Boolean).join(', ');

@@ -279,14 +279,17 @@ function watchCanvas() {
   }
 }
 // run f with the watch on: {errors: one line each, with at(e) adding the place in the code, dots: how many small loose discs it drew}
-window.inkWatch = (f, at = () => '') => { if (!window.INK_ON) { f(); return { errors: [], dots: 0 }; } const had = WATCH; WATCH = new Map(); PATHS = new WeakMap(); DOTS.n = 0; DOTS.small = DOTS.full = false; try { f(); return { errors: [...WATCH.values()].slice(0, 5).map(q => q.m + at(q.e)), dots: DOTS.n }; } finally { WATCH = had; } };
+window.inkWatch = (f, at = () => '') => { if (!WATCHING) { f(); return { errors: [], dots: 0 }; } const had = WATCH; WATCH = new Map(); PATHS = new WeakMap(); DOTS.n = 0; DOTS.small = DOTS.full = false; try { f(); return { errors: [...WATCH.values()].slice(0, 5).map(q => q.m + at(q.e)), dots: DOTS.n }; } finally { WATCH = had; } };
 
 const isCtx = v => v instanceof CanvasRenderingContext2D || v instanceof OffscreenCanvasRenderingContext2D;
 const NEEDS = { ball: 3, slab: 4, bit: 2, gear: 3, person: 3, cells: 1, crowd: 2, channel: 2, fibres: 2, rooms: 2, tiles: 2, inset: 3, rr: 4 }; // how many numbers come first
 // a ctx given first (h.rr(ctx, x, ...), seen in run 20261213-183155) is dropped: the helpers know which canvas they draw on
 const wrap2 = (k, f) => (...a) => { if (isCtx(a[0])) a = a.slice(1); if (WATCH && Array.from({ length: NEEDS[k] || 0 }, (_, i) => a[i]).some(v => !Number.isFinite(v))) note(`h.${k}(${a.map(show).join(', ')}): its first ${NEEDS[k]} value${NEEDS[k] > 1 ? 's are numbers' : ' is a number'}, so it draws nothing here`); HELPING++; try { return f(...a); } finally { HELPING--; } };
+// the draws-nothing watch, for every template: it needs none of the ink helpers below
+let WATCHING = false;
+window.useWatch = () => { if (WATCHING) return; WATCHING = true; watchCanvas(); };
 window.useInk = () => {
-  if (window.INK_ON) return; window.INK_ON = true; watchCanvas();
+  if (window.INK_ON) return; window.INK_ON = true; window.useWatch();
   for (const [k, f] of Object.entries({ body, ball, slab, bit, gear, person, cells, crowd, channel, fibres, rooms, tiles, pipe, outdoors, indoors, machine, arrow, inset, rr: HK.rr, poly: HK.poly })) HK[k] = wrap2(k, f);
   HK.bow = bow; HK.look = look;
 };
