@@ -40,11 +40,11 @@ Where this differs from the rules above, this wins.
 
 ## story
 - ONE question, and ONE why: the one reason that answers it. Say both to yourself first, and show only the parts that serve the why.
-  Good: "How do corded hair clippers cut so fast?", because "a magnet pulls the blade with every pulse of the plug's current".
+  Good: "How do your corded hair clippers cut so fast?", because "a magnet pulls the blade with every pulse of the plug's current".
 - Lines: one narrator (speaker "narrator"; a clear British woman, calm). Short, plain sentences, at most 14 words, two to four a shot, everyday words; numbers in lines are written as words. Say the device's name in line 1. Each fact is said once.
 
 Example script: copy its pace and shape, with your own device. 75 s, 8 shots, about 150 words:
-hook "How do corded hair clippers cut so fast? Here is the odd part. In the classic kind, nothing inside spins." / blur "The blade moves too fast to see. So let us slow time down, two hundred fifty-six times." / step (working end) "Now you can see it. One row of teeth slides over another. Each slide cuts, like tiny scissors." / step (arm) "But what moves the teeth? A metal arm. It swings a little to one side, then back again." / step (magnet) "So what swings the arm? A coil of wire that turns into a magnet. It pulls. Then a spring pushes back." / chain "But who tells the magnet when to pull? The plug in your wall. Its current comes in pulses. So the magnet pulls with every pulse." / ramp "Now give it back its speed. Pulse, pull, cut. Faster, and faster. One hundred and twenty cuts, every second." / loop "So your clippers need nothing that spins. They cut to the beat of the plug in your wall."
+hook "How do your corded hair clippers cut so fast? Here is the odd part. In the classic kind, nothing inside spins." / blur "The blade moves too fast to see. So let us slow time down, two hundred fifty-six times." / step (working end) "Now you can see it. One row of teeth slides over another. Each slide cuts, like tiny scissors." / step (arm) "But what moves the teeth? A metal arm. It swings a little to one side, then back again." / step (magnet) "So what swings the arm? A coil of wire that turns into a magnet. It pulls. Then a spring pushes back." / chain "But who tells the magnet when to pull? The plug in your wall. Its current comes in pulses. So the magnet pulls with every pulse." / ramp "Now give it back its speed. Pulse, pull, cut. Faster, and faster. One hundred and twenty cuts, every second." / loop "So your hair clippers need nothing that spins. They cut to the beat of the plug in your wall."
 
 ## plan
 - First pick ONE real kind of the device (the most common one today) and keep every part, step and number true to that kind; never mix parts of two kinds (for example two different power systems or two different drives).
@@ -101,13 +101,13 @@ hook "How do corded hair clippers cut so fast? Here is the odd part. In the clas
     "font": "Gelasio",
     "backgrounds": [
       {"name": "inside", "description": "deep navy with huge out-of-focus columns drifting sideways and faint cream rings spreading slowly behind the part"},
-      {"name": "everyday", "description": "a small old cinema booth: a brown wall with a square window, a wooden table band, two shelves of film tins, two round warm lamps that breathe"}
+      {"name": "everyday", "description": "an old classroom with the lights down: a brown wall with a pulled-down white screen, a wooden table band, two shelves of film tins, two round warm lamps that breathe"}
     ]
   },
   "asset": {
     "id": "working_end",
     "kind": "prop",
-    "description": "The film gate of an old projector, very close: a wide strip of brown film runs from top to bottom in the middle, 480 px across, two pale green pictures on it one above the other, with a square hole at the left edge beside each join. A steel hook on a thick arm comes in from the left: it enters a hole, pulls the film down by one picture, slides back out and rises again. Three flat bands a surface, dark ink rims, empty corners.",
+    "description": "The film gate of an old classroom projector, very close: a wide strip of brown film runs from top to bottom in the middle, 480 px across, two pale green pictures on it one above the other, with a square hole at the left edge beside each join. A steel hook on a thick arm comes in from the left: it enters a hole, pulls the film down by one picture, slides back out and rises again. Three flat bands a surface, dark ink rims, empty corners.",
     "w": 900,
     "h": 620,
     "animated": false,
@@ -115,7 +115,7 @@ hook "How do corded hair clippers cut so fast? Here is the odd part. In the clas
     "states": [{"phase": 0}, {"phase": 0.3}, {"phase": 0.7}]
   },
   "shot": {
-    "idea": "HUD: slow 128, prevSlow 256, change at 0 s, unit FPS, rate 24\nPLACARD: step 1, head WHAT PULLS IT?, sub A HOOK, ONE PICTURE A TIME\nThe working_end fills the frame at (540, 1000), scale 1.1, its cycle always running. On 'hook' (line 0) the callout HOOK points at the steel hook. On 'hole' (line 0) the hook grips the film and pulls it down by one picture, and the pop word CLACK! pops beside it. On 'picture' (line 1) the callout PICTURE points at the upper one. On the cue word 'still' (line 2) the sub appears while the hook is out and the film rests.",
+    "idea": "HUD: slow 128, prevSlow 256, change at 0 s, unit FPS, rate 24\nPLACARD: step 1, head WHAT PULLS IT?, sub A HOOK, ONE PICTURE A TIME\nThe working_end fills the frame at (540, 1000), scale 1.1, its cycle always running. On 'hook' (line 0) the callout HOOK points at the steel hook. Each time the hook pulls the film down by one picture, the pop word CLACK! pops beside it. On 'picture' (line 1) the callout PICTURE points at the upper one. On the cue word 'still' (line 2) the sub appears while the hook is out and the film rests.",
     "background": "inside",
     "uses": ["working_end"],
     "demo": {"how": "the hook grips a hole, pulls the film down by exactly one picture and lets go, again and again, slowly enough to see", "start": "the film gate pushing in, the badge changing to 128x SLOWER", "end": "the film at rest with one whole picture in the gate, the hook out, both callouts and the answer on the placard"},

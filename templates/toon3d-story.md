@@ -86,7 +86,7 @@ A funny true story about an ordinary person, rendered in real 3D with a toon loo
     "states": [{}]
   },
   "shot": {
-    "idea": "Room factory_office. A desk in the middle with a paper on it. The hero sits on a chair 0.6 m behind it, facing the camera. Three setups. MEDIUM from the start: sit_hold with a mug, neutral; on 'colors' (line 0) he looks down at the mug, then up. CLOSE at the start of line 1: smug, point_up, a slight tilt of the head. INSERT at the start of line 2, on the paper: the rows 'CRAYONS HE MADE', '1.4 BILLION', 'IN 37 YEARS'; on the cue word 'billion' the yellow bar wipes in behind the number, and it holds. No date card.",
+    "idea": "Room factory_office. A desk in the middle with a paper on it. The hero sits on a chair 0.6 m behind it, facing the camera. Three setups. MEDIUM from the start: sit_hold with a mug, neutral; on 'colors' (line 0) he looks down at the mug, then up. CLOSE at the start of line 1: smug, point_up, a slight tilt of the head. INSERT at the start of line 2, on the paper: the rows 'CRAYONS HE MADE', '1.4 BILLION'; on the cue word 'billion' the yellow bar wipes in behind the number, and it holds. No date card.",
     "background": "factory_office",
     "uses": ["hero"],
     "demo": {"how": "his calm face, then the sly one, then the number that turns the story round", "start": "the office, the man at his desk with a mug, the paper in front of him", "end": "the paper filling the frame, '1.4 BILLION' on its yellow bar"},

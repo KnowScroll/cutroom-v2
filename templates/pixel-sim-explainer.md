@@ -32,11 +32,11 @@ Where this differs from the rules above, this wins.
 
 ## story
 - ONE question, and ONE why: the one cause of the event. Say both to yourself first, and keep only the facts that serve the why.
-  Good: "Why does popcorn explode?", because "a drop of water inside turns to steam and has no way out".
+  Good: "Why does your popcorn explode?", because "a drop of water inside turns to steam with no way out".
 - Lines: one narrator (speaker "narrator"; a clear British woman, calm). Two to four short sentences a shot, at most 14 words each, everyday words, one name per thing; every number and name in a spoken line is written as words (the voice reads them), at most one number in a sentence; digits appear only in the panels. Say the brief's subject in line 1.
 
 Example script: copy its pace and shape, with your own subject. 75 s, 7 shots, about 150 words:
-hook "Why does popcorn explode? It looks like a dry little seed. And yet it jumps right out of the pan." / mechanism "Look inside. The seed is not dry at all. It holds a tiny drop of water, shut in by a hard shell." / mechanism "Now the pan gets hot. So the water wants to turn into steam. But steam needs room, and the shell gives it none." / buildup "So the steam pushes on the shell. The hotter it gets, the harder it pushes. And still the shell holds." / climax "But at one hundred and eighty degrees, the shell cannot hold any more. It bursts." / scale "All the steam rushes out at once. It blows the soft inside up into a white foam. That foam is your popcorn." / loop "So popcorn explodes because of one drop of water. It turned into steam, and the shell would not let it out."
+hook "Why does your popcorn explode? It looks like a dry little seed. And yet it jumps right out of the pan." / mechanism "Look inside. The seed is not dry at all. It holds a tiny drop of water, shut in by a hard shell." / mechanism "Now the pan gets hot. So the water wants to turn into steam. But steam needs room, and the shell gives it none." / buildup "So the steam pushes on the shell. The hotter it gets, the harder it pushes. And still the shell holds." / climax "But at one hundred and eighty degrees, the shell cannot hold any more. It bursts." / scale "All the steam rushes out at once. It blows the soft inside up into a white foam. That foam is your popcorn." / loop "So your popcorn explodes because of one drop of water. It turned into steam, and the shell would not let it out."
 
 ## plan
 - Pace: 70 to 80 s, or what the request asks; 6 to 8 shots, about 150 words in all, about 20 a shot. A shorter reel has fewer steps, at the same calm voice. The engine leaves 0.5 s between lines and 1.3 s after the line with the cue word: choose a cue word in the second half of the shot and put the main change on it. Slower is not still: before it, something new is seen at least every 3 s, each on its word. The burst and the flash are the one fast moment.
@@ -92,12 +92,12 @@ hook "Why does popcorn explode? It looks like a dry little seed. And yet it jump
     "states": [{"state": "calm", "heat": 0}, {"state": "charging", "heat": 0.5}, {"state": "sparking", "heat": 1}]
   },
   "shot": {
-    "idea": "Background micro. The finger and the handle, 'charging', at (540, 950), scale 1. Caption panel from the first frame: 'EVERY STEP ADDS MORE'. On 'step' (line 0) five white dots run along the finger into its tip, each with a short trail, and the counter panel appears: 'ON YOUR BODY', 0, 'VOLTS'. On 'crowd' (line 1) more arrive and push the first ones closer to the gap. On 'air' (line 2) the dots in the gap light up and hold them back. On the cue word 'thousand' (line 3) the counter snaps to 1,000, its border flashes, and the fingertip glows.",
+    "idea": "Background micro. The finger and the handle, 'charging', at (540, 950), scale 1. Caption panel from the first frame: 'EVERY STEP ADDS MORE'. On 'step' (line 0) five white dots run along the finger into its tip, each with a short trail, and the counter panel appears: 'ON YOUR BODY', 0, 'VOLTS'. On 'crowd' (line 1) more arrive and push the first ones closer to the gap. On 'air' (line 1) the first dot tries the gap, stops and falls back. On the cue word 'thousand' (line 2) the counter snaps to 1,000, its border flashes, and the fingertip glows.",
     "background": "micro",
     "uses": ["hand_and_handle"],
     "demo": {"how": "white dots crowd into the fingertip step by step and the counter climbs, while the air in the gap still holds them back", "start": "the fingertip with a few white dots, the handle, the dark gap between them", "end": "the fingertip full of dots and glowing, the gap still dark, the counter at 1,000 VOLTS"},
-    "carry": [{"thing": "hand_and_handle", "x": 540, "y": 950, "scale": 1, "look": {"state": "charging"}}],
-    "sfx": [{"line": 0, "at": "end", "offset": -0.4, "kind": "pop"}, {"line": 3, "at": "end", "offset": -0.5, "kind": "pop"}]
+    "carry": [{"thing": "hand_and_handle", "x": 540, "y": 950, "scale": 1, "look": {"state": "charging", "heat": 0.5}}],
+    "sfx": [{"line": 0, "at": "end", "offset": -0.4, "kind": "pop"}, {"line": 2, "at": "end", "offset": -0.5, "kind": "pop"}]
   }
 }
 
