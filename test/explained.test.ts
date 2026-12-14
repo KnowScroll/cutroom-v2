@@ -405,6 +405,12 @@ await test('stage: a chart with no timing is drawn completely by the engine: axe
       (await validateShot(stage, shot(probe, { chart: charts[0]?.[1] ?? CHART }))).errors,
       [],
     );
+    // with three places the one move goes from the first to the last: the journey ends there
+    const last = probe.replace('c.u !== 0.25', 'Math.abs(c.u - 0.2) > 1e-9');
+    assert.deepEqual(
+      (await validateShot(stage, shot(last, { chart: charts[2]?.[1] ?? CHART }))).errors,
+      [],
+    );
   });
 });
 

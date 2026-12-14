@@ -802,23 +802,26 @@ async function review(plan, tl, dir, round) {
 }
 
 // #155: the director may correct a chart's declaration (places, names, dot): the notes' "charts": {"<shot>": {"x": {"places": [...]}, "dot": "..."}}.
-// A correction that cannot be drawn, or that the facts contradict, is ignored; one that holds is saved to plan.json, and the shot is redrawn against it
+// A correction that cannot be drawn, or that the facts contradict, is ignored (the old chart stays); one that holds is put in the plan and the shot is redrawn
+// against it. plan.json takes it only after the shot was redrawn (returned as {shot number: chart}), so a stopped run repeats both and a finished run,
+// given the same notes again, finds the chart already there and neither judges nor redraws
 async function applyChartNotes(plan, notes) {
-  const f = { said: plan.shots.flatMap(q => q.lines.map(l => l.text)), facts: (plan.story?.facts || []).map(x => x.text) };
-  for (const [k, note] of Object.entries(notes.charts || {})) {
+  const applied = {}, f = { said: plan.shots.flatMap(q => q.lines.map(l => l.text)), facts: (plan.story?.facts || []).map(x => x.text) };
+  for (const [k, note] of Object.entries(notes.charts && typeof notes.charts === 'object' ? notes.charts : {})) {
     const s = plan.shots[+k - 1]; if (!s?.chart) { log(`director chart note for shot ${k} ignored: the shot has no chart`); continue; }
     const next = applyChartNote(s.chart, note); if (!next) { log(`director chart note for shot ${k} ignored: not a chart`); continue; }
     const mini = { subject: plan.subject, shots: [{ chart: next }, {}] }; repairCharts(mini);
+    if (JSON.stringify(mini.shots[0].chart) === JSON.stringify(s.chart)) { log(`director chart note for shot ${k}: the chart is already so, nothing to do`); continue; }
     const bad = chartErrors([{ idea: s.idea, chart: mini.shots[0].chart }], { lines: f.said, facts: f.facts, max: 1 }).filter(e => !/ uses the words? /.test(e));
     if (bad.length) { log(`director chart note for shot ${k} ignored: ${bad[0]}`); continue; }
-    let chart = mini.shots[0].chart; const checks = await judgeChart(chart, { lines: f.said, facts: f.facts }), r = settleChart(chart, checks);
-    if (r.action === 'drop') { log(`director chart note for shot ${k} ignored: the facts contradict it (${r.wrong[0].sentence.slice(0, 100)})`); continue; }
-    if (r.action === 'swap') { chartSaid(r.chart, r.wrong.map(q => ({ ...q, verdict: 'true' }))); chart = r.chart; }
-    s.chart = chart; const keep = JSON.parse(ckLoad('plan.json')); keep.shots[+k - 1].chart = chart; ckSave('plan.json', keep);
+    const chart = mini.shots[0].chart, checks = await judgeChart(chart, { lines: f.said, facts: f.facts }), r = settleChart(chart, checks);
+    if (r.action !== 'keep') { log(`director chart note for shot ${k} ignored: the facts contradict it (${r.wrong[0].sentence.slice(0, 100)}), the old chart stays`); continue; }
+    s.chart = chart; applied[k] = chart;
     rememberChart(plan.shots, plan.shots, { facts: f.facts });
     log(`director corrected the chart of shot ${k}: ${chartSentences(chart).join(' ')}`);
     if (!notes.shots[k]) notes.shots[k] = `The chart's declaration was corrected by the director; h.chart now draws: ${chartSentences(chart).join(' ')} Keep the staging; the dot, the hero's states and every label follow the corrected chart.`;
   }
+  return applied;
 }
 // the director round's body, shared by --rounds and --apply-notes: change the lines and voice them, redraw the noted assets and shots, save all to the checkpoints, render the next cut into dir
 async function applyNotes(plan, stage, notes, dir) {
@@ -841,7 +844,7 @@ async function applyNotes(plan, stage, notes, dir) {
   await voiceAll(plan);
   const saved = JSON.parse(ckLoad('plan.json')); saved.shots.forEach((s, i) => { s.lines = plan.shots[i].lines.map(({ _clip, ...l }) => l); }); ckSave('plan.json', saved); // only the lines change in the plan checkpoint; code lives in kit.js, asset_*.js and shot_*.js
   notes.shots = notes.shots || {};
-  if (EXPLAIN('charts')) await applyChartNotes(plan, notes);
+  const charted = EXPLAIN('charts') ? await applyChartNotes(plan, notes) : {};
   // a shot whose lines changed keeps its code while that code still passes against them (makeShot recheck); when it fails (a cue
   // word no longer said, a label now late) it is redrawn with this note, and a redraw that fails too ships failing (make)
   const recheck = new Set();
@@ -855,6 +858,9 @@ async function applyNotes(plan, stage, notes, dir) {
   const tl = timeline(plan);
   await pool(Object.entries(notes.shots || {}).map(([k, n]) => () => (plan.shots[+k - 1] ? makeShot(plan, stage, tl, +k - 1, n, recheck.has(+k)).then(() => { if (plan.shots[+k - 1].code) ckSave(`shot_${k}.js`, plan.shots[+k - 1].code); }) : null)), 10);
   if (recarried.size) { const keep = JSON.parse(ckLoad('plan.json')); for (const j of recarried) if (keep.shots[j]) { if (plan.shots[j]?.carry?.length) keep.shots[j].carry = plan.shots[j].carry; else delete keep.shots[j].carry; } ckSave('plan.json', keep); }
+  if (Object.keys(charted).length) { const keep = JSON.parse(ckLoad('plan.json')); for (const [k, c] of Object.entries(charted)) keep.shots[+k - 1].chart = c; ckSave('plan.json', keep); }
+  // --until notes: the notes are applied and saved, nothing is rendered or mixed (tests, and a look before the video is made)
+  if (flag('--until') === 'notes') { log('stopped after the notes were applied (--until notes)'); return timeline(plan); }
   fs.mkdirSync(dir, { recursive: true }); if (!NOASSETS) await (D3MODE() ? renderSheets3d(plan, stage, dir) : renderSheets(plan, stage, dir));
   return produce(plan, dir);
 }

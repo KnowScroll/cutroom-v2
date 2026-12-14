@@ -657,11 +657,11 @@ const CHART_PX = 38;
 // o.at (0 to 1): where the moving dot stands along the bottom; o.on: the line it sits on (0 the first; 0.5 is half way to the second).
 // #155: a shot that passes none of o.axes, o.lines and o.at gets the whole chart drawn by the engine, in the order the recipe gives: the
 // bottom axis, the upright axis 0.7 s later, the curve 0.7 s after that (over 1.1 s), then the dot on the first place, and its one move to
-// the second place over 1.5 s (when the shot has the time, 60% of the way through it). A shot that passes any of them keeps control of all.
+// the last place over 1.5 s (when the shot has the time, 60% of the way through it). A shot that passes any of them keeps control of all.
 // Returns {x, y, box, at(u, line), u, moved}: the dot's place (or the first line's start), any point of a line, where the dot stands along
 // the bottom (null before it appears) and how far its one move is (0 to 1), so the thing below can change from the same number
 function autoChart(C, k) {
-  const P = (C.x && C.x.places || []).slice(0, 3).filter(q => q && Number.isFinite(+q.at)), L = (C.lines || []).slice(0, 3), a0 = P[0] ? clamp(+P[0].at) : null, a1 = P[1] ? clamp(+P[1].at) : null;
+  const P = (C.x && C.x.places || []).slice(0, 3).filter(q => q && Number.isFinite(+q.at)), L = (C.lines || []).slice(0, 3), a0 = P[0] ? clamp(+P[0].at) : null, a1 = P.length > 1 ? clamp(+P[P.length - 1].at) : null;
   const left = Math.max(0, (CUR.sh.dur || 0) - (CUR.lt - k)), mv = Math.max(3.4, Math.min(left * 0.6, left - 1.9)), m = clamp((k - mv) / 1.5), o = { axes: [k - 0.25, k - 0.95], lines: L.map(() => k - 1.65), moved: 0 };
   if (k >= 2.9 && (C.dot || a0 != null)) { o.moved = a1 != null ? easeInOut(m) : 0; o.at = a0 == null ? 0.5 : a1 == null ? a0 : lerp(a0, a1, o.moved); }
   return o;

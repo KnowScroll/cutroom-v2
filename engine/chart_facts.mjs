@@ -96,7 +96,11 @@ export function applyChartNote(chart, note) {
   for (const k of ['x', 'y']) if (obj(note[k])) {
     c[k] = { ...(c[k] || {}) };
     for (const f of ['name', 'low', 'high']) if (text(note[k][f])) c[k][f] = text(note[k][f]);
-    if (k === 'x' && Array.isArray(note.x.places)) c.x.places = note.x.places.filter(q => text(q?.name) && num(q?.at) != null).map(q => ({ name: text(q.name), at: +q.at }));
+    if (k === 'x' && note.x.places !== undefined) {
+      // a place that is no {name, at} makes the whole note unusable, never a chart with fewer places
+      if (!Array.isArray(note.x.places) || !note.x.places.every(q => text(q?.name) && num(q?.at) != null)) return null;
+      c.x.places = note.x.places.map(q => ({ name: text(q.name), at: +q.at }));
+    }
   }
   if (Array.isArray(note.lines) && note.lines.length) c.lines = note.lines.filter(obj);
   if (text(note.dot)) c.dot = text(note.dot);
