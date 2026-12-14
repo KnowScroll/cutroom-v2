@@ -39,9 +39,15 @@ Fast comic beats are this template's own way: where they differ from the rules a
 - Darkness reveal (seeing in the dark): a circular hole opening from the centre, radius 0 to 1500 px over 2.8 s (easeIn), drawn as ONE radial gradient over the scene (transparent inside the radius, near-black at 96% from radius + 260 px out) with a thin light-blue ring at its edge fading as it grows. Never a solid fill.
 - Hold every payoff (the number, the trick, the stamp, the last line) still and readable for at least 0.8 s, with only the drift and small life moving.
 
-## plan
+## story
 - ONE question, and ONE why: the one reason that answers it. Say both to yourself first; every line serves it, and the comedy acts it out.
   Good: "Why does your nose run when it's cold?", because "it adds water to the dry air you breathe in".
+- Lines: conversational second person, short sentences, everyday words, one point per line, each said once; every line says the actual thing. Numbers in spoken lines are written as words; the on-screen number is digits with its unit. The number is real and standard (from the REFERENCE); never invent a number, a test or a verdict.
+
+Example script: copy its pace and shape, with your own topic. 45 s, 8 shots, about 110 words:
+hook "Why does your nose run when it's cold? You're not even sick." / picture "Picture this. You step outside on a freezing morning, and take one big breath." / problem "Drip. You sniff. Drip. Now you're fighting your own face." / mechanism "See, your lungs like their air warm and wet. And this air is cold and dry." / mechanism "So your nose adds water to every breath. And in the cold, it adds too much." / effect "That's why it drips. All that extra water has to go somewhere." / turn "But pull a scarf over your nose, and it holds your own warm, wet breath in." / payoff "So you're not sick. Your nose is just watering the air. And now the scarf does half the work."
+
+## plan
 - Structure: 7 or 8 shots in this order, about 110 words in all, about 14 a shot, every shot naming its beat. The narrator talks to the viewer as "you"; the viewer's stand-in is the hero on screen. The beats follow the TOPIC: who and what appears comes from the brief's real situation, never from another story (no crowd, chase, darkness or disguise unless the topic really has one).
   1. hook: one real question that ends with "?" about something everyone has seen or felt ("Why do [people or things] [the odd thing]?", "What really happens when [everyday action]?"). It must be TRUE as asked: never a premise the facts contradict (no "what if X had nothing to do with Y" when it does). On screen: the hero in a giant close-up (head and chest fill the frame) meeting the thing, curious or alarmed, the place blurred behind; on the line's last words a reaction (eyes wide, a "?" pop, a sparkle).
   2. picture: "Picture this. You [are in the everyday situation, specific place and moment]." On screen: the place, the hero arriving (walk) and starting the everyday action with the thing.
@@ -52,11 +58,6 @@ Fast comic beats are this template's own way: where they differ from the rules a
   7. proof (optional, only with a real test, study or record from the REFERENCE): "[Who] tested it, and [found the real result]." On screen: the hero (450 to 600 px tall) beside the proof card: the idea's name as a 2 to 4 word title, 3 rows restating the reel's steps (3 to 5 words each) ticked one by one, then a stamp with the one-word real verdict. Without a real test, drop this beat.
   8. payoff: answers the hook in plain words with a wry twist ("So [the plain answer], and [the small win you now have]"). On screen: the hero doing the trick, triumphant, the helper beside them, a wink and a sparkle on the last words; opens punched in, pulls out.
 - Required: hook, picture, problem, mechanism, turn, payoff. With 7 or 8 shots there is room for one or two of: a second mechanism shot, effect, proof.
-- Lines: conversational second person, short sentences, everyday words, one point per line, each said once; every line says the actual thing. Numbers in spoken lines are written as words; the on-screen number is digits with its unit. The number is real and standard (from the REFERENCE); never invent a number, a test or a verdict.
-
-Example script: copy its pace and shape, with your own topic. 45 s, 8 shots, about 110 words:
-hook "Why does your nose run when it's cold? You're not even sick." / picture "Picture this. You step outside on a freezing morning, and take one big breath." / problem "Drip. You sniff. Drip. Now you're fighting your own face." / mechanism "See, your lungs like their air warm and wet. And this air is cold and dry." / mechanism "So your nose adds water to every breath. And in the cold, it adds too much." / effect "That's why it drips. All that extra water has to go somewhere." / turn "But pull a scarf over your nose, and it holds your own warm, wet breath in." / payoff "So you're not sick. Your nose is just watering the air. And now the scarf does half the work."
-
 - Lines are delivered with tones that follow the story: the hook curious, picture playful, problem urgent then wry, mechanism matter-of-fact, turn playful or confident, proof excited, payoff wry and warm.
 - Narrator: one narrator (speaker "narrator"; a laid-back, confident American man, the closest to the reference's voice), brisk at about 3 words a second.
 - Cast on screen: the hero ("you") and the helper (who knows the trick); extras only when the topic has other people. Only the narrator speaks.
