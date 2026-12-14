@@ -17,8 +17,13 @@ await test("asset_reel.mjs gives the template's field to the timeline (tl.field)
   assert.match(src, /\.\.\.\(FIELD\(\) \? \{ field: FIELD\(\) \} : \{\}\), zoom:/, 'the timeline');
   assert.match(
     src,
-    /window\.validateKit\(code, st, k\)[^\n]*\{ bgDetail: \+checks\(\)\['background detail'\] \|\| 0, field: FIELD\(\) \}/,
-    'the kit check',
+    /window\.validateKit\(code, st, k\)[^\n]*\{ bgDetail: \+checks\(\)\['background detail'\] \|\| 0, field: FIELD\(\), bgSeconds: bgSeconds\(plan\) \}/,
+    'the kit check, with how long each place is shown',
+  );
+  assert.match(
+    src,
+    /log\(`shot\$\{i \+ 1\}: kit hole: \$\{m\}`\)/,
+    'the kit holes a shot showed, for the harness',
   );
 });
 
@@ -35,9 +40,9 @@ const TABLE: Record<string, { black: 'block' | 'info'; field: string | null }> =
   'speedramp-mechanism-explainer': { black: 'info', field: null },
   'pixel-sim-explainer': { black: 'info', field: null },
   'sourced-cutaway-explainer': { black: 'info', field: null },
-  minecraft: { black: 'info', field: null },
-  'toon3d-story': { black: 'info', field: null },
-  'toon3d-story-2d': { black: 'info', field: null },
+  minecraft: { black: 'block', field: null },
+  'toon3d-story': { black: 'block', field: null },
+  'toon3d-story-2d': { black: 'block', field: null },
   'dan-koe': { black: 'info', field: null },
   'mirror-parable': { black: 'info', field: null },
   'lowpoly-chain-explainer': { black: 'info', field: null },

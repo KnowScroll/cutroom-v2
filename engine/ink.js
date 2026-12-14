@@ -126,11 +126,11 @@ const CELL = ['#ffb7a8', '#f58e80'], key = (...a) => 'ink:' + a.join('|'), strip
 const inBand = (y0, y1, f) => { ctx.save(); ctx.beginPath(); ctx.rect(0, y0, W, y1 - y0); ctx.clip(); f(); ctx.restore(); };
 // a wall seen from the side: one row of flat cells at y, and the solid wall behind it out to the frame's edge (o.fill, a palette name or colour, default the first
 // cell colour; o.fill: false for the row alone). side "floor": the open space is above y and the wall runs down to y 1920; "roof": the open space is below y and the
-// wall runs up to y 0, both drawn beneath what is there already. Run 20261214-060500 called h.cells(1440, 'floor') as "everything below the captions" and the row alone left y 1544 to 1920 unpainted
+// wall runs up to y 0. The fill goes beneath what is drawn only in a template with a `field:` (the canvas is clear then, window.FIELD_ON); without one it is drawn plainly on top. Run 20261214-060500 called h.cells(1440, 'floor') as "everything below the captions" and the row alone left y 1544 to 1920 unpainted
 function cells(y, side, lt, o) {
   o = opt(o); y = num(y, 0); const C = hues(o.colours, CELL), core = o.core === false ? '' : col(o.core, '#d96a62'), off = num(lt, 0) * num(o.speed, 0);
   const im = cache(key('cells', C, core), 400, 112, g => { for (let i = -1; i < 3; i++) { const x = i * 200 + 100, p = new Path2D(); p.moveTo(x - 102, 34); p.bezierCurveTo(x - 70, 4, x + 70, 4, x + 102, 34); p.lineTo(x + 102, 84); p.bezierCurveTo(x + 60, 100, x - 60, 100, x - 102, 84); p.closePath(); g.fillStyle = C[mod(i, 2) % C.length]; g.fill(p); line(p, 6, INK); if (core) { g.fillStyle = core; g.fill(oval(x, 52, 34, 14)); } } });
-  if (o.fill !== false) { ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = col(o.fill, C[0]); if (side === 'roof') ctx.fillRect(0, -H, W, H + y - 52); else ctx.fillRect(0, y + 52, W, H); ctx.restore(); } // beneath whatever is drawn already (fibres, tiles), so it only fills what is still unpainted; the row draws its own outline over the top
+  if (o.fill !== false) { ctx.save(); if (window.FIELD_ON) ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = col(o.fill, C[0]); if (side === 'roof') ctx.fillRect(0, -H, W, H + y - 52); else ctx.fillRect(0, y + 52, W, H); ctx.restore(); } // beneath whatever is drawn already (fibres, tiles) with a field, else on top; the row draws its own outline over it
   if (side === 'roof') { ctx.save(); ctx.translate(0, y); ctx.scale(1, -1); strip(im, 400, off, -8); ctx.restore(); } else strip(im, 400, off, y - 8);
 }
 // many small real things going by between two heights. o.draw(i): draws one at (0, 0), about 300 px wide; left out: round flat cells

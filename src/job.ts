@@ -1145,6 +1145,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
             ...cut.failingSteps.map((f) => `shipped failing: ${f.step}: ${f.reason}`),
             ...cut.rejections,
           ],
+          kit_holes: cut.kitHoles,
           shipped_failing: [],
           credits: await readFile(cut.creditsPath, 'utf8'),
         };

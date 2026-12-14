@@ -41,13 +41,14 @@ const kitErrors = async (
   code: string,
   names: string[],
   field: string | null = FIELD,
+  bgSeconds: Record<string, number> = {},
 ): Promise<string[]> => {
   const style = {
     palette: PALETTE,
     backgrounds: names.map((name) => ({ name, description: name })),
   };
   const r = (await stage.page.evaluate(
-    `window.validateKit(${JSON.stringify(code)}, ${JSON.stringify(style)}, { bgDetail: 0, field: ${JSON.stringify(field)} })`,
+    `window.validateKit(${JSON.stringify(code)}, ${JSON.stringify(style)}, { bgDetail: 0, field: ${JSON.stringify(field)}, bgSeconds: ${JSON.stringify(bgSeconds)} })`,
   )) as Verdict;
   return r.errors.filter((e) => /unpainted/.test(e));
 };
@@ -75,7 +76,7 @@ await test('the same kit with the row of cells alone (fill: false) is refused wi
   assert.equal(errors.length, 1, errors.join('\n'));
   assert.match(
     errors[0] ?? '',
-    /background "active_tissue" leaves part of the frame unpainted at lt 0\.5: nothing is drawn from y 15\d\d to y 1920, x 0 to 1080 \(2\d% of the frame\)/,
+    /background "active_tissue" leaves part of the frame unpainted at lt 0\.25: nothing is drawn from y 15\d\d to y 1920, x 0 to 1080 \(2\d% of the frame\)/,
   );
   assert.match(errors[0] ?? '', /h\.cells\(y, "floor"\) carries its wall down to y 1920/);
 });
@@ -101,17 +102,19 @@ await test('a dark look, a seam, a plain screen and a clear canvas under a full 
   }
 });
 
-await test('a background that paints only the top half is refused, with its place, at any of the three moments', async () => {
+await test('a background that paints only the top half is refused, with its place, at any moment of the shot', async () => {
   const half = 'ctx.fillStyle = "#336"; ctx.fillRect(0, 0, h.W, 960);';
   const errors = await kitErrors(plain, plainKit(half), ['room']);
   assert.equal(errors.length, 1);
   assert.match(errors[0] ?? '', /from y 960 to y 1920, x 0 to 1080 \(50% of the frame\)/);
-  assert.match(errors[0] ?? '', /fill the field colour with ctx\.fillRect/);
+  assert.match(errors[0] ?? '', /Paint every band of the frame from y 0 to y 1920/);
+  // the advice must work where h.cells follows: it never says to paint the field colour first (that would hide an h.cells wall drawn later)
+  assert.doesNotMatch(errors[0] ?? '', /field colour/);
   // a place that moves: the hole opens only later in the shot
   const moves = 'ctx.fillStyle = "#336"; ctx.fillRect(0, 0, h.W, lt < 3 ? h.H : 1200);';
   assert.match(
     (await kitErrors(plain, plainKit(moves), ['room']))[0] ?? '',
-    /at lt 4: nothing is drawn from y 1200/,
+    /at lt 3\.25: nothing is drawn from y 1200/,
   );
 });
 
@@ -282,10 +285,7 @@ await test("a hole that is the kit's is reported as the kit's and is not the sho
   const kitHole = await holeShot(FIELD, moves, call);
   assert.deepEqual(kitHole.gaps, []);
   assert.equal(kitHole.kit.length, 1, kitHole.kit.join('\n'));
-  assert.match(
-    kitHole.kit[0] ?? '',
-    /the kit's background "room" itself leaves from y 1200 to y 1920/,
-  );
+  assert.match(kitHole.kit[0] ?? '', /the kit's background "room" leaves from y 1200 to y 1920/);
   const full = 'ctx.fillStyle = "#336"; ctx.fillRect(0, 0, h.W, h.H);';
   const pan = await holeShot(
     FIELD,
@@ -302,6 +302,67 @@ await test("a hole that is the kit's is reported as the kit's and is not the sho
     'function draw(ctx, lt, sh, h, kit) { ctx.fillStyle = "#fff"; ctx.fillRect(100, 100, 300, 300); }',
   );
   assert.match(never.gaps[0] ?? '', /Call kit\.bg\(ctx, lt, name\) first/);
+});
+
+await test('each place is sampled about once a second up to its longest planned shot: a hole open only from lt 4.2 to 8.8 is found', async () => {
+  const hole =
+    'ctx.fillStyle = "#336"; ctx.fillRect(0, 0, h.W, lt > 4.2 && lt < 8.8 ? 1000 : h.H);';
+  const errors = await kitErrors(plain, plainKit(hole), ['room'], FIELD, { room: 10 });
+  assert.equal(errors.length, 1);
+  assert.match(errors[0] ?? '', /at lt 4\.25: nothing is drawn from y (99\d|1000) to/);
+  // a place never planned to last that long is not asked about moments it never shows
+  assert.deepEqual(await kitErrors(plain, plainKit(hole), ['room'], FIELD, { room: 3 }), []);
+});
+
+await test("each background's preview is drawn on a clear canvas, not over the place before it", async () => {
+  // the second place paints only the top half; the lower half of its preview must be empty, not the first place's colour
+  const kit = plainKit(
+    'if (name === "first") { ctx.fillStyle = "#c00"; ctx.fillRect(0, 0, h.W, h.H); } else { ctx.fillStyle = "#336"; ctx.fillRect(0, 0, h.W, 960); }',
+  );
+  const style = {
+    palette: PALETTE,
+    backgrounds: ['first', 'second'].map((name) => ({ name, description: name })),
+  };
+  const bottomRed = (await plain.page.evaluate(`(async () => {
+    const r = window.validateKit(${JSON.stringify(kit)}, ${JSON.stringify(style)}, { bgDetail: 0 });
+    const img = new Image(); img.src = r.preview; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    // the preview sheet holds one frame per place side by side; read the lower-left of the last frame
+    const d = g.getImageData(img.width - 20, img.height - 20, 1, 1).data;
+    return d[0] > 150 && d[1] < 60;
+  })()`)) as boolean;
+  assert.equal(bottomRed, false, "the second place's preview showed the first place's red");
+});
+
+await test('the field is laid under the frame with the alpha, filter, blend mode and transform a shot left behind reset', async () => {
+  const lowPixel = (shotBody: string) =>
+    plain.page.evaluate(`(async () => {
+      const kit = ${JSON.stringify(plainKit('ctx.fillStyle = "#336"; ctx.fillRect(0, 0, h.W, 960);'))};
+      const tl = { W: 1080, H: 1920, fps: 30, total: 3, kit, assets: [], field: '#f3ead6', shots: [{ start: 0, dur: 3, lines: [], code: ${JSON.stringify('function draw(ctx, lt, sh, h, kit) { kit.bg(ctx, lt, "room"); ' + shotBody + ' }')} }] };
+      await window.setup(tl); render(1, { still: true });
+      return Array.from(ctx.getImageData(540, 1800, 1, 1).data);
+    })()`) as Promise<number[]>;
+  const clean = await lowPixel('');
+  assert.deepEqual(clean, [243, 234, 214, 255]);
+  const dirty = await lowPixel(
+    'ctx.globalAlpha = 0.3; ctx.filter = "blur(6px)"; ctx.globalCompositeOperation = "multiply"; ctx.setTransform(2, 0, 0, 2, 0, 0); ctx.save(); /* unbalanced: the stage\'s restore then keeps the state above */',
+  );
+  assert.deepEqual(dirty, clean);
+});
+
+await test('h.cells fills beneath what is drawn in a template with a field, and plainly on top without one', async () => {
+  const pixel = (field: boolean) =>
+    ink.page.evaluate(`(() => {
+      window.FIELD_ON = ${String(field)}; ctx.reset(); const h = HK;
+      ctx.fillStyle = '#00f'; ctx.fillRect(0, 1600, 1080, 320);
+      h.cells(1440, 'floor', 1);
+      return Array.from(ctx.getImageData(540, 1800, 1, 1).data);
+    })()`) as Promise<number[]>;
+  assert.deepEqual(await pixel(true), [0, 0, 255, 255]); // beneath: the blue stays
+  const on = await pixel(false);
+  assert.notDeepEqual(on, [0, 0, 255, 255]); // on top: the wall covers it, so the old fault (a bare row) cannot return
+  assert.equal(on[3], 255);
 });
 
 await plain.close();

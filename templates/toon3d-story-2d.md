@@ -108,6 +108,7 @@ A funny true story about an ordinary person, in a toon-shaded 3D cartoon look: b
 - Never paint a solid fill over the background; the INSERT's dimming layer is translucent.
 
 ## checks
+gate black_area: 0.05, 2
 asset text: none
 shots: 5-10
 beats: hook, setup, thing, act, surprise, question, twist, reveal, ending

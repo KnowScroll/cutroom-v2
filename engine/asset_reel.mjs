@@ -99,6 +99,8 @@ const EXPLAINS = () => EXPLAIN('journey') || EXPLAIN('charts');
 const INK = () => checks().drawing === 'ink';
 // "field: #f3ead6" in a template's checks: the colour the stage lays under every frame instead of black, and the switch for the unpainted checks (stage_asset.html; tl.field, ck.field)
 const FIELD = () => (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(checks().field || '') ? checks().field : null);
+// the longest each background is shown, estimated from the plan's words (the voice is not timed yet when the kit is made): the kit check samples a place that long
+const bgSeconds = plan => { const per = {}, wps = +checks()['words per second'] || 2.5; for (const s of plan.shots) { const est = s.lines.reduce((a, l) => a + words(l.text), 0) / wps * 1.3 + 2; per[s.background] = Math.max(per[s.background] || 0, est); } return per; };
 const ADDS = () => ({ onewhy: String(checks().story || '').toLowerCase() === 'one why', journey: EXPLAIN('journey'), charts: EXPLAIN('charts'), view: !!checks()['close hero width'], ink: INK() });
 const list = s => (s ? s.split(',').map(x => x.trim().toLowerCase()).filter(Boolean) : []);
 
@@ -667,7 +669,7 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
     // the hero carried out at a place outside its payoff band: validateShot judges the centre before the move (centre first, carry last)
     const heroOut = sc.heroCentreY && heroCarryOut(s.carry, hero.id), outCy = heroOut && heroOut.y + (heroBox ? heroBox.oy * hero.h * heroOut.scale : 0);
     const carryNote = heroOut && (outCy < sc.heroCentreY[0] - 20 || outCy > sc.heroCentreY[1] + 20) ? `. ${centreFirstNote(sh.dur, s.hold, sc.heroCentreY).text}` : '';
-    const validate0 = async c => { const r = await page.evaluate((code, shot, t, k) => window.validateShot(code, shot, t, k), c, { ...sh, code: null }, { ...tl, shots: [], photos: undefined }, sc); for (const m of r.kitHoles || []) log(`shot${i + 1}: ${m}`); return r; };
+    const validate0 = async c => { const r = await page.evaluate((code, shot, t, k) => window.validateShot(code, shot, t, k), c, { ...sh, code: null }, { ...tl, shots: [], photos: undefined }, sc); for (const m of r.kitHoles || []) log(`shot${i + 1}: kit hole: ${m}`); return r; };
     // "numbers: reference": every number written on screen must appear in the fetched reference or the brief (M3 invented values to fill a beat)
     const validateN = ck.numbers !== 'reference' ? validate0 : async c => { const res = await validate0(c); const bad = numbersNotIn((res.stats && res.stats.shown) || []); if (bad.length) { res.errors = [...res.errors, `the number(s) ${bad.map(b => `"${b}"`).join(', ')} on screen are not in the reference: show only numbers the reference states (with their unit), or leave the number out`]; res.ok = false; } return res; };
     // documentary reels: the photo and quote the storyboard pins in this shot must really be drawn
@@ -845,7 +847,7 @@ async function main() {
     else { // kit
       const page = await stage.newPage();
       try {
-        const r = await make('kit', `${prompt('kit')}\n\n${guide('look', 'motion')}`, `Style guide:\n${JSON.stringify(plan.style, null, 2)}\n\nWrite makeKit.`, c => page.evaluate((code, st, k) => window.validateKit(code, st, k), c, plan.style, { bgDetail: +checks()['background detail'] || 0, field: FIELD() }), 'These are your backgrounds rendered at full frame with a sample panel and title. Judge depth, texture, contrast hierarchy (backgrounds calmer than subjects), motion and style against the guide.');
+        const r = await make('kit', `${prompt('kit')}\n\n${guide('look', 'motion')}`, `Style guide:\n${JSON.stringify(plan.style, null, 2)}\n\nWrite makeKit.`, c => page.evaluate((code, st, k) => window.validateKit(code, st, k), c, plan.style, { bgDetail: +checks()['background detail'] || 0, field: FIELD(), bgSeconds: bgSeconds(plan) }), 'These are your backgrounds rendered at full frame with a sample panel and title. Judge depth, texture, contrast hierarchy (backgrounds calmer than subjects), motion and style against the guide.');
         if (!r.code) throw new Error('no valid style kit'); plan.kit = r.code; ckSave('kit.js', r.code);
       } finally { await page.close(); }
     }
