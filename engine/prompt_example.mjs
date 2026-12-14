@@ -26,6 +26,7 @@ const CHART = '{"x": {"name": "STEAM IN THE CHANNEL", "low": "NONE", "high": "FU
 const PALETTE = '"palette": {"hero": "#3f46c8", "hero2": "#5b7cf0", "follow": "#ffc61a", "other": "#158a78", "strong": "#c8321f", "ink": "#1d1a4a", "paper": "#fffaf0"},';
 
 const PLAN = on => [
+  ...(on.example && !on.ink ? [['- Art direction: pick ONE distinctive...', '- Art direction: the template gives the art style, the palette and the font. Describe this topic in them; never choose another style.']] : []),
   ...(on.journey || on.charts ? [['"palette": {"bg"...', `    ${PALETTE}`]] : []),
   ...(on.ink ? [
     ['"font": "Barlow"...', '    "font": "Nunito",'],
@@ -174,12 +175,12 @@ const SFX = ['pop', 'whoosh', 'boom', 'knock', 'splash', 'thunder', 'zap'];
 const show = v => (Array.isArray(v) ? `[${v.map(show).join(', ')}]` : v && typeof v === 'object' ? `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${show(x)}`).join(', ')}}` : JSON.stringify(v));
 function fillLines(text, rows) {
   const lines = text.split('\n');
-  for (const [indent, key, value] of rows) {
+  for (const [indent, key, value, text] of rows) {
     const head = `${' '.repeat(indent)}"${key}":`, at = lines.map((l, i) => (l.startsWith(head) ? i : -1)).filter(i => i >= 0);
     if (at.length !== 1) throw new Error(`prompt_example: the example line ${head.trim()} is ${at.length ? `on ${at.length} lines` : 'no longer a line'} of plan.txt`);
     if (value === undefined) { lines.splice(at[0], 1); continue; }
     const old = lines[at[0]], note = / {3}\(.*\)\s*$/.exec(old)?.[0] ?? '', body = note ? old.slice(0, -note.length) : old;
-    lines[at[0]] = `${head} ${value?.raw ?? show(value)}${body.trimEnd().endsWith(',') ? ',' : ''}${note}`;
+    lines[at[0]] = `${head} ${value?.raw ?? show(value)}${body.trimEnd().endsWith(',') ? ',' : ''}${text ?? note}`;
   }
   return lines.join('\n');
 }
@@ -193,8 +194,11 @@ function addAfter(text, indent, key, part, known) {
   return lines.join('\n');
 }
 const STYLE = ['name', 'description', 'palette', 'font', 'backgrounds'], ASSET = ['id', 'kind', 'description', 'w', 'h', 'animated', 'params', 'states'], SHOTKEYS = ['idea', 'background', 'uses', 'demo', 'carry', 'sfx'];
+// what the generic carry and sfx lines say about their format: the example's own values show one case, never the whole format
+const CARRY_NOTE = '   (a tag that stays is {"label": "its exact words", "x": centre x, "y": centre y, "alpha": only when under 1})';
+const SFX_NOTE = '   (one entry is {"line": 0, "at": "start", "offset": 0.2, "kind": "pop"}; "at": "start" | "end"; kinds: pop, whoosh, boom, knock, splash, thunder, zap; [] when the shot has none)';
 const styleRows = ({ style }) => [[4, 'name', style.name], [4, 'description', style.description], [4, 'palette', style.palette], [4, 'font', style.font], [4, 'backgrounds', style.backgrounds]];
-const shotRows = ({ shot }) => [[6, 'idea', shot.idea], [6, 'background', shot.background], [6, 'uses', shot.uses], [6, 'demo', shot.demo], [6, 'carry', shot.carry], [6, 'sfx', shot.sfx]];
+const shotRows = ({ shot }) => [[6, 'idea', shot.idea], [6, 'background', shot.background], [6, 'uses', shot.uses], [6, 'demo', shot.demo], [6, 'carry', shot.carry, CARRY_NOTE], [6, 'sfx', shot.sfx, SFX_NOTE]];
 // an asset's lines in the block of plan.txt
 const assetBlock = (block, a) => addAfter(fillLines(block, [[6, 'id', a.id], [6, 'kind', a.kind], [6, 'description', a.description], [6, 'w', a.w == null ? undefined : { raw: `${show(a.w)}, "h": ${show(a.h)}` }], [6, 'animated', a.animated], [6, 'params', a.params], [6, 'states', a.states]]), 6, 'states', a, ASSET);
 // the plan.txt text with the template's example in place of the generic lines
@@ -215,10 +219,12 @@ export function beatNames({ beats = [], required = [], steps = [] } = {}) {
 }
 const list = l => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l.join());
 const quoted = l => l.map(b => `"${b}"`).join(' or ');
-const WHYSTEPS = n => [['- The middle is made of steps. A step is a "show" shot...', n.after.length === 2
+const WHYSTEPS = (n, on) => [['- The middle is made of steps. A step is a "show" shot...', n.after.length === 2
   ? `- The middle is made of steps. A step is a ${quoted(n.steps)} shot (what happens), then a "why" shot (why it happens), then a "so" shot (what that means for the question). A step may skip "why" or "so", never both. These shots stay in one place with one subject: go closer, or watch the same moment again slower. That is wanted here: a shot that goes deeper into the last one is not a repetition. A new topic per shot is the mistake to avoid.`
   : `- The middle is made of steps: the ${quoted(n.steps)} shots. Each one follows from the one before and serves the one question. A new topic per shot is the mistake to avoid.`],
-  ...(n.beats.length && !n.beats.includes('picture') ? [['- "picture" is an optional beat...', null]] : [])];
+  ['- Keep the question open: after it...', '- Keep the question open: after it, show why it is a puzzle, or the guess a viewer would make and where it fails. The answer comes after the steps, in the beat where the template puts it; the last shot says it once more in the question\'s own words.'],
+  ['- The first and the last shot are in the viewer\'s world...', '- The first and the last shot show the same thing in the same place. Their "point" says who or what we see there.'],
+  ...(n.beats.length && !(n.beats.includes('picture') && on.charts) ? [['- "picture" is an optional beat...', null]] : [])];
 
 // the prompt of a step as the template's checks want it; on: {onewhy, journey, charts, view, ink}
 export function promptFor(step, text, on) {
@@ -226,7 +232,7 @@ export function promptFor(step, text, on) {
   const swap = (pairs, more = '') => swapText(`${step}.txt`, text, pairs) + (more ? `\n\n${more}` : '');
   if (step === 'plan') { const t = swap(PLAN(on)); return on.example ? fillExample(t, on.example) : t; }
   if (on.onewhy) {
-    const n = beatNames(on.names), P = { spine: SPINE(on, n), script: SCRIPT, facts: FACTS, viewer: VIEWER, factcheck: FACTCHECK, ...(n ? { spinewhy: WHYSTEPS(n), scriptwhy: n.beats.length && !n.beats.includes('picture') ? [['- A chart shot (beat "picture")...', null]] : [] } : {}) }[step];
+    const n = beatNames(on.names), P = { spine: SPINE(on, n), script: SCRIPT, facts: FACTS, viewer: VIEWER, factcheck: FACTCHECK, ...(n ? { spinewhy: WHYSTEPS(n, on), scriptwhy: [...(n.beats.length && !(n.beats.includes('picture') && on.charts) ? [['- A chart shot (beat "picture")...', null]] : []), ...(on.journey ? [] : [["- When a step begins in a new place...", '- When a step begins in a new place, its first line says that place\'s name in one or two plain words ("inside the fridge", "under your skin").']])] } : {}) }[step];
     if (P?.length) return swap(P);
   }
   if (on.ink) { const P = { kit: [KIT, PLACES], draw: [DRAW, BODIES], shot: [[...SHOT, ...(on.journey ? [['- h.route(pts, k, o)...', null]] : [])]], sheet: [SHEET] }[step]; if (P) return swap(...P); }

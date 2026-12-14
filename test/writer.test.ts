@@ -2993,3 +2993,35 @@ await test("one why with the caller's own facts: the facts prompt shows their id
     assert.match(system, /neither of the two when the REFERENCE is the caller's own list/, step);
   }
 });
+
+await test("the spine's request names the template's own step beats, and a chart only where charts are explained", async () => {
+  const list = (s?: string): string[] =>
+    (s ?? '')
+      .split(',')
+      .map((x) => x.trim().toLowerCase())
+      .filter(Boolean);
+  const spineRequest = async (checks: Record<string, string>): Promise<string> => {
+    let seen = '';
+    await runWriter({}, BRIEF, checks, {
+      list,
+      m3: (step, _system, messages) => {
+        if (step.startsWith('facts')) return Promise.resolve(JSON.stringify(SHEET));
+        if (step.startsWith('spine')) seen = messages.at(-1)?.content ?? '';
+        return Promise.reject(new Error('stop at the spine'));
+      },
+    }).catch(() => undefined);
+    return seen;
+  };
+  const base = {
+    story: 'one why',
+    beats: 'hook, step, picture, answer',
+    'required beats': 'hook, answer',
+  };
+  const own = await spineRequest({ ...base, steps: 'step' });
+  assert.match(own, /At most \d steps? \("step" shots\) in a reel this long\./);
+  assert.doesNotMatch(own, /"show"|"picture"/);
+  const plain = await spineRequest(base);
+  assert.match(plain, /\("show" shots\)/);
+  const charts = await spineRequest({ ...base, charts: 'explained' });
+  assert.match(charts, /"picture" beat is optional|"picture" shot/);
+});

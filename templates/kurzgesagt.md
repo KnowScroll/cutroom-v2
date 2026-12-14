@@ -52,7 +52,7 @@ Where this differs from the rules above, this wins.
   "style": {
     "name": "violet star field",
     "description": "Flat vector shapes with no outlines on a deep violet-navy star field, each thing lit from the right so it keeps a bright crescent and a dark night side on its left, with a soft halo and its own vivid tag colour. Calm, curious and a little wry.",
-    "palette": {"bg": "#0b072e", "night": "#1b1454", "accent": "#8d7eff", "accent2": "#52ef98", "answer": "#ff3d74", "check": "#ffc73a", "ink": "#190a36", "text": "#fafbff", "tag_giraffe": "#eba002", "tag_door": "#bd7138"},
+    "palette": {"bg": "#0b072e", "night": "#1b1454", "accent": "#8d7eff", "accent2": "#52ef98", "answer": "#ff3d74", "check": "#ffc73a", "ink": "#190a36", "text": "#fafbff", "tag_giraffe": "#eba002"},
     "font": "Selawik",
     "backgrounds": [
       {"name": "space", "description": "a violet-navy gradient with a faint haze behind the stage and a few twinkling stars"},
@@ -62,7 +62,7 @@ Where this differs from the rules above, this wins.
   "asset": {
     "id": "giraffe",
     "kind": "prop",
-    "description": "A giraffe seen from the side, standing upright with its feet at the bottom of the box: a rounded body, a long neck, a small head and four thin legs, in flat colour with no outlines. Patches of a second warm colour mark its coat, and a soft halo breathes around it. Its night side is on the left, a lit crescent on the right.",
+    "description": "A giraffe seen from the side, standing upright, 544 px tall, its feet at y 272, centred in the box: a rounded body, a long neck, a small head and four thin legs, in flat colour with no outlines. Patches of a second warm colour mark its coat, and a soft halo breathes around it. Its night side is on the left, a lit crescent on the right.",
     "w": 800,
     "h": 800,
     "animated": true,
@@ -70,12 +70,12 @@ Where this differs from the rules above, this wins.
     "states": [{"glow": 1}, {"glow": 0.7}]
   },
   "shot": {
-    "idea": "VIEW: inside\nTHINGS: giraffe R 260 at (540, 1000)\nTAGS: giraffe 'Giraffe'\nNUMBERS: giraffe '2 m'\nThe giraffe is there from the cut, with its name tag. On the word 'heart' (line 0) a row of small bright dots starts to rise from its chest along its neck. On the word 'metres' (line 1) a dotted measuring line draws itself up the neck in 0.4 s and its number tag pops. On the cue word 'squeezes' in the second half of the shot (line 2) the dots turn mint and speed up as they reach the head, and the whole picture pulses once.",
+    "idea": "VIEW: inside\nTHINGS: giraffe R 260 at (540, 1000)\nTAGS: giraffe 'Giraffe'\nNUMBERS: giraffe '2 m'\nANSWER: 'A strong heart'\nThe giraffe is there from the cut, with its name tag. On the word 'heart' (line 0) a row of bright dots rises from its chest up its neck. On the word 'metres' (line 1) a dotted measuring line draws itself up the neck in 0.4 s and its number tag pops. On the word 'pump' (line 1) the dots speed up. On the cue word 'strong' in the second half (line 2) the dots turn mint as they reach the head, and the answer tag pops at the top.",
     "background": "space_close",
     "uses": ["giraffe"],
-    "demo": {"how": "dots rise from the heart up the neck, a line measures the climb, and the dots turn mint as they reach the head", "start": "the giraffe alone with its name tag, as in the shot before", "end": "the dots at the head, mint, with the number tag 2 m beside the neck"},
+    "demo": {"how": "dots rise from the heart up the neck, a line measures the climb, and the dots turn mint as they reach the head, where the answer lands", "start": "the giraffe alone with its name tag, as in the shot before", "end": "the dots at the head, mint, with the number tag 2 m beside the neck and the answer tag at the top"},
     "carry": [{"thing": "giraffe", "x": 540, "y": 1000, "scale": 0.96, "look": {"glow": 1}}],
-    "sfx": []
+    "sfx": [{"line": 2, "at": "start", "offset": 0.4, "kind": "pop"}]
   }
 }
 
@@ -100,7 +100,7 @@ Where this differs from the rules above, this wins.
 - The cast has one speaker, "narrator" (voice george: a warm British narrator), calm, curious and a little wry, at a measured pace; address the viewer as "you" now and then. A shot has two or three short sentences, at most 14 words each. Numbers are written as words and each is said once. Tones: the hook curious, facts matter-of-fact or warm, the turn awed or surprised, the answer confident, the close warm or wry.
 
 Example script: copy its pace and shape, with your own subject. 75 s, 8 shots, about 145 words:
-hook (alone) "How tall can a tree grow? You would think it just never stops." / yardstick (lineup) "Start with a giraffe. A big one stands nearly six metres tall. It could look into your bedroom, upstairs." / step (copies, giraffes stacked beside the tree) "The tallest tree alive is one hundred and sixteen metres. That is twenty giraffes, one on top of the other." / step (inside, water climbing from root to top) "But the leaves at the top need water. So every drop must climb, all the way up from the roots." / step (inside) "The leaves pull it up, in one long, thin thread. So the taller the tree, the harder they must pull." / turn (inside, the thread snaps) "But pull a thread of water too hard, and it snaps. Then the top leaves dry out." / answer (lineup) "So at about one hundred and thirty metres, the pull is too strong. No tree can grow taller than that." / close (alone) "So a tree does stop growing up. It stops where its own water cannot reach."
+hook (alone) "How tall can the tree on your street grow? You would think it just never stops." / yardstick (lineup) "Start with a giraffe. A big one stands nearly six metres tall. It could look into your bedroom, upstairs." / step (copies, giraffes stacked beside the tree) "The tallest tree alive is one hundred and sixteen metres. That is twenty giraffes, one on top of the other." / step (inside, water climbing from root to top) "But the leaves at the top need water. So every drop must climb, all the way up from the roots." / step (inside) "The leaves pull it up, in one long, thin thread. So the taller the tree, the harder they must pull." / turn (inside, the thread snaps) "But a thread of water is weak. Tug it too hard and it breaks. Then the top leaves dry out." / answer (lineup) "So at about one hundred and thirty metres, the pull is too strong. No tree can grow taller than that." / close (alone) "So the tree on your street will stop growing tall. It stops where its own water cannot reach."
 
 ## plan
 - Pace: 70 to 80 s, or what the request asks; 6 to 8 shots, about 150 words in all, about 20 a shot. A shorter reel has fewer steps, at the same calm voice. The engine leaves 0.5 s between lines and 1.3 s after the line with the cue word: choose a cue word in the second half of the shot and put the main change on it. Slower is not still: before it, something new is seen at least every 3 s, each on its word.
