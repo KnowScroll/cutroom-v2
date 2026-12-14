@@ -91,7 +91,7 @@ await test("the plan prompt shows the template's own example, with its short not
   assert.ok(text.includes('(2 to 5)'), 'the note on the backgrounds stays');
   assert.ok(text.includes('(1 to 3 example parameter sets'), 'the note on the states stays');
   assert.ok(!text.includes('"palette": {"bg": "#hex"'));
-  const { on: none } = onOf('stick-figure');
+  const none = { onewhy: false, ink: false, example: null }; // a template with no checks of this kind and no example
   assert.equal(none.example, null);
   assert.equal(promptFor('plan', plan, none), plan);
   for (const s of STEPS)
@@ -114,7 +114,9 @@ await test("every step's request builds for every template, and the example reac
     if (own.get('example'))
       for (const s of STEPS.filter((x) => x !== 'plan'))
         assert.ok(
-          !promptFor(s, read(`engine/prompts/${s}.txt`), on).includes('giraffe'),
+          !promptFor(s, read(`engine/prompts/${s}.txt`), on).includes(
+            [on.example?.asset].flat()[0]?.id ?? '',
+          ),
           `${n} ${s}`,
         );
   }
@@ -174,4 +176,64 @@ await test('kurzgesagt: three steps pass, four are refused, and "why" and "so" a
   assert.match(String(four[0]), /4 steps \(shots 3, 4, 5, 6 are "step"\), at most 3/);
   // without its own beats the engine still asks for "why" and "so" after a "show"
   assert.ok(stepErrors(spine(['question', 'show', 'answer']), 3).length > 0);
+});
+
+await test('a 3D example: two assets with look3d, size and parts, and no carry line', () => {
+  const asset = {
+    id: 'fox',
+    kind: 'character',
+    description:
+      'A fox in a suit, about one and a third metres tall, with a bushy tail and a red tie.',
+    w: 500,
+    h: 900,
+    animated: false,
+    params: [],
+    states: [{}],
+    look3d: { ears: 'pointy', snout: 'long', tail: 'bushy', fur: 'ground', tie: 'accent' },
+  };
+  const subject = {
+    id: 'speaker',
+    kind: 'object',
+    description:
+      'A speaker box with a round grille, a cone behind it and a coil in the middle; stand-in text for a test only, the checks of the real 3D templates are in asset_reel.mjs and are not importable.',
+    animated: false,
+    params: [],
+    states: [{}],
+    size: [0.8, 1.2, 0.6],
+    parts: ['cone', 'coil'],
+  };
+  const base = JSON.parse(
+    sectionsOf(read('templates/kurzgesagt.md')).get('example') ?? '{}',
+  ) as Record<string, Record<string, unknown>>;
+  const shot: Record<string, unknown> = { ...base['shot'], uses: ['fox', 'speaker'] };
+  delete shot['carry'];
+  const style = { ...base['style'], font: 'Nunito', flags: { fox: 'red' } };
+  const text = JSON.stringify({ style, asset: [asset, subject], shot });
+  const ex = templateExample('threed', text);
+  assert.ok(ex);
+  assert.deepEqual(
+    exampleErrors(ex, {}).filter((e) => !/words/.test(e)),
+    [],
+  );
+  const out = promptFor('plan', read('engine/prompts/plan.txt'), { example: ex });
+  const assets = out.slice(out.indexOf('"assets": ['), out.indexOf('"shots": ['));
+  assert.equal(assets.match(/"id": "/g)?.length, 2);
+  assert.ok(assets.indexOf('"id": "fox"') < assets.indexOf('"id": "speaker"'));
+  assert.match(assets, /"look3d": \{"ears": "pointy"/);
+  assert.match(assets, /"size": \[0.8, 1.2, 0.6\],\n\s+"parts": \["cone", "coil"\]\n/);
+  assert.doesNotMatch(assets.slice(assets.indexOf('"id": "speaker"')), /"w":/);
+  assert.doesNotMatch(
+    out.slice(out.indexOf('"shots": ['), out.indexOf('"shots" has exactly')),
+    /"carry"/,
+  );
+  assert.match(out, /"sfx": \[\]/);
+  assert.match(out, /"backgrounds": \[.*\], {3}\(2 to 5\)\n    "flags": \{"fox": "red"\}\n/);
+  assert.throws(
+    () =>
+      templateExample(
+        'threed',
+        JSON.stringify({ style: base['style'], asset: [asset, subject, asset], shot }),
+      ),
+    /threed/,
+  );
 });

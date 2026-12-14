@@ -15,10 +15,38 @@ export interface BeatLists {
   required?: string[];
   steps?: string[];
 }
+export interface ExampleAsset {
+  id: string;
+  kind: string;
+  description: string;
+  w?: number;
+  h?: number;
+  animated: boolean;
+  params: unknown[];
+  states: Record<string, unknown>[];
+  look3d?: Record<string, unknown>;
+  size?: number[];
+  parts?: string[];
+}
 export interface TemplateExample {
-  style: { name: string; description: string; palette: Record<string, string>; font: string; backgrounds: { name: string }[] };
-  asset: { id: string; kind: string; description: string; w: number; h: number; animated: boolean; params: unknown[]; states: Record<string, unknown>[] };
-  shot: { idea: string; background: string; uses: string[]; demo: Record<string, string>; carry: unknown[]; sfx: unknown[] };
+  style: {
+    name: string;
+    description: string;
+    palette: Record<string, string>;
+    font: string;
+    backgrounds: { name: string }[];
+  };
+  /** one asset, or a list of two (a 3D template: the host, then the subject) */
+  asset: ExampleAsset | ExampleAsset[];
+  shot: {
+    idea: string;
+    background: string;
+    uses: string[];
+    demo: Record<string, string>;
+    /** left out in a 3D example */
+    carry?: unknown[];
+    sfx: unknown[];
+  };
 }
 /** A template's "## example" text as the plan's example; null when it has none, throws with the template's name when it is not valid. */
 export function templateExample(name: string, text: string | undefined): TemplateExample | null;
