@@ -464,8 +464,33 @@ const briefFor = brief => {
 // ---------- the fact sheet's checks ----------
 // the caller's facts with research off (E.supplied = [{id, text}]): every non-derived fact on the sheet is one of them, with its
 // id and text exactly as supplied (source "supplied"); only derived facts computed from them are added. Code does this, not the prompt:
+// a text, trimmed and with its spacing made normal: what "exactly a supplied text" means
+const flatText = t => String(t ?? '').trim().replace(/\s+/g, ' ');
+// the supplied fact whose text is exactly this one (null when none, or when two supplied facts share the text)
+const suppliedByText = (supplied, text) => { const m = supplied.filter(y => flatText(y.text) === flatText(text)); return m.length === 1 ? m[0] : null; };
+// M3 names the supplied facts f1, f2, ... after the prompt's example (#151): a fact that is not derived and whose text is exactly a
+// supplied text takes that supplied fact's id, and the payoff follows it (a calc names quantities, never ids). Never a near match.
+// Only a fact whose id is not a supplied id moves: a valid supplied id wins, as before #151 (pinSupplied puts its text back).
+// Left alone, to fail the check with "use <id>": an id used twice on the sheet (a reference to it would be a guess), and a supplied
+// id another fact of the sheet already holds (a derived fact on it, or the same text twice)
+function followText(f, supplied) {
+  if (!Array.isArray(f?.facts) || !supplied?.length) return f;
+  const count = id => f.facts.filter(x => x?.id === id).length;
+  let todo = f.facts.filter(x => x && x.id != null && x.source !== 'derived' && count(x.id) === 1 && !supplied.some(y => y.id === x.id)).map(x => [x, suppliedByText(supplied, x.text)]).filter(([x, y]) => y && y.id !== x.id);
+  // a move whose target is held is dropped, and its fact then holds its own id: repeat until no move is dropped
+  for (let blocked = true; blocked;) {
+    const moving = new Set(todo.map(([x]) => x)), held = new Set(f.facts.filter(x => !moving.has(x)).map(x => x?.id));
+    const next = todo.filter(([, y]) => { if (held.has(y.id)) return false; held.add(y.id); return true; });
+    blocked = next.length !== todo.length; todo = next;
+  }
+  const was = todo.find(([x]) => x.id === f.payoff && f.payoff != null);
+  for (const [x, y] of todo) x.id = y.id;
+  if (was) f.payoff = was[1].id;
+  return f;
+}
 // pinSupplied puts a fact the model re-worded back to the supplied text, keepSupplied drops what is left that is not supplied
 export function pinSupplied(f, supplied) {
+  followText(f, supplied);
   const by = new Map(supplied.map(x => [x.id, x]));
   for (const x of f?.facts || []) if (x?.source !== 'derived' && by.has(x?.id)) { x.text = by.get(x.id).text; x.source = 'supplied'; delete x.quote; delete x.quote_check; }
   return f;
@@ -521,7 +546,7 @@ export function factErrors(f, E) {
   const bad = (x, msg) => Er.push(x.id === f.payoff ? msg : Object.assign(soft(msg), { drop: x.id }));
   if (E.supplied) for (const x of f.facts.filter(x => x.source === 'derived' && E.supplied.some(y => y.id === x.id))) Er.push(`derived fact ${x.id} uses the id of a supplied fact: give it another id (a supplied id means that supplied fact only)`);
   if (aliasable(E.supplied)) for (const x of f.facts.filter(x => x.source === 'derived' && E.supplied.some((y, i) => aliasOf(i) === x.id))) Er.push(`derived fact ${x.id} uses the short name of a supplied fact: give it another id (such as d1)`);
-  if (E.supplied) for (const x of f.facts.filter(x => x.source !== 'derived' && !E.supplied.some(y => y.id === x.id && y.text === x.text && x.source === 'supplied'))) bad(x, `fact ${x.id} is not one of the supplied facts: the sheet holds only the supplied facts (their ids and text exactly, source "supplied") and derived facts computed from them`);
+  if (E.supplied) for (const x of f.facts.filter(x => x.source !== 'derived' && !E.supplied.some(y => y.id === x.id && y.text === x.text && x.source === 'supplied'))) bad(x, `fact ${x.id} is not one of the supplied facts: the sheet holds only the supplied facts (their ids and text exactly, source "supplied") and derived facts computed from them${suppliedByText(E.supplied, x.text) ? `. Its text is the supplied fact ${suppliedByText(E.supplied, x.text).id}: use ${suppliedByText(E.supplied, x.text).id} for this text` : ''}`);
   // derived facts: the engine does the arithmetic, with units (M3 once said $41 for 10,000 coins was "about twenty cents each")
   const sheetFor = sheetsFor(f.facts);
   for (const x of f.facts.filter(x => x.source === 'derived')) for (const e of calcErrors(x, sheetFor(x))) bad(x, e);
@@ -621,6 +646,8 @@ export function createWriter(E) {
 
   // ---------- facts ----------
   const checkSheet = x => factErrors(E.supplied ? pinSupplied(x, E.supplied) : x, E);
+  // with supplied facts the prompt's example shows their ids and the source "supplied" (it showed "f1" and made M3 name them f1, f2; #151)
+  const factsPrompt = () => { const p = E.prompt('facts'); return E.supplied?.length ? p.replace('{"id": "f1", "text"', `{"id": ${JSON.stringify(E.supplied[0].id)}, "text"`).replace('"source": "reference" | "brief" | "general" | "derived"', '"source": "supplied" | "derived"') : p; };
   const suppliedNote = () => (E.supplied ? `\nThe REFERENCE is the caller's own list of facts, one "id: text" per line${AL ? ' (the ids are short: s1, s2, ...)' : ''}, and it is all there is: every fact on your sheet that is not derived is one of its lines, with that id and that text copied exactly, each used once and source "supplied" (no quote). Choose the ones the story needs (3 are enough when few are supplied, though the sheet may hold up to 20) and add derived facts computed from them. No "general", "brief" or "reference" facts, and "need" stays empty.` : '');
   const cleanSheet = x => { if (!x) return x; const drop = new Set(checkSheet(x).map(e => e.drop).filter(Boolean)); if (drop.has('yardstick')) { log(`facts: dropped the yardstick "${x.yardstick}" (a number not on the sheet)`); x.yardstick = ''; drop.delete('yardstick'); } if (drop.size) { log(`facts: dropped ${[...drop].join(', ')} (failed their check)`); x.facts = x.facts.filter(y => !drop.has(y.id)); } return x; };
   // the last word on a sheet of supplied facts, after a kept-with-soft-problems answer too: anything not supplied goes, then every
@@ -639,7 +666,7 @@ export function createWriter(E) {
   async function writeFacts() {
     const saved = E.ckLoad('facts.json'); if (saved) { log('facts: restored from checkpoint'); return JSON.parse(saved); }
     if (AL) log(`facts: supplied ids shown to M3 as ${AL.map((x, i) => `${aliasOf(i)}=${x.id}`).join(' ')}`);
-    const system = () => `${E.prompt('facts')}\n\n${ONEWHY() ? `${E.prompt('factswhy')}\n\n` : ''}${E.guide('about', 'story')}${E.refBlock()}`;
+    const system = () => `${factsPrompt()}${ONEWHY() ? `\n\n${E.prompt('factswhy')}` : ''}\n\n${E.guide('about', 'story')}${E.refBlock()}`;
     const check = checkSheet, clean = cleanSheet;
     let f = clean(await ask('facts', system(), [{ role: 'user', content: `Brief: ${briefFor(brief)}${suppliedNote()}\nReturn only the JSON object.` }], check));
     if (!f) throw new Error('no usable fact sheet');
@@ -1008,7 +1035,7 @@ export function createWriter(E) {
   // and its new facts join the sheet before the spine is built again (QC4 Olympus: "taller than any mountain on Earth" with no Earth
   // mountain on the sheet, the first sheet's Everest calc having been rejected; the rebuilt spine could not answer from the same sheet)
   async function answerFacts(f, v) {
-    const system = `${E.prompt('facts')}${ONEWHY() ? `\n\n${E.prompt('factswhy')}` : ''}\n\n${E.guide('about', 'story')}${E.refBlock()}`, had = new Set(f.facts.map(x => x.text));
+    const system = `${factsPrompt()}${ONEWHY() ? `\n\n${E.prompt('factswhy')}` : ''}\n\n${E.guide('about', 'story')}${E.refBlock()}`, had = new Set(f.facts.map(x => x.text));
     const f2 = await ask('facts-answer', system, [{ role: 'user', content: `Brief: ${briefFor(brief)}${suppliedNote()}\nReturn only the JSON object.` }, { role: 'assistant', content: JSON.stringify(f) },
       { role: 'user', content: `A test viewer who made this request watched a reel made from your sheet. It does not answer the request: ${v.answers_request}${v.want ? `. They still want: ${v.want}` : ''}. Add the facts that answer needs: from the REFERENCE with its quote, or "general" for a well-known standard value (a height, a size or a distance every textbook gives), and derived ones from those; keep every fact you have. When neither can give it, say so in "missing". Return the complete JSON object, with "need" empty.` }], checkSheet);
     if (E.supplied && f2) { // the new sheet is settled like the first (a derived fact built on an unsupplied one goes with it); an unusable one is not taken
