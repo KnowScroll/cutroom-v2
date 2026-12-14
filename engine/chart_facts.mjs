@@ -33,6 +33,25 @@ function stretch(line, u0, u1) {
   const d = ys.at(-1) - ys[0]; return d > 0.05 && ys.every((y, i) => i === 0 || y >= ys[i - 1] - 0.02) ? 'up' : d < -0.05 && ys.every((y, i) => i === 0 || y <= ys[i - 1] + 0.02) ? 'down' : null;
 }
 
+// how high a line stands at u (0 to 1 along the bottom), as the stage draws it (stage_asset.html curveOf): a points line, or a named shape
+const SHAPES = { rise: u => u, fall: u => 1 - u, 'levels-off': u => (1 - Math.exp(-4 * u)) / (1 - Math.exp(-4)), 'speeds-up': u => (Math.exp(3 * u) - 1) / (Math.exp(3) - 1), 'dies-away': u => (Math.exp(-4 * u) - Math.exp(-4)) / (1 - Math.exp(-4)), hump: u => Math.exp(-(((u - 0.5) / 0.2) ** 2) / 2) };
+function levelAt(line, u) {
+  const pts = pointsOf(line);
+  if (pts.length > 1) return u <= pts[0][0] ? pts[0][1] : u >= pts.at(-1)[0] ? pts.at(-1)[1] : heightAt(line, u);
+  if (line?.shape === 's-curve') { const m = Math.min(0.9, Math.max(0.1, +line.mid || 0.4)), g = v => v ** 2.7 / (v ** 2.7 + m ** 2.7); return g(u) / g(1); }
+  return SHAPES[line?.shape]?.(u) ?? null;
+}
+// the dot's one move in words, worked out here from the places, the line's shape and the axis ends (the stage moves the dot from the first
+// place to the last along the line): where it starts, where it ends and what the upright axis reads at each. null when there is no such move
+export function dotMove(chart) {
+  const c = obj(chart) ? chart : {}, dot = text(c.dot), lines = Array.isArray(c.lines) ? c.lines : [], Y = text(c.y?.name);
+  const places = (Array.isArray(c.x?.places) ? c.x.places : []).filter(q => text(q?.name) && num(q?.at) != null);
+  if (!dot || !Y || lines.length !== 1 || places.length < 2) return null;
+  const ylo = text(c.y?.low) || 'LOW', yhi = text(c.y?.high) || 'HIGH', word = v => (v == null ? null : v < 0.3 ? ylo : v > 0.7 ? yhi : `half way between ${ylo} and ${yhi}`);
+  const a = places[0], b = places.at(-1), la = word(levelAt(lines[0], +a.at)), lb = word(levelAt(lines[0], +b.at));
+  return la && lb && la !== lb ? { dot, Y, from: text(a.name), to: text(b.name), start: la, end: lb } : null;
+}
+
 // what a declared chart claims, one claim per sentence: {kind: 'x' | 'y' | 'curve', text}. Every sentence is about the axis ends AS WRITTEN
 // (the left end is x.low, the right end x.high), so an axis drawn the other way round never contradicts itself. x: a place is nearer the
 // right end than the next; y: where a single line stands at the two places; curve: which way the line goes (whole, and between places
@@ -52,6 +71,8 @@ export function chartClaims(chart) {
       const st = stretch(one, a.at, b.at); if (st) out.push({ kind: 'curve', text: `On the chart, between ${an} and ${bn} the line goes ${st === 'up' ? `up toward ${yhi}` : `down toward ${ylo}`}.` });
     }
   }
+  const mv = dotMove(c);
+  if (mv) out.push({ kind: 'dot', text: `On the chart, the dot (${mv.dot}) starts at ${mv.from}, where ${mv.Y} is ${mv.start}, and ends at ${mv.to}, where ${mv.Y} is ${mv.end}. What the shot shows last is the dot at ${mv.to}, with ${mv.Y} ${mv.end}.` });
   lines.forEach(l => {
     const d = directionOf(l);
     if (d === 'up') out.push({ kind: 'curve', text: said(l, `On the chart, the line goes from ${ylo} toward ${yhi} as it goes from ${lo} toward ${hi} (${Y} against ${X})`) + '.' });
@@ -87,6 +108,7 @@ export const judgedRight = checks => checks.some(q => q.verdict === 'true') && c
 // what to do with a chart whose sentences were judged: keep it (nothing false), swap its two places when the bottom-axis sentence is false
 // and the swapped order was not called false before (tried: the declarations called false; the caller judges the swap), else drop it
 export function settleChart(chart, checks, tried = new Set()) {
+  if (checks.unreadable) return { action: 'drop', chart: null, wrong: [{ sentence: 'the judge answered twice in a form that could not be read, so nothing about the chart was checked', quote: '', say: '' }] };
   const wrong = checks.filter(q => q.verdict === 'false');
   if (!wrong.length) return { action: 'keep', chart };
   const swapped = swappedPlaces(chart);
@@ -96,15 +118,16 @@ export function settleChart(chart, checks, tried = new Set()) {
 
 // the message that sends a contradicted chart back once, with the right order when there are two places
 export function contradiction(shot, chart, checks) {
+  if (checks.unreadable) return `shot ${shot}'s chart could not be checked against the script and the facts (the check answered twice in a form nobody could read): make every sentence about it plainly true to the script and the facts, or take the chart out.`;
   const wrong = checks.filter(q => q.verdict === 'false'), s = settleChart(chart, checks);
   const way = s.action === 'swap' ? ` The places are the wrong way round: ${s.chart.x.places.map(q => `"${q.name}" at ${q.at}`).join(' and ')} is the right order ("at" is how much of the bottom axis is in that place, the more the further right).` : ' Change the places, the names or the line so every sentence is true, or take the chart out.';
   return `shot ${shot}'s chart says what the script and the facts contradict: ${wrong.map(q => `${q.sentence.replace(/\.$/, '')} is false${q.say ? `: ${q.say}` : ''} (${q.quote ? `"${q.quote}"` : 'see the facts'})`).join(' ')}${way}`;
 }
 
 // the shots' own words and the facts, for the judge
-export function judgeInput(chart, { lines = [], facts = [] } = {}) {
-  const claims = chartClaims(chart);
-  return { claims, user: `SCRIPT LINES (every line the reel says)\n${lines.map(l => `- ${l}`).join('\n')}\n\nFACTS\n${facts.map(f => `- ${f}`).join('\n')}\n\nSENTENCES ABOUT THE CHART\n${claims.map((q, i) => `${i + 1}. ${q.text}`).join('\n')}\n\nReturn only the JSON object.` };
+export function judgeInput(chart, { lines = [], facts = [], shot = [] } = {}) {
+  const claims = chartClaims(chart), own = claims.some(q => q.kind === 'dot') && shot.length ? `THIS SHOT'S OWN LINES (in the order they are said; the sentence about where the dot ends is judged against what these say happens last)\n${shot.map(l => `- ${l}`).join('\n')}\n\n` : '';
+  return { claims, user: `SCRIPT LINES (every line the reel says)\n${lines.map(l => `- ${l}`).join('\n')}\n\n${own}FACTS\n${facts.map(f => `- ${f}`).join('\n')}\n\nSENTENCES ABOUT THE CHART\n${claims.map((q, i) => `${i + 1}. ${q.text}`).join('\n')}\n\nReturn only the JSON object.` };
 }
 
 // the chart a notes round or a template round keeps: {shot, key, chart} saved when it was judged right; it is kept only while the

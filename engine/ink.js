@@ -245,8 +245,9 @@ function inset(x, y, r, to, k, draw) {
 // everything a kit needs but its places: makeKit returns {...h.look(palette), bg}
 function look(palette) {
   const P = { ink: INK, paper: PAPER, ...opt(palette) }, font = (size, weight = 800) => `${weight} ${size}px "Nunito", sans-serif`;
-  const panel = (c, x, y, w, hh, o) => { c.save(); c.globalAlpha *= clamp(num(opt(o).alpha, 1)); const p = box(x, y, w, hh, 26); c.fillStyle = P.paper; c.fill(p); c.lineWidth = 5; c.strokeStyle = P.ink; c.stroke(p); c.restore(); };
-  const title = (c, text, x, y, o) => { o = opt(o); const k = num(o.k, 9); if (k < 0) return; c.save(); c.globalAlpha *= clamp(k / 0.2); c.font = font(num(o.size, 64), 900); c.textAlign = o.align || 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 12; c.strokeStyle = P.paper; c.strokeText(text, x, y); c.fillStyle = o.color || P.ink; c.fillText(text, x, y); c.restore(); };
+  const own = v => (v == null || v === '' ? null : P[v] || (/^(#|rgb|hsl)/i.test(String(v)) ? v : null)), shade = (o, d) => own(o.colour) || own(o.color) || d; // #176: both spellings, a palette name or a colour
+  const panel = (c, x, y, w, hh, o) => { c.save(); c.globalAlpha *= clamp(num(opt(o).alpha, 1)); const p = box(x, y, w, hh, 26); c.fillStyle = shade(opt(o), P.paper); c.fill(p); c.lineWidth = 5; c.strokeStyle = P.ink; c.stroke(p); c.restore(); };
+  const title = (c, text, x, y, o) => { o = opt(o); const k = num(o.k, 9); if (k < 0) return; c.save(); c.globalAlpha *= clamp(k / 0.2); c.font = font(num(o.size, 64), 900); c.textAlign = o.align || 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 12; c.strokeStyle = P.paper; c.strokeText(text, x, y); c.fillStyle = shade(o, P.ink); c.fillText(text, x, y); c.restore(); };
   return { palette: P, font, panel, title, post: () => {} };
 }
 

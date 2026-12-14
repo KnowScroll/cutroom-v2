@@ -10,3 +10,4 @@ RULES
 - "A is nearer HIGH than B is" says that A has more of the axis's quantity than B. The place with more of it (more pressure, more heat) is the one the lines or facts call high, strong, full or large in it.
 - The quote must be copied exactly from one line or one fact, so it can be found in them. A verdict without a quote is read as unknown.
 - A sentence about a place the lines and facts never mention is unknown.
+- A sentence about where the dot ends says where the dot stands at the end of the shot and what the upright axis reads there. It is "true" only when THIS SHOT'S OWN LINES say that the last thing that happens in the shot is that state. It is "false" when they say the last thing that happens is the other way: the opposite state, or the quantity going the other way. It is "unknown" when they do not say what happens last. Read the lines in the order they are said and look at what they end on, not at what they start with.

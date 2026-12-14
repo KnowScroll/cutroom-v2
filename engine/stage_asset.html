@@ -679,7 +679,11 @@ function chart(x, y, w, hgt, k, o = {}) {
   const X = C.x || {}, Y = C.y || {}, L = (C.lines || []).slice(0, 3), P = (X.places || []).slice(0, 3), up = t => String(t || '').toUpperCase(), ink = pal('ink', '#1b1430'), paper = pal('paper', '#fff6e6'), hot = pal(C.dotColour, pal('hero', pal('accent', '#ffb020')));
   const cols = [L.length > 1 ? pal('strong', '#d4264b') : ink, ink, pal('other', '#7a4dff')], colOf = i => (L[i] && L[i].colour ? pal(L[i].colour, cols[i]) : cols[i]), A = ctx.globalAlpha, e = easeOut(k / 0.35), a = A * clamp(k / 0.2);
   // o.axes: [seconds since the bottom axis was named, since the upright one]: each comes in with its own name, ends and places
-  const ax = [0, 1].map(i => (Array.isArray(o.axes) && Number.isFinite(+o.axes[i]) ? +o.axes[i] : k)), [eX, eY] = ax.map(q => easeOut(q / 0.6)), [aX, aY] = ax.map(q => clamp(q / 0.25)), part = (q, f) => { if (q <= 0) return; ctx.save(); ctx.globalAlpha = a * q; f(); ctx.restore(); };
+  const ax = [0, 1].map(i => (Array.isArray(o.axes) && Number.isFinite(+o.axes[i]) ? +o.axes[i] : k));
+  // #176: the chart keeps its own order whatever the shot passes: the axis named second comes 0.7 s after the first (the upright one when they tie), the curve 0.4 s after that, and the dot only once the curve is drawn. Every check reads these times (TRACK below)
+  { const [f, g] = ax[0] >= ax[1] ? [0, 1] : [1, 0]; ax[g] = Math.min(ax[g], ax[f] - 0.7); }
+  const lineK = i => { const q = Array.isArray(o.lines) && o.lines[i] != null ? +o.lines[i] : k - 0.7; return Math.min(q, Math.min(ax[0], ax[1]) - 0.4); };
+  const [eX, eY] = ax.map(q => easeOut(q / 0.6)), [aX, aY] = ax.map(q => clamp(q / 0.25)), part = (q, f) => { if (q <= 0) return; ctx.save(); ctx.globalAlpha = a * q; f(); ctx.restore(); };
   ctx.save(); ctx.globalAlpha = a; ctx.translate(0, (1 - e) * 24); IN_CHART = true;
   try {
     rr(x, y, w, hgt, 34); ctx.fillStyle = paper; ctx.shadowColor = 'rgba(20,8,30,0.35)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10; ctx.fill(); ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
@@ -697,12 +701,12 @@ function chart(x, y, w, hgt, k, o = {}) {
     const yn = y + hgt - 42, xn = up(X.name), xw = wide(xn), xc = x + w / 2 + (wide(up(X.low)) - wide(up(X.high))) / 2 - 16; put(up(X.low), x + 34, yn, 'left', 700); put(up(X.high), x + w - 34, yn, 'right', 700); put(xn, xc, yn, 'center'); tri(xc + xw / 2 + 28, yn, 0); });
     const f = L.map(curveOf), at = (u, i = 0) => { const j = clamp(i, 0, Math.max(0, f.length - 1)), lo = Math.floor(j), hi = Math.min(f.length - 1, lo + 1); return pt(clamp(u), lerp(f[lo](clamp(u)), f[hi](clamp(u)), j - lo)); };
     ctx.lineJoin = 'round';
-    L.forEach((l, i) => { const kl = Array.isArray(o.lines) && o.lines[i] != null ? +o.lines[i] : k - 0.7, p = easeInOut(kl / 1.1); if (!(p > 0)) return; ctx.strokeStyle = colOf(i); ctx.lineWidth = 13; ctx.beginPath(); for (let j = 0; j <= 60; j++) { const [px, py] = at(p * j / 60, i); if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.stroke(); });
+    L.forEach((l, i) => { const kl = lineK(i), p = easeInOut(kl / 1.1); if (!(p > 0)) return; ctx.strokeStyle = colOf(i); ctx.lineWidth = 13; ctx.beginPath(); for (let j = 0; j <= 60; j++) { const [px, py] = at(p * j / 60, i); if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.stroke(); });
     let dot = null;
-    if (o.at != null && Number.isFinite(+o.at)) { dot = at(+o.at, +o.on || 0); ctx.save(); ctx.setLineDash([3, 15]); ctx.strokeStyle = rgba(ink, 0.55); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(dot[0], y0); ctx.lineTo(dot[0], dot[1]); ctx.lineTo(x0, dot[1]); ctx.stroke(); ctx.restore(); sCircle(dot[0], dot[1], 36); ctx.fillStyle = rgba(hot, 0.35); ctx.fill(); sCircle(dot[0], dot[1], 22); sFillStroke(hot, 6, ink); }
+    if (o.at != null && Number.isFinite(+o.at) && L.every((l, i) => lineK(i) >= 1.1)) { dot = at(+o.at, +o.on || 0); ctx.save(); ctx.setLineDash([3, 15]); ctx.strokeStyle = rgba(ink, 0.55); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(dot[0], y0); ctx.lineTo(dot[0], dot[1]); ctx.lineTo(x0, dot[1]); ctx.stroke(); ctx.restore(); sCircle(dot[0], dot[1], 36); ctx.fillStyle = rgba(hot, 0.35); ctx.fill(); sCircle(dot[0], dot[1], 22); sFillStroke(hot, 6, ink); }
     const tf = ctx.getTransform(), box = { x0: tf.a * x + tf.e, x1: tf.a * (x + w) + tf.e, y0: tf.d * y + tf.f, y1: tf.d * (y + hgt) + tf.f };
-    if (TRACK && IN_SHOT) (TRACK.charts = TRACK.charts || []).push({ ...box, alpha: a, dot: !!dot, ax, kl: L.map((l, i) => (Array.isArray(o.lines) && o.lines[i] != null ? +o.lines[i] : k - 0.7)), drawn: L.map((l, i) => ((Array.isArray(o.lines) && o.lines[i] != null ? +o.lines[i] : k - 0.7) >= 0.55)) });
-    const s0 = at(0), d = dot || s0; return { x: d[0], y: d[1], box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at, u: dot ? +o.at : null, moved: o.moved || 0 };
+    if (TRACK && IN_SHOT) (TRACK.charts = TRACK.charts || []).push({ ...box, alpha: a, dot: !!dot, ax, kl: L.map((l, i) => lineK(i)), drawn: L.map((l, i) => lineK(i) >= 0.55) });
+    const s0 = at(0), d = dot || s0; return { x: d[0], y: d[1], box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at, u: dot ? +o.at : null, moved: dot ? o.moved || 0 : 0 };
   } finally { IN_CHART = false; ctx.restore(); }
 }
 // h.tag(text, x, y, to, k, o): a name tag: a paper pill sized to its words, centred on x, y (kept inside the picture), and a leader line
@@ -849,7 +853,22 @@ function note(lines, source) {
 
 // Instrumentation for craft checks: every fillText/strokeText call and every asset placement is recorded while TRACK is on.
 const _fillText = CanvasRenderingContext2D.prototype.fillText, _strokeText = CanvasRenderingContext2D.prototype.strokeText;
-function trackText(c, text, x, y, mw) {
+// #176: text that nobody can read. Before a fillText is drawn the pixels behind it are sampled (the real ones: the panel, the picture, what was
+// drawn before), with its fill colour, its alpha and what could set it apart (a shadow); a strokeText is kept as an outline. The shot check reads them.
+const _cc = document.createElement('canvas').getContext('2d');
+const rgbaOf = v => { if (typeof v !== 'string') return null; _cc.fillStyle = '#000000'; _cc.fillStyle = v; const q = _cc.fillStyle; if (q[0] === '#') return [parseInt(q.slice(1, 3), 16), parseInt(q.slice(3, 5), 16), parseInt(q.slice(5, 7), 16), 1]; const m = q.match(/rgba?\(([^)]+)\)/); if (!m) return null; const n = m[1].split(',').map(Number); return [n[0], n[1], n[2], n.length > 3 ? n[3] : 1]; };
+const lumOf = c => { const f = u => { u /= 255; return u <= 0.03928 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+const ratioOf = (a, b) => { const p = lumOf(a), q = lumOf(b); return (Math.max(p, q) + 0.05) / (Math.min(p, q) + 0.05); };
+const hexOf = c => '#' + c.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+function sampleBehind(t, c) {
+  const fill = rgbaOf(c.fillStyle); if (!fill || fill[3] * c.globalAlpha < 0.95) return; // a gradient or a fade: not judged
+  const x0 = Math.max(0, Math.floor(t.x0)), y0 = Math.max(0, Math.floor(t.y0)), x1 = Math.min(W, Math.ceil(t.x1)), y1 = Math.min(H, Math.ceil(t.y1)); if (x1 - x0 < 4 || y1 - y0 < 4) return;
+  const d = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data, step = Math.max(1, Math.floor(Math.sqrt(((x1 - x0) * (y1 - y0)) / 600))); let n = 0, low = 0, r = 0, g = 0, b = 0;
+  for (let yy = 0; yy < y1 - y0; yy += step) for (let xx = 0; xx < x1 - x0; xx += step) { const i = (yy * (x1 - x0) + xx) * 4, px = [d[i], d[i + 1], d[i + 2]]; n++; r += px[0]; g += px[1]; b += px[2]; if (ratioOf(fill, px) < 1.5) low++; }
+  const sh = rgbaOf(c.shadowColor), shadow = sh && sh[3] > 0.15 && (c.shadowBlur > 0 || c.shadowOffsetX || c.shadowOffsetY) ? sh : null;
+  t.cr = { fill: hexOf(fill), behind: hexOf([r / n, g / n, b / n]), share: low / n, ratio: ratioOf(fill, [r / n, g / n, b / n]), shadowRatio: shadow ? ratioOf(fill, shadow) : 0 };
+}
+function trackText(c, text, x, y, mw, kind) {
   const T = TRACK || ASSET_TRACK; // ASSET_TRACK: validateAsset collects an asset's own text while it draws the asset alone
   if (!T) return;
   if (!Number.isFinite(+x) || !Number.isFinite(+y)) { (T.nan = T.nan || []).push(String(text)); return; } // drawn at NaN: never shows
@@ -857,6 +876,7 @@ function trackText(c, text, x, y, mw) {
   const al = c.textAlign, w = m.width, x0 = al === 'center' ? x - w / 2 : (al === 'right' || al === 'end') ? x - w : x;
   const pts = [[x0, y - size * 0.8], [x0 + w, y - size * 0.8], [x0, y + size * 0.3], [x0 + w, y + size * 0.3]].map(([px, py]) => [tf.a * px + tf.c * py + tf.e, tf.b * px + tf.d * py + tf.f]);
   const t = { text: String(text), size, scale: Math.hypot(tf.a, tf.b), squeeze: mw > 0 && m.width > mw ? m.width / mw : 1,x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])), alpha: c.globalAlpha, inAsset: IN_ASSET > 0, aid: IN_ASSET > 0 ? ASSET_ID : 0, ...(IN_CHART ? { chart: true } : {}), ...(IN_BOARD ? { board: true } : {}) };
+  if (T === TRACK && !t.inAsset && !IN_CHART && !IN_BOARD && c === ctx && !(TL && TL.d3)) { try { if (kind === 'stroke') { const sc = rgbaOf(c.strokeStyle); if (sc && sc[3] * c.globalAlpha > 0.5) (T.strokes = T.strokes || []).push({ text: t.text, cx: (t.x0 + t.x1) / 2, cy: (t.y0 + t.y1) / 2, color: sc }); } else sampleBehind(t, c); } catch { } }
   T.texts.push(t);
 }
 // rounded boxes a shot or its kit draws after the background (h.rr and kit pills use roundRect): a text inside one is a label with that box
@@ -869,8 +889,8 @@ function trackText(c, text, x, y, mw) {
 let PIXEL = 0, DEFER = null;
 const TEXT_STATE = ['font', 'fillStyle', 'strokeStyle', 'lineWidth', 'lineJoin', 'globalAlpha', 'textAlign', 'textBaseline', 'letterSpacing', 'shadowColor', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'globalCompositeOperation', 'filter'];
 const deferText = (c, kind, t, x, y, mw) => DEFER.push({ kind, t, x, y, mw, tf: c.getTransform(), st: Object.fromEntries(TEXT_STATE.map(k => [k, c[k]])) });
-ctx.fillText = function (t, x, y, mw) { trackText(this, t, x, y, mw); if (DEFER) return deferText(this, 'fill', t, x, y, mw); return mw === undefined ? _fillText.call(this, t, x, y) : _fillText.call(this, t, x, y, mw); };
-ctx.strokeText = function (t, x, y, mw) { trackText(this, t, x, y, mw); if (DEFER) return deferText(this, 'stroke', t, x, y, mw); return mw === undefined ? _strokeText.call(this, t, x, y) : _strokeText.call(this, t, x, y, mw); };
+ctx.fillText = function (t, x, y, mw) { trackText(this, t, x, y, mw, 'fill'); if (DEFER) return deferText(this, 'fill', t, x, y, mw); return mw === undefined ? _fillText.call(this, t, x, y) : _fillText.call(this, t, x, y, mw); };
+ctx.strokeText = function (t, x, y, mw) { trackText(this, t, x, y, mw, 'stroke'); if (DEFER) return deferText(this, 'stroke', t, x, y, mw); return mw === undefined ? _strokeText.call(this, t, x, y) : _strokeText.call(this, t, x, y, mw); };
 const pix = document.createElement('canvas'), pctx = pix.getContext('2d');
 function pixelate(n) { // nearest-neighbour shrink to n art pixels across, then blow back up: hard 1080/n px pixels, palette colours kept
   const gw = n, gh = Math.round(n * H / W); if (pix.width !== gw || pix.height !== gh) { pix.width = gw; pix.height = gh; }
@@ -1447,7 +1467,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       if (!ck.charts) return;
       if (T.graphs) out.set('graph', 'h.graph draws a line with no axis names, which nobody can read: in this template a chart is declared in the plan and drawn with h.chart; with none declared for this shot, show the thing itself');
       for (const c of (T.charts || []).filter(c => c.alpha > 0.5)) {
-        seenChart.n++; if (c.ax.every(q => q >= 0)) seenChart.start = { x: t - c.ax[0], y: t - c.ax[1], line: c.kl.some(q => q > 0) ? Math.min(...c.kl.filter(q => q > 0).map(q => t - q)) : seenChart.start?.line }; if (c.dot) seenChart.dot = true; c.drawn.forEach((d, i) => d && seenChart.lines.add(i));
+        seenChart.n++; if (c.dot) seenChart.dot = true; c.drawn.forEach((d, i) => d && seenChart.lines.add(i));
         if (c.x0 < 40 || c.x1 > W - 40 || c.y0 < 300 || c.y1 > 1420) out.set('chart:place', `the chart (${box(c)}) leaves the picture area (x 40 to 1040, y 300 to 1420)`);
         if (c.x1 - c.x0 < 860 || c.y1 - c.y0 < 460) out.set('chart:size', `the chart is ${Math.round(c.x1 - c.x0)} by ${Math.round(c.y1 - c.y0)} px on screen, too small for its names and legend: give h.chart at least 860 by 460, e.g. h.chart(60, 330, 960, 560, k, {...})`);
         const sm = T.texts.filter(x => x.chart).sort((p, q) => p.size - q.size)[0]; if (sm && sm.size < 34) out.set('chart:small', `the chart's words are only ${Math.round(sm.size)} px on screen (at least 34): never scale the context around h.chart; give it a bigger box instead`);
@@ -1510,6 +1530,10 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       if (ck.hero) { const hs = TRACK.assets.filter(a => a.id === ck.hero && a.alpha > 0.5); heroAt.push(hs.length ? hs.reduce((m, a) => (a.w > m.w ? a : m)) : null); }
       frameDetail.push(detail(shotsnaps[shotsnaps.length - 1]));
       for (const x of TRACK.texts) if (x.alpha > 0.3 && x.text.trim()) { shown.add(x.text.trim()); (x.chart ? chartText : ownText).add(x.text.trim()); }
+      // #176, every template: a text drawn in almost the colour of what is right behind it (contrast under 1.5, fully shown) cannot be read. An outline or a shadow that
+      // contrasts with its colour sets it apart, a fade is not judged (alpha under 0.95), and the engine's own captions are never tracked
+      for (const x of TRACK.texts) if (x.cr && x.text.trim() && x.alpha >= 0.95 && x.cr.share >= 0.85 && x.cr.ratio < 1.5 && x.cr.shadowRatio < 1.5 && !(TRACK.strokes || []).some(q => q.text === x.text && Math.hypot(q.cx - (x.x0 + x.x1) / 2, q.cy - (x.y0 + x.y1) / 2) < 30 && ratioOf(rgbaOf(x.cr.fill), q.color) >= 1.5))
+        texts.set('contrast:' + x.text, `text "${x.text.trim()}" is drawn in ${x.cr.fill} on a background of almost the same colour (${x.cr.behind}; contrast ${x.cr.ratio.toFixed(1)} to 1 at lt=${t.toFixed(2)}s), so nobody can read it: give it a colour that differs from what is behind it (the palette's ink on a paper panel, paper on a dark ground)`);
       if (ck.charts || ck.journey) explainedChecks(TRACK, t, texts);
       for (const x of TRACK.texts) if (x.alpha > 0.3 && x.text.trim() && x.scale >= 0.5 && !(TRACK.panels || []).some(pn => pn.alpha > 0.3 && (x.x0 + x.x1) / 2 > pn.x0 - 30 && (x.x0 + x.x1) / 2 < pn.x1 + 30 && (x.y0 + x.y1) / 2 > pn.y0 - 30 && (x.y0 + x.y1) / 2 < pn.y1 + 30)) loose.add(x.text.trim());
       if (TRACK.cover) cover = Math.max(cover, TRACK.cover);
@@ -1526,8 +1550,6 @@ window.validateShot = (code, shot, tl, ck = {}) => {
         if ((C.lines || []).length > 1 && C.lines.some(l => !l?.name)) errors.push('the chart has more than one line and a line has no name, so there is no legend: name every line in the plan');
         if (!seenChart.n) errors.push('the plan declares a chart for this shot, but it is never drawn: call h.chart(x, y, w, hgt, k, o) in every frame from the moment it appears');
         else { const miss = [C.x?.name, C.x?.low, C.x?.high, C.y?.name, C.y?.low, C.y?.high, ...(C.x?.places || []).map(q => q?.name), ...(C.lines?.length > 1 ? C.lines.map(l => l?.name) : []), C.dot].filter(Boolean).filter(x => !chartText.has(String(x).toUpperCase().trim())); if (miss.length) errors.push(`the chart never shows ${miss.map(m => `"${m}"`).join(', ')}, which the plan declares`);
-          const b = seenChart.start; if (b && Math.abs(b.x - b.y) < 0.6) errors.push('both axes of the chart come in together, so neither is read: bring in one at a time, each as the voice says it: o.axes = [lt - h.cue(\'<word for going right>\'), lt - h.cue(\'<word for going up>\')]');
-          if (b && b.line != null && b.line < Math.max(b.x, b.y) + 0.4) errors.push('the curve starts before both axes are up: axes first, then the curve (o.lines: [lt - <0.5 s or more after the second axis>]), then the dot');
           if (C.dot && !seenChart.dot) errors.push(`the plan's chart has a moving dot ("${C.dot}") that is never drawn: pass o.at (0 to 1 along the bottom), moving with what happens to the subject`);
           (C.lines || []).forEach((l, i) => { if (!seenChart.lines.has(i)) errors.push(`line ${i + 1} of the chart${l?.name ? ` ("${l.name}")` : ''} is never drawn: give o.lines[${i}] the seconds since it started, early enough to finish`); }); }
       }

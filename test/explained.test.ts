@@ -360,7 +360,7 @@ await test('stage: a chart without names or legend, too small, on the subject, n
   });
 });
 
-await test('stage: the chart is built one part at a time: one axis, the other, then the curve', async () => {
+await test('stage: the chart is built one part at a time: one axis, the other (0.7 s later whatever the shot passes), then the curve', async () => {
   await withStage(async (stage) => {
     const errors = async (o: string) =>
       (
@@ -369,12 +369,35 @@ await test('stage: the chart is built one part at a time: one axis, the other, t
           shot(`h.chart(60, 330, 960, 560, lt - 0.1, { at: 0.5, ${o} }); ${BELOW}`),
         )
       ).errors.join('\n');
-    assert.match(await errors('lines: [lt - 2]'), /both axes of the chart come in together/);
-    assert.match(
-      await errors('axes: [lt - 0.1, lt - 1.5], lines: [lt - 1.2]'),
-      /the curve starts before both axes are up/,
-    );
+    // #176: axes passed together (the voice names both within 0.6 s) are kept 0.7 s apart by h.chart itself, so no shot is refused for it
+    assert.equal(await errors('axes: [lt - 0.1, lt - 0.1], lines: [lt - 2.4]'), '');
+    assert.equal(await errors('lines: [lt - 2.4]'), '');
+    assert.equal(await errors('axes: [lt - 0.1, lt - 1.5], lines: [lt - 1.2]'), ''); // the curve is kept 0.4 s behind the second axis too
     assert.equal(await errors('axes: [lt - 0.1, lt - 1.5], lines: [lt - 2.2]'), '');
+  });
+});
+
+await test('stage: h.chart keeps the second axis 0.7 s behind the first, and the curve and the dot after it, whatever the shot passes (#176)', async () => {
+  await withStage(async (stage) => {
+    // the voice names both axes within 0.1 s (run 20261214-173809, shot 9): the upright axis' name must not be on the card before 0.8 s
+    const probe = (o: string, extra: string) =>
+      shot(
+        `const c = h.chart(60, 330, 960, 560, lt - 0.1, { ${o} }); ${BELOW}
+        const d = ctx.getImageData(110, 350, 500, 50).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 100) n++;
+        if (lt < 0.7 && n > 0) throw new Error('the upright axis is already named at lt=' + lt);
+        if (lt > 1.5 && n === 0) throw new Error('the upright axis is never named'); ${extra}`,
+      );
+    const run = async (o: string, extra = '') =>
+      (await validateShot(stage, probe(o, extra))).errors.join('\n');
+    assert.equal(await run('axes: [lt - 0.1, lt - 0.1], lines: [lt - 2.4]'), '');
+    // the dot stays out until the curve is drawn (the curve starts 1.2 s in here, 1.1 s to draw): c.u is null before 2.3 s
+    assert.equal(
+      await run(
+        'axes: [lt - 0.1, lt - 0.1], lines: [lt - 0.2], at: 0.5',
+        "if (c.u !== null && lt < 2.2) throw new Error('the dot is on the card at lt=' + lt + ' before the curve is drawn');",
+      ),
+      '',
+    );
   });
 });
 

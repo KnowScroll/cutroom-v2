@@ -363,19 +363,25 @@ const CJ = new Map(); // JSON of a chart -> its checks
 const RIGHT = new Set(); // JSON of the charts a judge called right (a real quote, nothing false): the only ones ever saved as right
 const FALSE = new Set(); // JSON of the declarations a judge called false: never returned to
 async function judgeChart(chart, src) {
-  const key = JSON.stringify(chart); if (CJ.has(key)) return CJ.get(key); if (RIGHT.has(key)) return []; // right in an earlier plan (chart-ok.json)
+  const key = JSON.stringify(chart), ck = JSON.stringify([chart, src.shot || []]); if (CJ.has(ck)) return CJ.get(ck); if (RIGHT.has(key)) return []; // right in an earlier plan (chart-ok.json)
   const { claims, user } = judgeInput(chart, src); let checks = [];
   if (claims.length) {
-    // a judge that fails (the call, or an answer that is no JSON) judges nothing: the chart is kept but never saved as right; a chart never ends a run
-    try { checks = readVerdicts(extractJson(await m3(`chart-judge#${CJ.size + 1}`, prompt('chartjudge'), [{ role: 'user', content: user }], 4000)), claims, src); } catch (e) { if (e.fatal) throw e; log(`chart judge: no usable answer (${String(e.message).slice(0, 80)}), the chart is kept`); checks = readVerdicts({}, claims, src); }
+    // a call that fails (network, budget) judges nothing: the chart is kept, never saved as right, and a chart never ends a run. An answer that is
+    // no JSON is asked for once more (#176); when that is unreadable too the chart is not kept unjudged: it goes the way a false one goes
+    let raw = null, failed = false;
+    for (let t = 1; t <= 2 && raw == null && !failed; t++) {
+      let said; try { said = await m3(`chart-judge#${CJ.size + 1}${t > 1 ? 'b' : ''}`, prompt('chartjudge'), [{ role: 'user', content: user }], 4000); } catch (e) { if (e.fatal) throw e; log(`chart judge: no usable answer (${String(e.message).slice(0, 80)}), the chart is kept`); failed = true; break; }
+      try { raw = extractJson(said); } catch (e) { log(`chart judge: the answer could not be read (${String(e.message).slice(0, 80)})${t < 2 ? ', asking once more' : ''}`); }
+    }
+    checks = readVerdicts(raw || {}, claims, src); if (raw == null && !failed) checks.unreadable = true;
     log(`chart judge: ${checks.map(q => q.verdict).join(', ')} for ${claims.length} sentence${claims.length > 1 ? 's' : ''}${checks.filter(q => q.verdict === 'false').map(q => `; false: ${q.sentence.slice(0, 90)} (${q.quote.slice(0, 80)})`).join('')}`);
   }
-  CJ.set(key, checks); if (judgedRight(checks)) RIGHT.add(key); if (checks.some(q => q.verdict === 'false')) FALSE.add(key); return checks;
+  CJ.set(ck, checks); if (judgedRight(checks)) RIGHT.add(key); if (checks.some(q => q.verdict === 'false') || checks.unreadable) FALSE.add(key); return checks;
 }
-const chartSrc = (shots, f) => ({ lines: f.said, facts: f.facts });
+const chartSrc = (shots, f, i) => ({ lines: f.said, facts: f.facts, shot: (f.story?.[i]?.lines || []).map(l => l.text) });
 async function chartContradictions(shots, f) {
   const E = [];
-  for (const [i, s] of shots.entries()) { if (!s?.chart) continue; const checks = await judgeChart(s.chart, chartSrc(shots, f)); if (checks.some(q => q.verdict === 'false')) E.push(Object.assign(new String(contradiction(i + 1, s.chart, checks)), { soft: true })); }
+  for (const [i, s] of shots.entries()) { if (!s?.chart) continue; const checks = await judgeChart(s.chart, chartSrc(shots, f, i)); if (checks.unreadable || checks.some(q => q.verdict === 'false')) E.push(Object.assign(new String(contradiction(i + 1, s.chart, checks)), { soft: true })); }
   return E;
 }
 // what still contradicts after it was asked once: two places the wrong way round are swapped AND the swapped chart is judged (kept only when
@@ -383,9 +389,9 @@ async function chartContradictions(shots, f) {
 async function settleCharts(shots, f) {
   const out = [];
   for (const [i, s] of shots.entries()) {
-    if (!s?.chart) continue; const checks = await judgeChart(s.chart, chartSrc(shots, f)), r = settleChart(s.chart, checks, FALSE);
+    if (!s?.chart) continue; const checks = await judgeChart(s.chart, chartSrc(shots, f, i)), r = settleChart(s.chart, checks, FALSE);
     if (r.action === 'keep') continue;
-    if (r.action === 'swap') { await judgeChart(r.chart, chartSrc(shots, f)); if (RIGHT.has(JSON.stringify(r.chart))) { s.chart = r.chart; out.push(`shot ${i + 1}'s chart had its places the wrong way round, swapped and judged right: ${r.chart.x.places.map(q => `${q.name} ${q.at}`).join(', ')}`); continue; } }
+    if (r.action === 'swap') { await judgeChart(r.chart, chartSrc(shots, f, i)); if (RIGHT.has(JSON.stringify(r.chart))) { s.chart = r.chart; out.push(`shot ${i + 1}'s chart had its places the wrong way round, swapped and judged right: ${r.chart.x.places.map(q => `${q.name} ${q.at}`).join(', ')}`); continue; } }
     plainShot(s); out.push(`shot ${i + 1}'s chart contradicts the facts (${r.wrong[0].sentence.slice(0, 100)}), so the thing itself is shown`);
   }
   return out;
