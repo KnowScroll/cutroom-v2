@@ -827,7 +827,7 @@ await test('a chart is reviewed as sentences beside its shot; the rule and the c
       ...valid,
       approve: false,
       fact_errors: [
-        'shot 2, 0.1 s: On the chart, LUNGS has less OXYGEN PRESSURE than LEGS; true: the lungs have the high pressure',
+        'shot 2, 0.1 s: On the chart, LEGS is nearer HIGH than LUNGS is; true: the lungs have the high pressure',
       ],
       notes: {
         charts: {
@@ -851,9 +851,9 @@ await test('a chart is reviewed as sentences beside its shot; the rule and the c
       .join('\n');
     assert.match(
       text,
-      /The chart this shot declares says .*:\n1\. On the chart, LUNGS has less OXYGEN PRESSURE than LEGS \(/,
+      /The chart this shot declares says .*:\n1\. On the chart, LEGS is nearer HIGH than LUNGS is \(/,
     );
-    assert.match(text, /LUNGS shows less SATURATION than LEGS/);
+    assert.match(text, /the line stands nearer EMPTY at LUNGS than at LEGS/);
     assert.match(body.system, /Charts: a shot that declares a chart/);
     assert.match(body.system, /"charts" goes inside "notes"/);
     assert.deepEqual(r.review.notes.charts?.['2']?.x?.places?.[0], { name: 'LUNGS', at: 0.75 });
@@ -862,9 +862,44 @@ await test('a chart is reviewed as sentences beside its shot; the rule and the c
   } finally {
     await writeFile(file, was);
   }
-  // a correction for a shot the cut does not have is refused like any other note
-  const bad = { ...valid, notes: { charts: { '9': { dot: 'x' } } }, template_patch: [] };
-  const refused = await review([answer(bad), answer(bad)]);
-  assert.ok(refused.result instanceof Error);
-  assert.match(refused.result.message, /notes name shot "9"/);
+});
+
+// #155: a chart note that is badly written never fails the review or costs a second call: it is dropped alone, the rest stays
+await test('chart notes written loosely are read as meant; a bad one is dropped alone, never refusing the review', async () => {
+  const note = { x: { places: [{ name: 'LUNGS', at: '0.75' }, { name: 'LEGS', at: 0.25 }] }, dot: null }; // prettier-ignore
+  const sent = (charts: unknown, severity: Record<string, string> = {}) => ({
+    ...valid,
+    approve: false,
+    notes: { shots: { '1': 'Move the title up.' }, charts },
+    severity: { 'shot 1': 'polish', ...severity },
+    template_patch: [],
+  });
+  // the severity key is read as the shot and lines keys are: "Chart 2", "charts 2", "chart_2"
+  for (const key of ['Chart 2', 'charts 2', 'chart_2']) {
+    const r = ok((await review([answer(sent({ '2': note }, { [key]: 'polish' }))])).result);
+    assert.deepEqual(r.review.severity, { 'shot 1': 'polish', 'chart 2': 'polish' }, key);
+    // coerced: "at": "0.75" is the number, "dot": null is no dot
+    assert.deepEqual(r.review.notes.charts, { '2': { x: { places: [{ name: 'LUNGS', at: 0.75 }, { name: 'LEGS', at: 0.25 }] } } }, key); // prettier-ignore
+  }
+  // each of these is one call (a second answer would be asked for if the review were refused, and the fake has none)
+  for (const charts of [
+    null,
+    'nonsense',
+    { '2': null },
+    { '2': { dot: null } },
+    { '2': { x: { places: [{ name: 'LUNGS' }] } } }, // a place with no number spoils the note
+    { '9': { dot: 'haemoglobin' } }, // a shot the cut does not have
+  ]) {
+    const { result, bodies } = await review([
+      answer(sent(charts, { 'chart 2': 'must_fix', 'chart 9': 'must_fix' })),
+    ]);
+    const r = ok(result);
+    assert.equal(bodies.length, 1, JSON.stringify(charts));
+    assert.equal(r.review.notes.charts, undefined, JSON.stringify(charts));
+    assert.deepEqual(r.review.notes.shots, { '1': 'Move the title up.' });
+    assert.deepEqual(r.review.severity, { 'shot 1': 'polish' }); // the dropped note's severity goes with it
+  }
+  // the good note stays beside the bad one, and a corrected curve shape is taken
+  const mixed = ok((await review([answer(sent({ '2': { lines: [{ shape: 'fall' }, { shape: 'wavy' }] }, '1': null, '9': { dot: 'x' } }))])).result); // prettier-ignore
+  assert.deepEqual(mixed.review.notes.charts, { '2': { lines: [{ shape: 'fall' }, {}] } });
 });

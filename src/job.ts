@@ -241,7 +241,7 @@ export function checkNotes(
     notes.charts,
     'chart of shot',
     isShot,
-    (v) => v.x === undefined && v.y === undefined && v.dot === undefined,
+    (v) => v.x === undefined && v.y === undefined && v.dot === undefined && v.lines === undefined,
   );
   return {
     notes: {
@@ -701,12 +701,46 @@ async function planIntakeRound(
 }
 
 /**
+ * #155: a chart the review found wrong (a chart note, or a fact error that speaks of the chart) is no longer the chart the engine
+ * keeps as judged right: chart-ok.json goes when it is that shot's, in a notes round and a template round alike. The reviewer's
+ * reasons are left in chart-wrong.json ({"<shot>": text}) for the next plan request; the engine removes the file once a plan is made.
+ */
+async function forgetCharts(i: RoundInput): Promise<void> {
+  const why = new Map<string, string[]>();
+  for (const [k, note] of Object.entries(i.review.notes.charts ?? {})) {
+    why.set(k, [`a reviewer asked for this chart to be changed: ${JSON.stringify(note)}`]);
+  }
+  const errors = i.review.fact_errors ?? [];
+  const routed =
+    errors.length > 0 ? addFactErrors({}, errors, await readWorkPlan(i.workDir)).routed : {};
+  for (const [k, texts] of Object.entries(routed)) {
+    const mine = texts.filter((t) => /\b(chart|graph|axis|axes)\b/i.test(t));
+    if (mine.length > 0) why.set(k, [...(why.get(k) ?? []), ...mine]);
+  }
+  if (why.size === 0) return;
+  const ok = path.join(i.workDir, 'chart-ok.json');
+  const saved: unknown = await readFile(ok, 'utf8').then(
+    (t) => JSON.parse(t) as unknown,
+    () => null,
+  );
+  const shot = (saved as { shot?: unknown } | null)?.shot;
+  if (typeof shot === 'number' && why.has(String(shot + 1))) await rm(ok, { force: true });
+  await writeFile(
+    path.join(i.workDir, 'chart-wrong.json'),
+    JSON.stringify(Object.fromEntries([...why].map(([k, t]) => [k, t.join(' ')])), null, 2),
+    'utf8',
+  );
+  await i.event('round', 'chart.forgotten', { round: i.n, shots: [...why.keys()] });
+}
+
+/**
  * Round n after the review of cut n (design §6.1): a valid template patch makes a template round (patch, invalidate,
  * rerun with no notes); otherwise the notes make a notes round (notes-<n+1>.json for --apply-notes); a voice_pitch
  * switch alone makes a voice round. `none`: no valid fix (why), the loop stops.
  */
 async function planRound(i: RoundInput): Promise<Round | { none: string }> {
   const record = newRound(i);
+  await forgetCharts(i);
   const patches = i.review.template_patch ?? [];
   if (patches.length > 0) {
     const screened = screenPatches(patches, i);

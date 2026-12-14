@@ -652,3 +652,34 @@ await test('breakdown-explainer: its checks, recipes and words fit each other', 
     }
   }
 });
+
+await test('stage: a chart the engine draws itself fits a short shot (3 to 4.5 s): every step is shortened and the dot has moved before the end', async () => {
+  await withStage(async (stage) => {
+    const chart: Chart = {
+      ...CHART,
+      dot: 'HERO',
+      x: {
+        ...CHART.x,
+        places: [
+          { name: 'LUNGS', at: 0.75 },
+          { name: 'MUSCLE', at: 0.25 },
+        ],
+      },
+    };
+    // the last frame the shot draws has the dot at the second place; nothing the engine draws itself is refused
+    const probe = `const c = h.chart(60, 330, 960, 560, lt - 0.1); h.asset('hero', 540, 1150, 0.7 + 0.1 * c.moved); if (lt > sh.dur - 0.25 && (c.moved !== 1 || c.u !== 0.25)) throw new Error('the dot stands at ' + c.u + ', moved ' + c.moved + ' at ' + lt);`;
+    for (const dur of [3, 3.5, 4, 4.5]) {
+      const lines = [{ who: 'narrator', text: LINES[0] ?? '', start: 0.2, end: dur - 0.3 }];
+      const r = await validateShot(stage, shot(probe, { chart, dur, lines }));
+      assert.deepEqual(r.errors, [], `${String(dur)} s`);
+    }
+  });
+});
+
+await test('stage: o.at passed alone draws the axes and the curve on their own timing, the dot where o.at says', async () => {
+  await withStage(async (stage) => {
+    const chart: Chart = { ...CHART, dot: 'HERO', x: { ...CHART.x, places: [{ name: 'LUNGS', at: 0.75 }, { name: 'MUSCLE', at: 0.25 }] } }; // prettier-ignore
+    const alone = `const c = h.chart(60, 330, 960, 560, lt - 0.1, { at: 0.5 }); h.asset('hero', 540, 1150, 0.7); if (lt > 7 && c.u !== 0.5) throw new Error('the dot stands at ' + c.u);`;
+    assert.deepEqual((await validateShot(stage, shot(alone, { chart }))).errors, []);
+  });
+});

@@ -488,7 +488,7 @@ await test('chart: a chart with its places the wrong way round is sent back once
   assert.equal(requests.length, 4, log); // plan, judge, plan again, judge
   assert.match(
     requests[1] ?? '',
-    /SENTENCES ABOUT THE CHART\\n1\. On the chart, LUNGS has less OXYGEN PRESSURE than LEGS/,
+    /SENTENCES ABOUT THE CHART\\n1\. On the chart, LEGS is nearer HIGH than LUNGS is/,
   );
   assert.match(requests[1] ?? '', /partial pressure of oxygen is typically high/); // the facts
   assert.match(
@@ -500,24 +500,66 @@ await test('chart: a chart with its places the wrong way round is sent back once
   assert.deepEqual((ok.chart as Chart).x?.places, RIGHT.x?.places);
 });
 
-await test('chart: the right chart (cut 3) passes with one judge call, and a wrong chart that stays wrong has its places swapped', async () => {
+await test('chart: the right chart (cut 3) passes with one judge call', async () => {
   const right = await chartRun([withChart(RIGHT), verdicts('true', 'true', 'true')]);
   assert.equal(right.requests.length, 2, right.log);
   assert.deepEqual(chartOf(right.saved)?.x?.places, RIGHT.x?.places);
   assert.doesNotMatch(right.log, /settled/);
-  // the same wrong declaration twice: the second is not judged again, and the places are swapped, never the run ended
+  assert.deepEqual((right.ok?.chart as Chart).x?.places, RIGHT.x?.places);
+});
+
+await test('chart: a wrong chart that stays wrong is swapped, and the swapped chart is judged: kept only on a real true', async () => {
+  // the same wrong declaration twice (the second is not judged again), then the swap is judged true: kept and saved
   const stays = await chartRun([
     withChart(WRONG),
     verdicts('false', 'false', 'true'),
     withChart(WRONG),
+    verdicts('true', 'true', 'true'),
   ]);
-  assert.equal(stays.requests.length, 3, stays.log);
+  assert.equal(stays.requests.length, 4, stays.log); // plan, judge, plan, judge of the swapped chart
+  assert.match(stays.requests[3] ?? '', /1\. On the chart, LUNGS is nearer HIGH than LEGS is/);
   assert.match(
     stays.log,
-    /plan settled: shot 9's chart had its places the wrong way round, swapped: LUNGS 0\.75, LEGS 0\.25/,
+    /shot 9's chart had its places the wrong way round, swapped and judged right: LUNGS 0\.75, LEGS 0\.25/,
   );
   assert.deepEqual(chartOf(stays.saved)?.x?.places, RIGHT.x?.places);
   assert.deepEqual((stays.ok?.chart as Chart).x?.places, RIGHT.x?.places);
+  // the swapped chart is called false: the chart is taken out, nothing is saved
+  const no = await chartRun([withChart(WRONG), verdicts('false', 'false', 'true'), withChart(WRONG), verdicts('false', 'true', 'true')]); // prettier-ignore
+  assert.equal(no.requests.length, 4, no.log);
+  assert.equal(chartOf(no.saved), undefined, no.log);
+  assert.equal(no.ok, null);
+  // the judge says nothing real about the swapped chart: unknown is not true, so the chart goes
+  const unknown = {
+    checks: [{ n: 1, verdict: 'true', quote: 'a line that is nowhere in the script', say: 'x' }],
+  };
+  const nothing = await chartRun([
+    withChart(WRONG),
+    verdicts('false', 'false', 'true'),
+    withChart(WRONG),
+    unknown,
+  ]);
+  assert.equal(chartOf(nothing.saved), undefined, nothing.log);
+  assert.equal(nothing.ok, null);
+  // a declaration called false is never returned to: the model sends the right order back, it is called false too, and the swap of it
+  // would be the first declaration again, so the chart goes without another call
+  const back = await chartRun([withChart(WRONG), verdicts('false', 'false', 'true'), withChart(RIGHT), verdicts('false', 'false', 'true')]); // prettier-ignore
+  assert.equal(back.requests.length, 4, back.log);
+  assert.equal(chartOf(back.saved), undefined, back.log);
+  assert.equal(back.ok, null);
+});
+
+await test('chart: a reviewer who found a chart wrong is heard by the next plan, whatever else it keeps', async () => {
+  const seeded = {
+    'chart-wrong.json': JSON.stringify({
+      '9': 'On the chart, LEGS is nearer HIGH than LUNGS is, and it is not',
+    }),
+  };
+  const r = await chartRun([withChart(RIGHT), verdicts('true', 'true', 'true')], seeded);
+  assert.match(
+    r.requests[0] ?? '',
+    /A REVIEWER FOUND A CHART WRONG: shot 9: On the chart, LEGS is nearer HIGH than LUNGS is, and it is not Declare that chart again/,
+  );
 });
 
 await test('chart: a contradiction that swapping cannot mend, three places, or a verdict with no real quote', async () => {
@@ -529,7 +571,7 @@ await test('chart: a contradiction that swapping cannot mend, three places, or a
   ]);
   assert.match(
     dropped.log,
-    /plan settled: shot 9's chart contradicts the facts \(On the chart, LUNGS has less OXYGEN PRESSURE than LEGS.*so the thing itself is shown/,
+    /plan settled: shot 9's chart contradicts the facts \(On the chart, LEGS is nearer HIGH than LUNGS.*so the thing itself is shown/,
   );
   assert.equal(chartOf(dropped.saved), undefined);
   assert.equal(dropped.ok, null);
@@ -554,7 +596,7 @@ await test('chart: a chart with no places, and one place, are judged by their cu
   const a = await chartRun([withChart(none), verdicts('true')]);
   assert.match(
     a.requests[1] ?? '',
-    /SENTENCES ABOUT THE CHART\\n1\. On the chart, more OXYGEN PRESSURE goes with more SATURATION\.\\n\\nReturn/,
+    /SENTENCES ABOUT THE CHART\\n1\. On the chart, the line goes from EMPTY toward FULL as it goes from LOW toward HIGH \(SATURATION against OXYGEN PRESSURE\)\.\\n\\nReturn/,
   );
   assert.deepEqual(chartOf(a.saved)?.x?.places, []);
   const one = { ...WRONG, x: { ...WRONG.x, places: [{ name: 'LUNGS', at: 0.75 }] } };

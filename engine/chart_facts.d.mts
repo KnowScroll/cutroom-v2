@@ -28,7 +28,8 @@ export function readVerdicts(
   claims: ChartClaim[],
   src?: { lines?: string[]; facts?: string[] },
 ): ChartCheck[];
-export function settleChart(chart: Chart, checks: ChartCheck[]): Settled;
+export function judgedRight(checks: ChartCheck[]): boolean;
+export function settleChart(chart: Chart, checks: ChartCheck[], tried?: Set<string>): Settled;
 export function contradiction(shot: number, chart: Chart, checks: ChartCheck[]): string;
 export function judgeInput(
   chart: Chart,

@@ -6,6 +6,7 @@ import {
   chartKey,
   chartSentences,
   contradiction,
+  directionOf,
   keptChart,
   readVerdicts,
   settleChart,
@@ -61,22 +62,74 @@ const judge = (
 
 await test('a chart is told in plain sentences: the places along the axis and the way the curve goes', () => {
   const s = chartSentences(WRONG);
-  assert.match(s[0] ?? '', /^On the chart, LUNGS has less OXYGEN PRESSURE than LEGS \(/);
-  assert.match(s.join('\n'), /LUNGS shows less SATURATION than LEGS/);
-  assert.match(s.join('\n'), /more OXYGEN PRESSURE goes with more SATURATION/);
-  assert.match(
-    chartSentences(RIGHT)[0] ?? '',
-    /^On the chart, LEGS has less OXYGEN PRESSURE than LUNGS/,
-  );
+  assert.match(s[0] ?? '', /^On the chart, LEGS is nearer HIGH than LUNGS is \(/);
+  assert.match(s.join('\n'), /the line stands nearer EMPTY at LUNGS than at LEGS/);
+  assert.match(s.join('\n'), /goes from EMPTY toward FULL as it goes from LOW toward HIGH/);
+  assert.match(chartSentences(RIGHT)[0] ?? '', /^On the chart, LUNGS is nearer HIGH than LEGS is/);
   assert.match(
     chartSentences(chart([], 'fall')).join('\n'),
-    /more OXYGEN PRESSURE goes with less SATURATION/,
+    /goes from FULL toward EMPTY as it goes from LOW toward HIGH/,
   );
   assert.match(
     chartSentences(chart([], 'hump')).join('\n'),
-    /SATURATION first rises and then falls as OXYGEN PRESSURE grows/,
+    /first goes up toward FULL and then comes down again/,
   );
   assert.deepEqual(chartSentences(undefined), []);
+});
+
+await test('sentences are true to the drawing: the axis ends as written, what holds at the places and between them, nothing for a curve that turns', () => {
+  // an axis drawn the other way round (the left end is HIGH): "nearer LOW", never "has less", so it never contradicts itself
+  const reversed = chart([
+    { name: 'LUNGS', at: 0.25 },
+    { name: 'LEGS', at: 0.75 },
+  ]);
+  reversed.x = { ...reversed.x, low: 'HIGH', high: 'LOW' };
+  const r = chartSentences(reversed);
+  assert.match(
+    r[0] ?? '',
+    /^On the chart, LEGS is nearer LOW than LUNGS is .*from HIGH at its left end to LOW at its right end/,
+  );
+  assert.doesNotMatch(r.join('\n'), /\bless\b|\bmore\b/);
+  // a curve given as points: what holds at each place and over each stretch
+  const pts = chart([
+    { name: 'LEGS', at: 0.2 },
+    { name: 'BLOOD', at: 0.5 },
+    { name: 'LUNGS', at: 0.9 },
+  ]);
+  pts.lines = [
+    {
+      points: [
+        [0, 0],
+        [0.2, 0.1],
+        [0.5, 0.5],
+        [0.9, 0.9],
+        [1, 1],
+      ],
+    },
+  ];
+  const p = chartSentences(pts).join('\n');
+  assert.match(p, /the line stands nearer EMPTY at LEGS than at BLOOD/);
+  assert.match(p, /between LEGS and BLOOD the line goes up toward FULL/);
+  assert.match(p, /between BLOOD and LUNGS the line goes up toward FULL/);
+  // the line turns (up, down, up): no "from EMPTY toward FULL" for the whole of it, and nothing for the stretch that turns
+  const turns = chart([
+    { name: 'LEGS', at: 0.2 },
+    { name: 'LUNGS', at: 0.9 },
+  ]);
+  turns.lines = [
+    {
+      points: [
+        [0, 0],
+        [0.4, 0.8],
+        [0.6, 0.2],
+        [1, 1],
+      ],
+    },
+  ];
+  const t = chartSentences(turns).join('\n');
+  assert.doesNotMatch(t, /goes from EMPTY toward FULL|goes up toward|goes down toward/);
+  assert.match(t, /LUNGS is nearer HIGH than LEGS is/);
+  assert.equal(directionOf(turns.lines[0]), null);
 });
 
 await test('the recorded wrong plans: the judge contradicts them, two places are swapped, and the swapped chart says the right thing', () => {
@@ -91,8 +144,15 @@ await test('the recorded wrong plans: the judge contradicts them, two places are
   );
   assert.match(
     contradiction(9, WRONG, checks),
-    /shot 9's chart.*LUNGS has less OXYGEN PRESSURE than LEGS.*is false.*"LUNGS" at 0\.75 and "LEGS" at 0\.25 is the right order/s,
+    /shot 9's chart.*LEGS is nearer HIGH than LUNGS is.*is false.*"LUNGS" at 0\.75 and "LEGS" at 0\.25 is the right order/s,
   );
+});
+
+await test('a swap is never offered for a declaration that was already called false', () => {
+  const checks = judge(WRONG, { 1: 'false', 2: 'false', 3: 'true' });
+  const swapped = swappedPlaces(WRONG) as Chart;
+  assert.equal(settleChart(WRONG, checks, new Set()).action, 'swap');
+  assert.equal(settleChart(WRONG, checks, new Set([JSON.stringify(swapped)])).action, 'drop');
 });
 
 await test('the recorded right plan (cut 3) is kept as it is', () => {
@@ -115,6 +175,23 @@ await test('a verdict needs a quote that is really in the lines or the facts: wi
   );
 });
 
+await test('a verdict may be a boolean, in any case, with spaces; a quote may carry its line number', () => {
+  const claims = chartClaims(WRONG);
+  const q = 'the partial pressure of oxygen is typically high';
+  const read = (verdict: unknown, quote: string) =>
+    readVerdicts({ checks: [{ n: 1, verdict, quote }] }, claims.slice(0, 1), src)[0];
+  assert.equal(read(true, q)?.verdict, 'true');
+  assert.equal(read(false, q)?.verdict, 'false');
+  assert.equal(read(' FALSE ', q)?.verdict, 'false');
+  assert.equal(read('True', q)?.verdict, 'true');
+  assert.equal(read('false', `Line 1: ${q}`)?.verdict, 'false');
+  const quoted = read('false', `(line 1) ${LINES[0] ?? ''}`);
+  assert.equal(quoted?.verdict, 'false');
+  assert.equal(read('false', `Line 1: ${LINES[0] ?? ''}`)?.verdict, 'false');
+  assert.equal(read('false', `line 12: "${q}"`)?.verdict, 'false');
+  assert.equal(read('maybe', q)?.verdict, 'unknown');
+});
+
 await test('a wrong curve, three places or one place with a false sentence take the chart out; no places leaves only the curve', () => {
   const three = chart([
     { name: 'LUNGS', at: 0.2 },
@@ -126,8 +203,8 @@ await test('a wrong curve, three places or one place with a false sentence take 
   assert.equal(swappedPlaces(three), null);
   // the places are right but the curve goes the wrong way: nothing to swap
   assert.equal(settleChart(RIGHT, judge(RIGHT, { 1: 'true', 3: 'false' })).action, 'drop');
-  // the places' order is wrong and so is the curve
-  assert.equal(settleChart(WRONG, judge(WRONG, { 1: 'false', 3: 'false' })).action, 'drop');
+  // the places' order is wrong and so is the curve: the swap is tried (and judged by the caller), nothing is decided here
+  assert.equal(settleChart(WRONG, judge(WRONG, { 1: 'false', 3: 'false' })).action, 'swap');
   const one = chart([{ name: 'LUNGS', at: 0.75 }]);
   assert.deepEqual(
     chartClaims(one).map((q) => q.kind),

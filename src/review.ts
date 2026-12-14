@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { chartSentences } from '../engine/chart_facts.mjs';
+import { CHART_SHAPES } from '../engine/plan_checks.mjs';
 import type { CutResult } from './engine.ts';
 import type { ContentBlock, M3Request, M3Result, Message } from './minimax.ts';
 import {
@@ -337,7 +338,7 @@ function normaliseSeverity(raw: unknown): unknown {
   const assetIds = Object.keys(notes.assets ?? {});
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(sev)) {
-    const m = /^\s*(shots?|lines?|assets?)[\s_:-]*(.+?)\s*$/i.exec(key);
+    const m = /^\s*(shots?|lines?|assets?|charts?)[\s_:-]*(.+?)\s*$/i.exec(key);
     let name = key;
     if (m !== null) {
       const kind = (m[1] ?? '').toLowerCase().replace(/s$/, '');
@@ -358,6 +359,85 @@ function normaliseSeverity(raw: unknown): unknown {
     out[name] = out[name] === 'must_fix' || level === 'must_fix' ? 'must_fix' : level;
   }
   return { ...obj, severity: out };
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v);
+const word = (v: unknown): string | undefined =>
+  typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
+const real = (v: unknown): number | undefined => {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? n : undefined;
+};
+
+/**
+ * One chart note as far as it can be used (#155): numbers written as text are numbers, a blank or null field is absent, a
+ * line takes only a named shape. A place without a name or a number spoils the note (half a list of places would move the
+ * dot to the wrong place); a note that says nothing usable is no note.
+ */
+function chartNote(raw: unknown): Record<string, unknown> | undefined {
+  if (!isObj(raw)) return undefined;
+  const out: Record<string, unknown> = {};
+  for (const axis of ['x', 'y']) {
+    const a = raw[axis];
+    if (!isObj(a)) continue;
+    const o: Record<string, unknown> = {};
+    for (const f of ['name', 'low', 'high']) {
+      const v = word(a[f]);
+      if (v !== undefined) o[f] = v;
+    }
+    if (axis === 'x' && Array.isArray(a.places)) {
+      const at = a.places.map((p) =>
+        isObj(p) && word(p.name) !== undefined && real(p.at) !== undefined
+          ? { name: word(p.name), at: real(p.at) }
+          : null,
+      );
+      if (at.length === 0 || at.some((p) => p === null)) return undefined;
+      o.places = at;
+    }
+    if (Object.keys(o).length > 0) out[axis] = o;
+  }
+  const dot = word(raw.dot);
+  if (dot !== undefined) out.dot = dot;
+  if (Array.isArray(raw.lines)) {
+    const lines = raw.lines.map((l) =>
+      isObj(l) && CHART_SHAPES.includes(word(l.shape) ?? '') ? { shape: word(l.shape) } : {},
+    );
+    if (lines.some((l) => 'shape' in l)) out.lines = lines;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * The charts of the notes, cleaned (#155): "charts" null or not a map, a key that is no shot of this cut, a note that is null
+ * or unusable: each is dropped alone (the review is never refused, never asked again, for a chart note). The severity of a
+ * dropped note goes with it. Keys may be "2", "shot 2" or "chart 2".
+ */
+function cleanCharts(raw: unknown, shots: number): unknown {
+  if (!isObj(raw) || !isObj(raw.notes) || !('charts' in raw.notes)) return raw;
+  const charts: Record<string, unknown> = {};
+  if (isObj(raw.notes.charts)) {
+    for (const [key, note] of Object.entries(raw.notes.charts)) {
+      const m = /^\s*(?:shots?|charts?)?[\s_:-]*(\d+)\s*$/i.exec(key);
+      const n = m === null ? 0 : Number(m[1]);
+      const clean = chartNote(note);
+      if (n >= 1 && n <= shots && clean !== undefined) charts[String(n)] = clean;
+    }
+  }
+  const notes = { ...raw.notes };
+  delete notes.charts;
+  const severity = isObj(raw.severity)
+    ? Object.fromEntries(
+        Object.entries(raw.severity).filter(
+          ([k]) => !/^chart /.test(k) || k.slice(6).trim() in charts,
+        ),
+      )
+    : raw.severity;
+  return {
+    ...raw,
+    notes: Object.keys(charts).length > 0 ? { ...notes, charts } : notes,
+    ...(raw.severity === undefined ? {} : { severity }),
+  };
 }
 
 /** What a template patch gets when the review gave no reason (#129): a missing reason never costs the entry. */
@@ -412,7 +492,7 @@ function sortPatches(raw: readonly unknown[]): { usable: unknown[]; unusable: Un
  * template patch (D26, #129). A single entry sent as an object is read as a list of one.
  */
 function readAnswer(json: string, shots: number, assetIds: readonly string[]): Review {
-  const raw = normaliseSeverity(parseJson(json));
+  const raw = cleanCharts(normaliseSeverity(parseJson(json)), shots);
   let input = raw;
   if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
     const obj: Record<string, unknown> = { ...raw };

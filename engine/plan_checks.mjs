@@ -283,7 +283,7 @@ function wordsProblem(t, words, chars, source, where) {
 // as a chart", "no axes", "the two axes of the gearbox")
 const CHART_ASKED = /\b(?:line|bar|pie) (?:graph|chart)s?\b|\b(?:graph|chart)s? (?:of|shows?|showing|with|plots?|draws?|appears?)\b|\b(?:draw|show|plot|add|animate)(?:s|ing)? (?:a|an|the|its) (?:[\w-]+ )?(?:graph|chart)\b|\b[xy][- ]axis\b|\bcurve on (?:a|the) (?:graph|chart)\b|\bh\.(?:graph|chart)\b/gi;
 const asksForChart = idea => [...String(idea || '').matchAll(CHART_ASKED)].some(m => !/\b(?:no|not|never|without|rather than|instead of)\b[^.;:]{0,30}$/i.test(m.input.slice(0, m.index)));
-const CHART_SHAPES = ['rise', 'fall', 's-curve', 'levels-off', 'speeds-up', 'dies-away', 'hump'];
+export const CHART_SHAPES = ['rise', 'fall', 's-curve', 'levels-off', 'speeds-up', 'dies-away', 'hump'];
 // problems with the charts the plan declares: shots[i].chart = {x: {name, low, high, places?}, y: {name, low, high}, lines: [{name?, shape
 // or points, mid?, colour?}], dot?}. lines: the script's words (all shots); facts: the fact sheet's texts; max: charts per Reel
 export function chartErrors(shots, { lines = [], facts = [], max = 2 } = {}) {

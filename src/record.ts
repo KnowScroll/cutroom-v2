@@ -113,6 +113,8 @@ export const ChartNote = z.object({
   x: ChartAxisNote.optional(),
   y: ChartAxisNote.optional(),
   dot: z.string().optional(),
+  // a line's corrected shape, by its place in the chart's list ({} leaves a line as it is)
+  lines: z.array(z.object({ shape: z.string().optional() })).optional(),
 });
 export type ChartNote = z.infer<typeof ChartNote>;
 

@@ -556,6 +556,38 @@ await test('a wall clock stepped back during a job leaves its wall time the time
   assert.equal((await readRunRecord(varDir, run.id)).totals.wall_s, run.totals.wall_s);
 });
 
+// #155: the engine keeps a chart it judged right (chart-ok.json) across template rounds; a review that finds it wrong ends that
+const CHART_ERROR =
+  'shot 2, 0.1 s: On the chart, LEGS is nearer HIGH than LUNGS is; true: the lungs have the high pressure';
+await test("a chart the review found wrong is no longer kept as right: in a template round, with the reviewer's reason for the next plan", async () => {
+  const { run, dir } = await job(
+    [intake, answer({ notes: NOTES, patch: [LOOK_PATCH], facts: [CHART_ERROR] }), review(true)],
+    { FAKE_ENGINE_CHART_OK: '1' },
+  );
+  assert.equal(run.status, 'done');
+  assert.equal(run.rounds[0]?.kind, 'template');
+  const inv = await invocations(dir);
+  assert.ok(!inv[0]?.present.includes('chart-ok.json')); // the first plan makes it
+  assert.ok(!inv[1]?.present.includes('chart-ok.json'), 'the template round must not keep it');
+  assert.ok(inv[1]?.present.includes('chart-wrong.json'));
+  const why = JSON.parse(await readFile(path.join(dir, 'reel-work', 'chart-wrong.json'), 'utf8')) as Record<string, string>; // prettier-ignore
+  assert.match(why['2'] ?? '', /LEGS is nearer HIGH than LUNGS is/);
+});
+
+await test('a chart note, or a fact error that is not about a chart, in a notes round: the first forgets the chart, the second keeps it', async () => {
+  const note = await job([intake, answer({ notes: { charts: { '2': { dot: 'haemoglobin' } } } }), review(true)], { FAKE_ENGINE_CHART_OK: '1' }); // prettier-ignore
+  const a = await invocations(note.dir);
+  assert.ok(!a[1]?.present.includes('chart-ok.json'), 'a chart note forgets the saved chart');
+  assert.ok(a[1]?.present.includes('chart-wrong.json'));
+  const other = await job([intake, answer({ facts: ['shot 2, 0.1 s: the Sun is 5 times bigger; true: 109 times'] }), review(true)], { FAKE_ENGINE_CHART_OK: '1' }); // prettier-ignore
+  const b = await invocations(other.dir);
+  assert.ok(b[1]?.present.includes('chart-ok.json'), 'a fact error about something else keeps it');
+  assert.ok(!b[1]?.present.includes('chart-wrong.json'));
+  // a chart error for another shot than the saved chart's leaves it
+  const elsewhere = await job([intake, answer({ facts: [CHART_ERROR.replace('shot 2', 'shot 1')] }), review(true)], { FAKE_ENGINE_CHART_OK: '1' }); // prettier-ignore
+  assert.ok((await invocations(elsewhere.dir))[1]?.present.includes('chart-ok.json'));
+});
+
 await test('a template round deletes the invalidated checkpoints and passes no notes', async () => {
   // round 1 notes, round 2 a template patch (dropping round 1's changes), cut 3 approved
   const { run, varDir, dir } = await job([

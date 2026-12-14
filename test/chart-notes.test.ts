@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -14,7 +15,14 @@ import type { Chart } from '../engine/plan_checks.mjs';
 
 const repo = join(import.meta.dirname, '..');
 const read = async (u: string) => readFile(new URL(u, import.meta.url), 'utf8');
-const SCRIPT = await read('./fixtures/chart-run/script.json');
+// the recorded script, written again for the voice of this test: kokoro's saved clips (no speech is made, on any machine)
+const RECORDED = JSON.parse(await read('./fixtures/chart-run/script.json')) as {
+  shots: { lines: { text: string }[] }[];
+};
+const SCRIPT = JSON.stringify({ ...RECORDED, wps: 2.05, voice_model: 'hexgrad/kokoro-82m' });
+// engine/audio.mjs voiceCacheKey for kokoro: the clip of a line is var/cache/voice/<sha1 of this key>.mp3
+const clipName = (text: string) =>
+  `${createHash('sha1').update(`kokoro-82m|mp3|bm_george|${text}`).digest('hex')}.mp3`;
 const PLAN = JSON.parse(await read('./fixtures/chart-run/plan.json')) as {
   shots: { chart?: Chart }[];
 };
@@ -63,7 +71,7 @@ async function engine(dir: string, replies: Step[], args: string[], until: strin
         join(repo, 'engine', 'asset_reel.mjs'),
         ...['Where does haemoglobin drop oxygen', '--template', 'breakdown-explainer'],
         ...['--seconds', '75', '--rounds', '0', '--out', join(dir, 'reel')],
-        ...['--voice-model', 'local', '--music-source', 'synth', '--until', until],
+        ...['--voice-model', 'kokoro', '--music-source', 'synth', '--until', until],
         ...args,
       ],
       {
@@ -107,6 +115,13 @@ async function scene(chart: Chart | undefined, check: (w: Scene) => Promise<void
     };
     for (const [name, text] of Object.entries(seed)) await writeFile(join(work, name), text);
     await writeFile(join(dir, 'empty.env'), '');
+    // every line the run may voice, as a 2.2 s tone
+    const voice = join(dir, 'var', 'cache', 'voice');
+    await mkdir(voice, { recursive: true });
+    const tone = join(dir, 'tone.mp3');
+    const ff = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=2.2', '-ac', '1', '-ar', '48000', tone]); // prettier-ignore
+    assert.equal(ff.status, 0, String(ff.stderr));
+    for (const t of RECORDED.shots.flatMap((x) => x.lines.map((l) => l.text))) await copyFile(tone, join(voice, clipName(t))); // prettier-ignore
     const first = await engine(dir, [json(planWith(chart)), json({ checks: [] })], [], 'assets');
     assert.equal(first.code, 0, first.log);
     for (let i = 1; i <= 10; i++) await writeFile(join(work, `shot_${String(i)}.js`), OLD_SHOT);
@@ -157,7 +172,7 @@ await test('a review note that corrects the places of a wrong chart updates the 
     assert.equal(run.code, 0, run.log);
     assert.match(
       run.log,
-      /director corrected the chart of shot 9: On the chart, LEGS has less OXYGEN PRESSURE than LUNGS/,
+      /director corrected the chart of shot 9: On the chart, LUNGS is nearer HIGH than LEGS is/,
     );
     assert.ok(run.requests.length >= 2, run.log);
     assert.match(run.requests[0] ?? '', /SENTENCES ABOUT THE CHART/); // the judge
@@ -211,5 +226,25 @@ await test('a note for a shot without a chart, or a malformed one, changes nothi
     const odd = await s.notes({ charts: 'nonsense' }, [judged('true')]);
     assert.equal(odd.code, 0, odd.log);
     assert.equal(odd.requests.length, 0, odd.log);
+  });
+});
+
+await test('a corrected chart the judge does not call true (false, or no real quote) is not taken: the old chart and the shot stay', async () => {
+  await scene(WRONG, async (s) => {
+    const before = await s.saved();
+    // false about the correction: refused
+    const no = await s.notes(fixPlaces, [judged('false', 'true', 'true'), reply(SHOT)]);
+    assert.equal(no.code, 0, no.log);
+    assert.match(no.log, /director chart note for shot 9 ignored: the facts contradict it/);
+    assert.deepEqual(await s.saved(), before);
+    // an answer that quotes nothing real is no verdict: unknown is not true either
+    const nothing = {
+      checks: [{ n: 1, verdict: 'true', quote: 'a line nobody wrote anywhere', say: 'x' }],
+    };
+    const un = await s.notes(fixPlaces, [json(nothing), reply(SHOT)]);
+    assert.equal(un.code, 0, un.log);
+    assert.match(un.log, /director chart note for shot 9 ignored: no judge said it is right/);
+    assert.equal(un.requests.length, 1, un.log); // the judge only: no redraw
+    assert.deepEqual(await s.saved(), before);
   });
 });
