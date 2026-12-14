@@ -191,8 +191,11 @@ export async function runIntake(input: IntakeInput): Promise<IntakeResult> {
   const all = (await listTemplates(input.templatesDir, input.originalsDir)).filter(
     (t) => t.name !== excluded,
   );
-  // a retired template is never offered or picked, unless the caller named it
-  const templates = all.filter((t) => !t.retired || t.name === input.template);
+  // a template the caller named is the only one offered: run 20261214-181058 saw the whole list and answered with another one twice.
+  // Otherwise a retired template is never offered or picked.
+  const templates = all.filter((t) =>
+    input.template === undefined ? !t.retired : t.name === input.template,
+  );
   if (input.template !== undefined && !templates.some((t) => t.name === input.template)) {
     throw new Error(`unknown template "${input.template}"`);
   }
@@ -245,9 +248,6 @@ export async function runIntake(input: IntakeInput): Promise<IntakeResult> {
       const parsed = ModelAnswer.parse(parseModelJson(res.text));
       const chosen = templates.find((t) => t.name === parsed.template);
       if (chosen === undefined) throw new Error(`unknown template "${parsed.template}"`);
-      if (input.template !== undefined && parsed.template !== input.template) {
-        throw new Error(`the template must be "${input.template}", not "${parsed.template}"`);
-      }
       const scope = scopeProblem(parsed, chosen.about);
       if (scope !== null && attempt === 0) throw new Error(scope);
       // the template's own length, unless the caller or the request gave one
