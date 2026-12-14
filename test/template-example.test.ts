@@ -88,7 +88,7 @@ await test("the plan prompt shows the template's own example, with its short not
     '"id": "giraffe"',
     '"w": 800, "h": 800',
     'VIEW: inside',
-    '"sfx": []',
+    '"sfx": [{"line": 2, "at": "start", "offset": 0.4, "kind": "pop"}]   (one entry is',
   ])
     assert.ok(text.includes(s), s);
   assert.ok(text.includes('(2 to 5)'), 'the note on the backgrounds stays');
@@ -232,7 +232,7 @@ await test('a 3D example: two assets with look3d, size and parts, and no carry l
     out.slice(out.indexOf('"shots": ['), out.indexOf('"shots" has exactly')),
     /"carry"/,
   );
-  assert.match(out, /"sfx": \[\]/);
+  assert.match(out, /"sfx": \[\{"line": 2.*\(one entry is/);
   assert.match(out, /"backgrounds": \[.*\], {3}\(2 to 5\)\n {4}"flags": \{"fox": "red"\}\n/);
   assert.throws(
     () =>
@@ -242,4 +242,25 @@ await test('a 3D example: two assets with look3d, size and parts, and no carry l
       ),
     /threed/,
   );
+});
+
+await test('the pages for a template with its own beats: no viewer-world line, no strip or chart lines without them; notes on carry and sfx', () => {
+  const { on } = onOf('kurzgesagt');
+  const why = promptFor('spinewhy', read('engine/prompts/spinewhy.txt'), on);
+  assert.match(why, /show the same thing in the same place/);
+  assert.doesNotMatch(why, /kettle|runner/);
+  assert.match(why, /after the steps, in the beat where the template puts it/);
+  assert.doesNotMatch(why, /the one before it/);
+  const script = promptFor('scriptwhy', read('engine/prompts/scriptwhy.txt'), on);
+  assert.match(script, /"inside the fridge"/);
+  assert.doesNotMatch(script, /strip along the top/);
+  const plan = promptFor('plan', read('engine/prompts/plan.txt'), on);
+  assert.match(plan, /the template gives the art style, the palette and the font/);
+  assert.match(plan, /"carry": \[.*\],? {3}\(a tag that stays is \{"label"/);
+  assert.match(plan, /\(one entry is \{"line": 0, "at": "start", "offset": 0\.2, "kind": "pop"\}/);
+  // a "picture" beat is a chart only with "charts: explained"
+  const shots = [{ beat: 'picture', link: 'hook', device: 'process' }];
+  const some = { why: 'one reason', shots };
+  assert.deepEqual(stepErrors(some, 3, 0, { beats: ['picture'], charts: false }), []);
+  assert.equal(stepErrors(some, 3, 0, { beats: ['picture'], charts: true }).length, 1);
 });
