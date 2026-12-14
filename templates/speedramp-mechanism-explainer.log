@@ -48,3 +48,8 @@ Flaws still seen, with the fix to write next:
 - Working end drawn as a grid of pixel cells, not the layer stack in cross-section; blur and step 1 show the same picture; the drive asset small (about 450 px wide) in a large empty frame -> name the cross-section explicitly for layered things; drive 700 px or more wide.
 - "Speed doubles four times" (it doubles three times: 8, 4, 2, 1) -> ramp line states the real count.
 - Still far less motion than the reference (0.78 vs 6.62): the reference's camera never stops and its parts fill the frame; our parts are mid-size and mostly static between cycles.
+
+## calmer pace, one why (2026-12-14, #167): text only, no run
+- Was: 8 or 9 shots (6 to 9 in the checks), up to four steps, a number in every step, 3 callouts, no length or pace lines. Now: one question, one why, two or three steps, 7 or 8 shots, 70 to 80 s, about 150 words at 2.1 words a second with real pauses; 2 callouts (4 in the chain), numbers only when said.
+- The ladder is 256, 128, 64, 32, 16 (chain), then the ramp 8, 4, 2, real speed: the fourth step is gone and the chain took its slowdown. The ramp stays the one fast shot.
+- One example script (hair clippers), counted: 8 shots.
