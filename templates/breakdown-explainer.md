@@ -173,6 +173,7 @@ chart hero width: 0.35 - 0.6
 chart hero centre y: 1080 - 1200
 labels: from narration
 gate alive: info
+field: #f3ead6
 
 ## director
 - Judge in this order and fix only the first thing that fails: what the Reel asks and answers; does each step get time; is the hero the first thing you see; can every word be read; colour; finish.

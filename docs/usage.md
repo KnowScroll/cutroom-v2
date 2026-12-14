@@ -265,7 +265,7 @@ With the API, `reel.mp4` and `report` serve the same files, so you never need th
 - **Still wrong:** for the selected cut, its failing gates, its fact errors, the steps shipped failing (with the cut they first failed in), and the review's fixes that were not applied.
 - **Voice switches, credits, cost and time.**
 
-**Gates.** Gates are measured in code. A `block` gate that fails stops a cut from being approved. An `info` gate is reported only. The first 5 gates are always `block` at the thresholds shown. The 7 frame gates (`same_view` to `alive`) can be set per template by `gate <name>: off | info | <threshold>` lines in its `## checks`; the thresholds shown are their defaults.
+**Gates.** Gates are measured in code. A `block` gate that fails stops a cut from being approved. An `info` gate is reported only. The first 5 gates are always `block` at the thresholds shown. The 8 frame gates (`same_view` to `black_area`) can be set per template by `gate <name>: off | info | <threshold>` lines in its `## checks`; the thresholds shown are their defaults.
 
 | gate               | passes when                                                                     |
 | ------------------ | ------------------------------------------------------------------------------- |
@@ -281,6 +281,7 @@ With the API, `reel.mp4` and `report` serve the same files, so you never need th
 | `flat`             | at most 60% of the frame is flat colour                                         |
 | `static_band`      | neither the top nor the bottom band stays still longer than 14 s                |
 | `alive`            | no still gap over 3 s, and at most 20% of the reel is still                     |
+| `black_area`       | pure black over 5% of the frame (one connected area) in at most 2 of the 1 s samples; blocks for a template with a light `field:` colour or a `gate black_area: 0.05, 2` line, information for the others |
 
 **Approved** means no blocking gate failed, the review said approve, found no fact error and listed no `must_fix` note (a wrong fact, unreadable or clipped text, a broken shot, an audio problem, a length over the cap). `polish` notes do not block; they still feed the next fix round. A review recorded before severities existed counts every note as `must_fix`. To review a recorded cut again without a new job: `node src/cli.ts review <run-folder> --cut <n>` writes `review-<n>-rerun.json` beside the original files and prints the verdict (one M3 call; the cost is printed per run, not yet measured; it never overwrites). Limits of the rerun: `reel-work` holds the last cut's script, and the templates are their current versions, not the ones the cut was made with, so an earlier cut is judged against a newer template. In CP5, no cut of 20 was approved: the gates and the review are strict and found real faults. The selected cut is still the best of the job.
 

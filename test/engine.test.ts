@@ -471,6 +471,22 @@ await test('every rejection log format of the engine is matched', () => {
   assert.equal(parseLog(log).rejections.length, 7);
 });
 
+await test('a kit hole a shot showed is information: kept once, never a rejection or a shipped failure (#156)', () => {
+  const log = [
+    '[ 1.0s] shot5: kit hole: 4.6 s into the shot, the kit\'s background "active_tissue" leaves from y 1518 to y 1920, x 0 to 1080 (20% of the frame) unpainted, so the stage colour shows there',
+    '[ 2.0s] shot5: kit hole: 4.6 s into the shot, the kit\'s background "active_tissue" leaves from y 1518 to y 1920, x 0 to 1080 (20% of the frame) unpainted, so the stage colour shows there',
+    '[ 3.0s] shot6: kit hole: 0.8 s into the shot, the kit\'s background "room" leaves from y 1200 to y 1920 unpainted',
+  ].join('\n');
+  const r = parseLog(log);
+  assert.equal(r.kitHoles.length, 2);
+  assert.match(
+    r.kitHoles[0] ?? '',
+    /^shot 5, 4\.6 s into the shot, the kit's background "active_tissue"/,
+  );
+  assert.deepEqual(r.rejections, []);
+  assert.deepEqual(r.failingSteps, []);
+});
+
 await test(
   'rejection lines of both real import-check logs are found',
   { skip: !existsSync(real) },

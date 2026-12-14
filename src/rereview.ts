@@ -63,6 +63,7 @@ export async function rereviewCut(input: {
       reelPath: path.join(dir, 'reel.mp4'),
       workDir: path.join(input.runDir, 'reel-work'),
       rejections: record.engine_rejections,
+      kitHoles: record.kit_holes,
     },
     failing: record.shipped_failing,
     gates: record.gates,

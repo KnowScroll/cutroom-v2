@@ -105,7 +105,10 @@ const ScriptJson = z.object({
 
 export interface ReviewInput {
   /** The cut; its folder holds reel.mp4, plan.json, timeline.json and the asset sheets. */
-  cut: Pick<CutResult, 'cut' | 'dir' | 'reelPath' | 'workDir' | 'rejections'>;
+  cut: Pick<CutResult, 'cut' | 'dir' | 'reelPath' | 'workDir' | 'rejections'> & {
+    /** Places the kit leaves unpainted that a shot showed; one plain sentence each, for the review to judge in the frames. */
+    kitHoles?: readonly string[];
+  };
   /** The steps the shipped_failing gate counted, carried-over ones included. */
   failing: readonly ShippedStep[];
   gates: readonly Gate[];
@@ -593,6 +596,11 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       rejections.length > 0
         ? `Engine rejections while this cut was built:\n${rejections.map((r) => `- ${r}`).join('\n')}`
         : 'Engine rejections: none.',
+      ...((cut.kitHoles ?? []).length > 0
+        ? [
+            `The kit leaves these places unpainted, so the stage colour shows there (a notes round cannot repair the kit; judge each in the frames, and mention it in your notes only if it hurts the picture):\n${(cut.kitHoles ?? []).map((h) => `- ${h}`).join('\n')}`,
+          ]
+        : []),
       'Return only the JSON object.',
     ].join('\n\n'),
   });

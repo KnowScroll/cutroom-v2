@@ -87,6 +87,7 @@ function sampleRun(id: string): RunRecord {
         notes_applied: null,
         patch_applied: null,
         engine_rejections: ['shot 2 rejected: text clipped'],
+        kit_holes: [],
         credits: '',
       },
       {
@@ -103,6 +104,7 @@ function sampleRun(id: string): RunRecord {
         notes_applied: { shots: { '3': 'caption covers the subject' } },
         patch_applied: null,
         engine_rejections: [],
+        kit_holes: ['shot 5, 4.6 s in: nothing drawn from y 1518 to y 1920 (20% of the frame)'],
         credits: 'Music: Kevin MacLeod, CC BY 4.0. Put this line in the post description.',
       },
     ],
@@ -236,6 +238,11 @@ await test('report.md shows the cut, why, scores, gates, flags and costs', async
     assert.match(text, /sync conflict: explainer/);
     assert.match(text, /Total \$0\.85 \(engine \$0\.84, harness \$0\.01\)/);
     assert.match(text, /kokoro -> heygen/);
+    assert.match(
+      text,
+      /## Kit holes \(information\)\n\n.*\n\n- shot 5, 4\.6 s in: nothing drawn from y 1518 to y 1920 \(20% of the frame\)\n/,
+    );
+    assert.match(text, /rejected 0 attempt\(s\)/, 'a kit hole is not a rejection');
     assert.match(text, /## Credits\n\nMusic: Kevin MacLeod, CC BY 4.0/);
     assert.match(text, /2 cut\(s\), 2 harness call\(s\), git abc1234/);
     console.log(`\n--- sample report.md ---\n${text}\n--- end ---`);

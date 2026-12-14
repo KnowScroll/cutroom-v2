@@ -62,6 +62,7 @@ A funny true story about an ordinary person, rendered in real 3D with a toon loo
 - Keep the bottom 450 px (y > 1470) free of text: the one-word caption pops in there.
 
 ## checks
+gate black_area: 0.05, 2
 renderer: three
 shots: 5-10
 beats: hook, setup, thing, act, surprise, question, twist, reveal, ending

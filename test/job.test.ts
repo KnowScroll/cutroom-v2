@@ -193,16 +193,16 @@ await test('approve on cut 1 gives 1 cut: job.json done, run.json, report.md, br
   assert.equal(cut.engine_cost['plan']?.usd, 0.001);
   assert.match(cut.credits, /Voice: synthetic/);
   assert.ok(cut.engine_rejections.some((r) => r.includes('kit attempt 1')));
-  // the 5 basic gates, then the 7 frame gates, all block for a template without gate lines
+  // the 5 basic gates, then the 8 frame gates: all block for a template without gate lines, except black_area (information without a light field)
   assert.deepEqual(
     cut.gates.map((g) => g.name),
     [
       ...['format', 'shipped_failing', 'voice_pitch', 'music_fit', 'voice_over_music'],
-      ...['same_view', 'frame0', 'blank', 'balance', 'flat', 'static_band', 'alive'],
+      ...['same_view', 'frame0', 'blank', 'balance', 'flat', 'static_band', 'alive', 'black_area'],
     ],
   );
   assert.ok(
-    cut.gates.every((g) => g.pass && g.mode === 'block'),
+    cut.gates.every((g) => g.pass && g.mode === (g.name === 'black_area' ? 'info' : 'block')),
     JSON.stringify(cut.gates),
   );
   assert.equal(cut.review?.approve, true);
@@ -414,6 +414,26 @@ await test('a blocking frame FAIL prevents approval: the review is re-asked and 
   assert.equal(run.approved, true);
 });
 
+// #156: the wiring from a template's `field:` line to the gate (frameSetup -> frames.light -> frameGates): a black reel blocks only where the look is light
+await test("a template's light field makes a black reel FAIL black_area (block); without one it is information", async () => {
+  const gateOf = async (name: string, checks: string) => {
+    const originals = path.join(root, `templates-black-${name}`);
+    await mkdir(originals);
+    await writeFile(path.join(originals, '_base.md'), '# base\n\n## story\nBASE STORY\n');
+    await writeFile(path.join(originals, 'alpha.md'), `${ALPHA}\n## checks\n${checks}\n`);
+    const { run } = await job([intake, review(true)], { FAKE_ENGINE_BLACK_FRAMES: '1' }, 'heygen', {
+      originals,
+    });
+    return run.cuts[0]?.gates.find((g) => g.name === 'black_area');
+  };
+  const light = await gateOf('light', 'captions: words\nfield: #f3ead6');
+  assert.deepEqual([light?.mode, light?.pass], ['block', false]);
+  const dark = await gateOf('dark', 'captions: words\nfield: #0b1030');
+  assert.deepEqual([dark?.mode, dark?.pass], ['info', false]);
+  const none = await gateOf('none', 'captions: words');
+  assert.deepEqual([none?.mode, none?.pass], ['info', false]);
+});
+
 await test('a blocking frame FAIL with an approving review is never approved', async () => {
   const { run, dir } = await job([intake, review(true)], { FAKE_ENGINE_FLAT_FRAMES: '1' });
   assert.equal(run.cuts.length, 1);
@@ -463,6 +483,7 @@ await test("a template's gate lines set the frame gates (off, info, threshold) a
   const setup = (await readEvents(varDir, run.id)).find((e) => e.event === 'gates.setup');
   assert.deepEqual(setup?.data, {
     captions: 'select',
+    light: false,
     band: { top: 300, bottom: 430 },
     settings: {
       blank: { mode: 'off' },

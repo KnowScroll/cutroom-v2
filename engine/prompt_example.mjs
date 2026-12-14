@@ -73,7 +73,7 @@ const PLACES = `READY PLACES (call them; write your own only for what they lack)
 - h.rooms(y0, y1, lt, {fill, edge, size}): big round rooms side by side that breathe. Lungs, foam, dough.
 - h.fibres(y0, y1, lt, {fill, lines, core: false, pull}): long bundles pulling past each other. Muscle, rope, cable, wood.
 - h.tiles(y0, y1, lt, {colours: [two], w, h, core: true, speed}): rows of blocks. core: true is tissue; without it bricks, tiles, crates, panels.
-- h.cells(y, 'floor' | 'roof', lt, {colours, core: false}): one row of flat wall cells with its open side at y.
+- h.cells(y, 'floor' | 'roof', lt, {colours, core: false, fill}): a wall's edge: one row of flat cells at y, and the solid wall behind it out to the frame's edge (floor: open above y, wall down to y 1920; roof: open below y, wall up to y 0). For a whole band use h.channel, h.fibres, h.rooms or h.tiles.
 - h.machine(lt, {fill, part, warm, speed}): inside a machine: plates, pipes above, gears below. Whole frame.
 - h.outdoors(lt, {ground: 'track' | 'road' | 'grass', y: 1300, speed: 1, sky}): sky, sun, hills, ground. speed 0 stands still. Whole frame.
 - h.indoors(lt, {y: 1300, wall, counter}): a room: window, lamp, shelf, counter at y. Whole frame.

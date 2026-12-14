@@ -408,7 +408,7 @@ await test('a restart after the engine finished a cut but before its review revi
   assert.equal(run.status, 'done');
   assert.equal(run.approved, true);
   // the basic gates and the frame gates (#13) both ran on resume
-  assert.equal(run.cuts[0]?.gates.length, 12);
+  assert.equal(run.cuts[0]?.gates.length, 13);
   assert.equal(countOf(await invocations(varDir, id), 1), 1);
 });
 
