@@ -69,6 +69,38 @@ hook "Why does popcorn explode? It looks like a dry little seed. And yet it jump
 - Each shot starts with the process moving or changing in its first 0.3 s, and goes on changing with the words.
 - The white flash covers the full frame: paint it with a radial gradient from white at the centre to near-white at the edges (a solid full-frame rectangle is rejected), drawn before the panels. The last shot's final second matches the hook's first frame (same title panel and text, subject and positions).
 
+## example
+{
+  "style": {
+    "name": "pixel lab",
+    "description": "Chunky pixel art, 180 pixels across, in flat colour steps with no outlines, the light from the top left. A near-black world where one bright thing and its small white particles do what they really do. Precise, tense and calm until the burst.",
+    "palette": {"bg": "#01020a", "panel": "#0d1321", "main_dark": "#913e20", "main": "#be6438", "main_light": "#e7a875", "metal_dark": "#016869", "metal": "#1d9999", "hot_red": "#9e1614", "hot": "#f19024", "hot_light": "#fbe2a7"},
+    "font": "Cascadia Mono",
+    "backgrounds": [
+      {"name": "micro", "description": "near-black blue with a faint grid of dim dots, the still air between the hand and the handle, drifting slowly"},
+      {"name": "macro", "description": "a dark hallway at night in flat violet bands, a door at the right, a strip of carpet along the floor, small stars in a window"}
+    ]
+  },
+  "asset": {
+    "id": "hand_and_handle",
+    "kind": "prop",
+    "description": "A fingertip and a door handle with a narrow gap of air between them, seen from the side, about 72 by 50 art pixels. The finger comes in from the left as a thick rounded bar in three brown steps with a light nail; the handle is a round teal knob on a short stem at the right, with a light crescent at its top left. In \"charging\" white dots crowd into the fingertip. In \"sparking\" a stepped hot line jumps the gap.",
+    "w": 480,
+    "h": 360,
+    "animated": true,
+    "params": [{"name": "state", "type": "string", "description": "calm, charging or sparking"}, {"name": "heat", "type": "number", "description": "0 to 1: how strongly the fingertip and the gap glow in the hot colours"}],
+    "states": [{"state": "calm", "heat": 0}, {"state": "charging", "heat": 0.5}, {"state": "sparking", "heat": 1}]
+  },
+  "shot": {
+    "idea": "Background micro. The finger and the handle, 'charging', at (540, 950), scale 1. Caption panel from the first frame: 'EVERY STEP ADDS MORE'. On 'step' (line 0) five white dots run along the finger into its tip, each with a short trail, and the counter panel appears: 'ON YOUR BODY', 0, 'VOLTS'. On 'crowd' (line 1) more arrive and push the first ones closer to the gap. On 'air' (line 2) the dots in the gap light up and hold them back. On the cue word 'thousand' (line 3) the counter snaps to 3,000, its border flashes, and the fingertip glows.",
+    "background": "micro",
+    "uses": ["hand_and_handle"],
+    "demo": {"how": "white dots crowd into the fingertip step by step until the counter reaches what the air can only just hold", "start": "the fingertip with a few white dots, the handle, the dark gap between them", "end": "the fingertip full of dots and glowing, the gap still dark, the counter at 3,000 VOLTS"},
+    "carry": [{"thing": "hand_and_handle", "x": 540, "y": 950, "scale": 1, "look": {"state": "charging"}}],
+    "sfx": [{"line": 0, "at": "end", "offset": -0.4, "kind": "pop"}, {"line": 3, "at": "end", "offset": -0.5, "kind": "pop"}]
+  }
+}
+
 ## checks
 asset text: none
 pixel grid: 180
@@ -81,6 +113,8 @@ breath: 0.5
 land: 1.3
 beats: hook, mechanism, buildup, climax, scale, loop
 required beats: hook, mechanism, buildup, climax, scale, loop
+story: one why
+steps: mechanism, buildup
 gate balance: info
 gate alive: info
 

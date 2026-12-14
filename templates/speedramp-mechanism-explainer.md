@@ -92,6 +92,38 @@ hook "How do corded hair clippers cut so fast? Here is the odd part. In the clas
 - Pass the HUD line of the idea to kit.hud exactly: {slow, prevSlow, since: lt minus the change moment (a large number such as 99 when the shot has no change), unit, rate}; the same unit and rate in every shot. A shot whose speed changes mid-shot passes the new slow and prevSlow from that moment on.
 - "device" in the chain and ramp shots: 820 to 880 px tall, centred x 540, y 1000, alone on the background (no frame, box or plate around it).
 
+## example
+{
+  "style": {
+    "name": "slow-motion workshop",
+    "description": "Toon-shaded machine parts in chunky pixels, three flat bands a surface with a dithered seam and a dark ink rim, big and bright on a deep navy ground. A cream speed display above, and time slowed until the eye can follow. Exact, curious and clean.",
+    "palette": {"bg": "#161635", "ink": "#1d162a", "cream": "#f4f0d1", "accent": "#e9483a", "accent2": "#eebc4a", "blue": "#3769ca", "steel": "#9aa3b5", "film": "#a9622e", "picture": "#8fd0c8"},
+    "font": "Gelasio",
+    "backgrounds": [
+      {"name": "inside", "description": "deep navy with huge out-of-focus columns drifting sideways and faint cream rings spreading slowly behind the part"},
+      {"name": "everyday", "description": "a small old cinema booth: a brown wall with a square window, a wooden table band, two shelves of film tins, two round warm lamps that breathe"}
+    ]
+  },
+  "asset": {
+    "id": "working_end",
+    "kind": "prop",
+    "description": "The film gate of an old projector, very close: a wide strip of brown film runs from top to bottom in the middle, 480 px across, two pale green pictures on it one above the other, with a square hole at the left edge beside each join. A steel hook on a thick arm comes in from the left: it enters a hole, pulls the film down by one picture, slides back out and rises again. Three flat bands a surface, dark ink rims, empty corners.",
+    "w": 900,
+    "h": 620,
+    "animated": false,
+    "params": [{"name": "phase", "type": "number", "description": "0 to 1, the point in the cycle: the hook goes in, pulls down, comes out, rises"}],
+    "states": [{"phase": 0}, {"phase": 0.3}, {"phase": 0.7}]
+  },
+  "shot": {
+    "idea": "HUD: slow 128, prevSlow 256, change at 0 s, unit FPS, rate 24\nPLACARD: step 1, head WHAT PULLS IT?, sub A HOOK, ONE PICTURE A TIME\nThe working_end fills the frame at (540, 1000), scale 1.1, its cycle always running. On 'hook' (line 0) the callout HOOK points at the steel hook. On 'hole' (line 0) the hook grips the film and pulls it down by one picture, and the pop word CLACK! pops beside it. On 'picture' (line 1) the callout PICTURE points at the upper one. On the cue word 'still' (line 2) the sub appears while the hook is out and the film rests.",
+    "background": "inside",
+    "uses": ["working_end"],
+    "demo": {"how": "the hook grips a hole, pulls the film down by exactly one picture and lets go, again and again, slowly enough to see", "start": "the film gate pushing in, the badge changing to 128x SLOWER", "end": "the film at rest with one whole picture in the gate, the hook out, both callouts and the answer on the placard"},
+    "carry": [],
+    "sfx": [{"line": 0, "at": "start", "offset": 0, "kind": "whoosh"}, {"line": 1, "at": "start", "offset": 0.4, "kind": "pop"}, {"line": 2, "at": "end", "offset": -0.4, "kind": "pop"}]
+  }
+}
+
 ## checks
 shots: 7 - 8
 length: 70 - 80
@@ -102,6 +134,8 @@ breath: 0.5
 land: 1.3
 beats: hook, blur, step, chain, ramp, loop
 required beats: hook, step, loop
+story: one why
+steps: step
 pixel grid: 180
 reference analysis: studio/refs/ref3
 gate balance: info

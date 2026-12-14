@@ -95,6 +95,38 @@ hook (more ideas.) "What if you do not need more ideas? What if you have too man
 - The payoff shot: the top line shows the setup phrase until T and the payoff phrase from T on (a one-frame swap); the pulse ring and sparks start at T.
 - Never use kit.panel, h.graph, h.route, h.speedlines, h.burst or h.stick in this style.
 
+## example
+{
+  "style": {
+    "name": "one white line",
+    "description": "Hairline drawings and solid white dots on pure black, one drawing at a time, each growing out of a single dot. No colour, no fills, no glow, no boxes. Calm, sparse and exact.",
+    "palette": {"bg": "#000000", "ink": "#ffffff", "line": "#f2f2f2", "dim": "#808080", "soft": "#bebebe", "text": "#f8f8f8", "accent": "#808080", "accent2": "#f2f2f2"},
+    "font": "Selawik",
+    "backgrounds": [
+      {"name": "void", "description": "pure black, nothing else", "plain": true},
+      {"name": "void_specks", "description": "pure black with thirty faint white specks drifting slowly", "plain": true}
+    ]
+  },
+  "asset": {
+    "id": "grid",
+    "kind": "icon",
+    "description": "A block of small dots in even rows and columns, centred in the box, its outermost dots 330 px from the centre on the longer side, the corners of the box empty. An unlit dot is a thin dim ring of radius 5. A lit dot is a solid white disc of radius 7 that pops from nothing as it lights, one after another in reading order. When the grid is complete the white dots flash to about twice their size and settle.",
+    "w": 860,
+    "h": 860,
+    "animated": false,
+    "params": [{"name": "grow", "type": "number", "description": "0 to 1: the share of the dots that are lit"}, {"name": "lit", "type": "number", "description": "0 to 1: the flash after the grid is complete"}, {"name": "cols", "type": "number", "description": "2 to 20 columns"}, {"name": "rows", "type": "number", "description": "2 to 20 rows"}, {"name": "mark", "type": "number", "description": "-1, or the index of one dot drawn bigger inside a ring"}],
+    "states": [{"grow": 1, "lit": 0, "cols": 7, "rows": 6, "mark": -1}, {"grow": 0.5, "lit": 0, "cols": 7, "rows": 6, "mark": -1}, {"grow": 1, "lit": 1, "cols": 7, "rows": 6, "mark": -1}]
+  },
+  "shot": {
+    "idea": "Background void. Motif: grid, cols 7, rows 6, mark -1, at (540, 900), scale 1. Top line, from the first frame to the last: 'one thing back.' On 'put' (line 0) the first dot lights, then one more and one more in reading order while the voice talks, each a thing back in its place. Row after row fills during line 1. On the cue word 'clear', at about 70% of the shot, the last dot lights, all the dots flash to twice their size and settle, and the finished grid rests. No pulse ring, no sparks.",
+    "background": "void",
+    "uses": ["grid"],
+    "demo": {"how": "one dot lights at a time until the whole grid is white, so small acts are seen adding up", "start": "one white dot on black under the line 'one thing back.'", "end": "the full grid of white dots under the same line"},
+    "carry": [],
+    "sfx": []
+  }
+}
+
 ## checks
 asset text: none
 shots: 6 - 7

@@ -151,6 +151,40 @@ A history story told by countries as flag-balls on a real map. Every country in 
 - The payoff repeats the hook's VIEW, its kit.seat calls in the same order (so the balls and the sign stand where they stood) and the FILLS as they are at the end of the story.
 - Motion with a purpose: the balls are alive (bob, blink, glance) and act on their lines; the map holds still unless the shot moves to show something new; waves drift and flags wave.
 
+## example
+{
+  "style": {
+    "name": "flag balls on a paper map",
+    "description": "A real map on faintly grained paper: steel-blue sea, pale beige land, and only the countries of the story filled with a colour of their flag. The countries are round flag-balls with big eyes, noodle arms and thick warm-black ink outlines. Dry, tense and a little funny.",
+    "palette": {"bg": "#397696", "land": "#cdbc9a", "red": "#b13a38", "green": "#488b5c", "accent": "#dd8c28", "yellow": "#e1c34b", "blue": "#7d90ca", "cream": "#f9f6e3", "ink": "#1b0a09", "wood": "#906847"},
+    "font": "Selawik",
+    "backgrounds": [
+      {"name": "sea", "description": "the steel-blue sea with a soft lighter pool, paper grain and faint drifting wave marks; the shots draw the real map on it"},
+      {"name": "overview", "description": "the sea with the whole stage map. FIT: Sweden, Finland"},
+      {"name": "night", "description": "near-black blue with one warm pool of light on the ground and dust rising through it"}
+    ],
+    "flags": {"sweden": {"about": "blue field, yellow Nordic cross", "stripes": ["#006AA7"], "cross": {"colour": "#FECC02", "at": "nordic", "bar": 0.2}}, "finland": {"about": "white field, blue Nordic cross", "stripes": ["#FFFFFF"], "cross": {"colour": "#002F6C", "at": "nordic", "bar": 0.27}}}
+  },
+  "asset": {
+    "id": "ball",
+    "kind": "character",
+    "description": "A country as a round flag-ball, a circle of radius 170 filled with its whole flag, two big white oval eyes, thick brows, a small mouth, noodle arms with mitten hands, a thick ink outline. Poses: arms_down (hands hanging low), point (right arm straight out, pointing), give (right arm reaching out, hand closed on what it holds), receive (both arms out, open hands palms up), turn_away (face slid to the side it faces, arms folded), arms_up (both hands up).",
+    "w": 640,
+    "h": 520,
+    "animated": true,
+    "params": [{"name": "flag", "type": "object", "description": "the ball's flag object, kit.flags['<cast id>']"}, {"name": "expression", "type": "string", "description": "neutral, happy, smug, angry, worried, sad, shocked, determined or tired"}, {"name": "look", "type": "array", "description": "[x, y] from -1 to 1, where the pupils point"}, {"name": "pose", "type": "string", "description": "arms_down, point, give, receive, turn_away or arms_up"}, {"name": "hold", "type": "string", "description": "none or paper"}, {"name": "helmet", "type": "boolean", "description": "an army helmet"}],
+    "states": [{"flag": {"about": "blue field, yellow Nordic cross", "stripes": ["#006AA7"], "cross": {"colour": "#FECC02", "at": "nordic", "bar": 0.2}}, "expression": "determined", "pose": "receive"}, {"flag": {"about": "white field, blue Nordic cross", "stripes": ["#FFFFFF"], "cross": {"colour": "#002F6C", "at": "nordic", "bar": 0.27}}, "expression": "smug", "pose": "turn_away"}]
+  },
+  "shot": {
+    "idea": "VIEW: FIT Sweden, Finland\nFILLS: Sweden = blue; Finland = cream\nBALLS: sweden on Sweden (determined, arms_down, 0.85); finland on Finland (neutral, arms_down, 0.85)\nRELATION: ask/refuse: sweden asks finland for the islands on 'ours'\nTITLE: '1920'\nMARKER at Mariehamn [19.9, 60.1]\nOn 'nineteen' (line 0) the title pops. On 'islands' (line 0) the flag of Mariehamn springs up with its label. On line 1 Sweden leans 20 px toward Finland, receive, hopeful. On the cue word 'ours' (line 2) Finland turns away, smug, and Sweden's face falls to shocked.",
+    "background": "sea",
+    "uses": ["ball"],
+    "demo": {"how": "one ball asks with open hands, the other turns its back, and the small flag stands between them", "start": "the map of Sweden and Finland, each ball on its own land, looking at each other", "end": "Finland turned away and smug, Sweden shocked with open hands, the marked islands between them"},
+    "carry": [],
+    "sfx": [{"line": 0, "at": "start", "offset": 0.2, "kind": "pop"}]
+  }
+}
+
 ## checks
 gate black_area: 0.05, 2
 shots: 5-12

@@ -109,6 +109,38 @@ hook "Why does the sun set so late in Madrid? Even on the shortest day, it is st
   - Labels: inside x 80 to 1000 and y 520 to 1400, beside their place (offset 40 px to the side with more room), never over a marker or another label.
   - Nothing important below y 1440 (the caption lives there).
 
+## example
+{
+  "style": {
+    "name": "night globe",
+    "description": "A real globe in near-black navy space, lit from the upper left, with dark grey land, deep blue ocean and thin cream map lines. Only what is being measured glows, in gold first and ice blue second. Clean, calm and exact.",
+    "palette": {"bg": "#020516", "ink": "#01030c", "accent": "#fbcd68", "accent2": "#a4d9f9", "orange": "#f89b42", "white": "#f8f8f8", "red": "#de3d30", "cream": "#f6eed8", "ocean": "#141a42", "land": "#3d3732"},
+    "font": "Selawik",
+    "backgrounds": [
+      {"name": "space", "description": "navy space with a soft glow behind the globe and about a hundred faint stars that twinkle and drift"},
+      {"name": "space_far", "description": "the same space with a smaller glow, for when the globe is small"}
+    ]
+  },
+  "asset": {
+    "id": "globe",
+    "kind": "scenery",
+    "description": "The Earth as one lit sphere of radius 500 centred in its box, drawn with h.planet: deep navy ocean, dark grey-taupe land with the real coasts as thin lighter edges and country borders as faint cream lines, a thin blue-grey glow of air around the rim, the night side dark at the lower right. A faint cream grid of latitude and longitude lines every fifteen degrees lies over it. The corners of the box stay empty.",
+    "w": 1180,
+    "h": 1180,
+    "animated": false,
+    "params": [{"name": "lon0", "type": "number", "description": "the longitude facing the viewer, in degrees"}, {"name": "lat0", "type": "number", "description": "the latitude facing the viewer, in degrees"}, {"name": "zoom", "type": "number", "description": "the scale the shot draws it at; strokes are divided by it"}, {"name": "grid", "type": "number", "description": "0 to 1: how visible the grid lines are"}],
+    "states": [{"lon0": 127.1, "lat0": -33.9, "zoom": 1, "grid": 1}, {"lon0": 20, "lat0": 10, "zoom": 1, "grid": 1}]
+  },
+  "shot": {
+    "idea": "CAMERA: from {lon0: 115.9, lat0: -31.9, s: 2}, framing Perth [115.9, -31.9], Adelaide [138.6, -34.9]\nOVERLAYS: LINE from Perth [115.9, -31.9] to Adelaide [138.6, -34.9] in gold; LABEL \"PERTH\" at Perth [115.9, -31.9]; LABEL \"ADELAIDE\" at Adelaide [138.6, -34.9]\nTOP: COUNTER gold 2,130 KM\nOn 'Perth' (line 0) its node dot and label pop as the camera eases east. On 'east' (line 1) the gold line starts along the empty south coast and the counter rolls from 0. On 'Adelaide' (line 1) the second dot and label pop. On the cue word 'thirty' (line 2) the line arrives and the counter lands on 2,130.",
+    "background": "space",
+    "uses": ["globe"],
+    "demo": {"how": "a line grows along the empty coast between two cities while its counter climbs, so the distance is seen and read together", "start": "the globe close on south-west Australia, as the shot before left it", "end": "both cities in the frame, joined by the gold line, the counter 2,130 KM at the top"},
+    "carry": [{"thing": "globe", "x": 540, "y": 960, "scale": 5.2, "look": {"lon0": 127.1, "lat0": -33.9}}],
+    "sfx": [{"line": 2, "at": "end", "offset": -0.4, "kind": "pop"}]
+  }
+}
+
 ## checks
 shots: 6 - 8
 length: 70 - 80
@@ -119,6 +151,8 @@ breath: 0.5
 land: 1.3
 beats: hook, locate, measure, compare, together, spin, orbit, turn, answer, close
 required beats: hook, answer, close
+story: one why
+steps: measure, compare, together, spin, orbit
 hook: number or question
 numbers: said
 places: wikipedia

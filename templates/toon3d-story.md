@@ -61,6 +61,39 @@ A funny true story about an ordinary person, rendered in real 3D with a toon loo
 - Insert and date-card text is ink on cream paper (cream on a screen), 40 px to spare; an insert has three text sizes.
 - Keep the bottom 450 px (y > 1470) free of text: the one-word caption pops in there.
 
+## example
+{
+  "style": {
+    "name": "ball-head sitcom in 3D",
+    "description": "Real 3D toon people with huge ball heads and stick limbs, ink outlines on every shape, in warm lamp-lit rooms with saturated walls. Filmed like a sitcom: the room, the face, then the paper with the number. Dry, quick and warm.",
+    "palette": {"ink": "#150505", "bg": "#341e13", "cream": "#f9f3cd", "skin": "#efecd6", "warm": "#df2414", "cool": "#3bab8d", "wood": "#864e18", "amber": "#c0851f", "accent": "#fee545", "accent2": "#21843c"},
+    "font": "Selawik",
+    "backgrounds": [
+      {"name": "factory_office", "description": "a small back office in a crayon factory, red over teal, with shelves and lockers", "room": {"upper": "warm", "lower": "cool", "floor": "wood", "lamp": "amber", "props": ["lockers", "clock", "shelf_unit", "calendar", "door"]}},
+      {"name": "kitchen", "description": "the man's own kitchen, teal over red, evening", "room": {"upper": "cool", "lower": "warm", "floor": "wood", "rug": "cool", "lamp": "warm", "stripes": true, "props": ["window", "fridge", "shelf", "frame"]}},
+      {"name": "factory_hall", "description": "the front hall of the factory, cream over dark teal, tiled", "room": {"upper": "cream", "lower": "#1f4a40", "floor": "tile", "lamp": "accent2", "props": ["door", "poster", "board", "plant"]}}
+    ]
+  },
+  "asset": {
+    "id": "hero",
+    "kind": "character",
+    "description": "The main person, an older factory worker: a huge cream ball head half his height, a short tube body, stick arms and legs ending in balls. A warm red work shirt, a teal cap over short hair, stubble, thick brows, dark shoes. Plain, friendly and easy to pick out in every room, with no badge and no words on him.",
+    "w": 500,
+    "h": 900,
+    "animated": true,
+    "look3d": {"shirt": "warm", "cap": "cool", "hair": "short", "hair_colour": "wood", "glasses": false, "moustache": false, "beard": false, "stubble": true, "shoes": "ink", "scale": 1},
+    "params": [],
+    "states": [{}]
+  },
+  "shot": {
+    "idea": "Room factory_office. A desk in the middle with a paper on it. The hero sits on a chair 0.6 m behind it, facing the camera. Three setups. MEDIUM from the start: sit_hold with a mug, neutral; on 'colors' (line 0) he looks down at the mug, then up. CLOSE at the start of line 1: smug, point_up, a slight tilt of the head. INSERT at the start of line 2, on the paper: the rows 'CRAYONS HE MADE', '1.4 BILLION', 'IN 37 YEARS'; on the cue word 'billion' the yellow bar wipes in behind the number, and it holds. No date card.",
+    "background": "factory_office",
+    "uses": ["hero"],
+    "demo": {"how": "his calm face, then the sly one, then the number that turns the story round", "start": "the office, the man at his desk with a mug, the paper in front of him", "end": "the paper filling the frame, '1.4 BILLION' on its yellow bar"},
+    "sfx": [{"line": 2, "at": "start", "offset": 0.2, "kind": "pop"}]
+  }
+}
+
 ## checks
 gate black_area: 0.05, 2
 renderer: three

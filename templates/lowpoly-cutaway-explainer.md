@@ -70,12 +70,60 @@ hook "How does this tall old clock know how long a second is? It has no battery.
 - Always place the host (it may be small or partly off frame in a "part" camera); never inside the subject. The host faces the camera (face 0 to 30 degrees toward the subject): never its back or a flat side view; its point and present poses reach toward the subject by themselves.
 - Use only the h.d3 options of this reel (the engine rejects others): thing {x, z, y, rot, scale, slice, glow, params, id}; actor {x, z, y, face, at, pose, expr, turn, nod, tilt}.
 
+## example
+{
+  "style": {
+    "name": "ps1 cutaway show",
+    "description": "Flat-shaded low-poly models with small painted pixel textures, hard chunky pixels and dithered colour, like a late-90s console game. A cartoon animal in a bright suit presents one big real thing that slices open. Colourful, playful and clear.",
+    "palette": {"sky": "#7496e3", "sky2": "#e6a9c5", "ground": "#83af3e", "wood": "#a26c42", "leaf": "#468947", "metal": "#95a0ab", "ink": "#0e0911", "text": "#f8f8f8", "accent": "#fdce3e", "edge": "#eb7c33", "cut": "#180818", "casing": "#d7352d", "brass": "#e1af4a", "water": "#248fcc", "suit": "#8f7ae0", "studio": "#56b6bb"},
+    "font": "Nunito",
+    "backgrounds": [
+      {"name": "yard", "description": "a green front yard with a fence, pines, a house and hills under a blue-violet to pink sky", "set": {"kind": "outdoor", "sky": ["sky", "sky2"], "ground": "ground", "props": ["fence", "pines", "house", "hills"], "house": "#e8d3a6", "roof": "wood", "hills": "leaf"}},
+      {"name": "studio_teal", "description": "a plain teal studio for the thing alone, big", "set": {"kind": "studio", "wall": "studio", "wall2": "#7cced2", "ground": "#45989c"}}
+    ]
+  },
+  "asset": [
+    {
+      "id": "host",
+      "kind": "character",
+      "description": "The host, a cartoon penguin in a violet suit, about 1.3 m tall: a near-black head and back with a cream face, a short orange beak, big blue eyes, a stub of a tail. A violet jacket over a white shirt, a yellow tie with a darker stripe, dark blue trousers, near-black mitten hands and shoes. Flat facets, fine cloth speckle, no outlines.",
+      "w": 500,
+      "h": 900,
+      "animated": true,
+      "look3d": {"ears": "none", "snout": "beak", "tail": "stub", "stripe": false, "fur": "#1f2433", "fur2": "#f4f1ea", "mask": null, "eye": "water", "beak": "edge", "jacket": "suit", "shirt": "text", "tie": "accent", "tie2": "brass", "trousers": "#2e3b50", "shoes": "ink", "hands": "ink", "scale": 1},
+      "params": [],
+      "states": [{}]
+    },
+    {
+      "id": "hydrant",
+      "kind": "object",
+      "description": "A fire hydrant shown with its buried pipe, tall and narrow: an eight-sided red barrel of speckled cast metal with a domed cap, a five-sided nut on top, two side outlets with caps, a wide flange halfway down, and a grey pipe elbow at the foot. Inside: the stem, a thin brass rod down the middle from the nut to the foot; the valve, a wide grey disc on its lower end; the drain, a small blue hole beside the valve, at the bottom left.",
+      "w": 630,
+      "h": 1400,
+      "animated": false,
+      "size": [0.9, 2, 0.9],
+      "parts": ["stem", "valve", "drain"],
+      "params": [],
+      "states": [{}]
+    }
+  ],
+  "shot": {
+    "idea": "Set studio_teal. The hydrant stands at x 0.3, z -0.6, closed; the host at x -0.75, z 0.5, face 15, in front of its left corner. Header '1/3 the stem'. Sentence 1: camera wide, host presents, happy; on 'stem' the hydrant slices open over 0.6 s and the label 'stem' pops 0.3 s later. Sentence 2: camera part, on the stem, host points, smug. Sentence 3: host leans in, surprised; on the cue word 'opens', late in the shot, the stem glows and the camera pushes in slowly. Slice and label stay to the end.",
+    "background": "studio_teal",
+    "uses": ["host", "hydrant"],
+    "demo": {"how": "the casing opens on one long rod that runs from the nut at the top to the valve at the foot, and the rod lights up when it does its work", "start": "the closed red hydrant, big, the penguin in front of its left corner", "end": "the hydrant open, the brass rod glowing with its label 'stem', the host leaning in"},
+    "sfx": [{"line": 0, "at": "start", "offset": 0.1, "kind": "pop"}, {"line": 0, "at": "end", "offset": -0.3, "kind": "whoosh"}]
+  }
+}
+
 ## checks
 gate black_area: 0.05, 2
 renderer: lowpoly
 captions: words
 beats: hook, myth, step, payoff, loop
 required beats: hook, step, payoff, loop
+story: one why
+steps: step
 shots: 6 - 7
 length: 70 - 80
 words per second: 2.1

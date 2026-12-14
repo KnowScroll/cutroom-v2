@@ -54,3 +54,4 @@ Flaws still seen, with the fix to write next:
 - The ladder is 256, 128, 64, 32, 16 (chain), then the ramp 8, 4, 2, real speed: the fourth step is gone and the chain took its slowdown. The ramp stays the one fast shot.
 - One example script (hair clippers), counted: 8 shots.
 - After review: the step's answer, the last callout and the loop's closing shell are on the cue word; the example says corded clippers, the classic kind.
+- #172: a plan example of its own ("## example"): step 1 of an old film projector, the hook that pulls the film. Checks: "story: one why", "steps: step".

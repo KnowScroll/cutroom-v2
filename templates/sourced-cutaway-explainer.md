@@ -85,6 +85,40 @@ hook "The salt on your table isn't always from the sea. A lot of it comes from s
 - Motion shows something new: a pipe growing, flow starting, a slow camera move (scale 1.00 to 1.04 over the shot) to the next part; the flow dots and the steam keep moving under it.
 - Text: labels 40 px bold uppercase; one big number 96 to 120 px. Measure text with ctx.measureText and keep it inside x 60 to 1020.
 
+## example
+{
+  "style": {
+    "name": "grey cut-away documentary",
+    "description": "A muted documentary illustration between two near-black bands: the ground sliced open in soft greys with fine streaks, thin dark edges, light from the top left. Only what the story moves is bright, in one warm amber. Plain, slow and exact.",
+    "palette": {"bg": "#090a0e", "ink": "#030305", "accent": "#d4b273", "accent2": "#5174a0", "text": "#f5f5f5", "rock_dark": "#2a2e34", "rock_light": "#5f636a", "steel": "#9fa5ac", "earth": "#65513e"},
+    "font": "Selawik",
+    "backgrounds": [
+      {"name": "surface", "description": "a dark dusk sky, a thin brown earth strip with the surface line at y 760, and streaked grey layers below it"},
+      {"name": "section", "description": "only the layers: wavy grey bands with fine horizontal streaks, one of them paler and grainy"},
+      {"name": "deep", "description": "the lowest layers, the bottom third slightly warmed toward amber"},
+      {"name": "close", "description": "a dark soft radial gradient for close-ups"}
+    ]
+  },
+  "asset": {
+    "id": "well",
+    "kind": "prop",
+    "description": "A narrow farm well, a long vertical double-line pipe about 160 px wide and 900 px tall: light grey outer walls, a dark core, a steel collar every 120 px, a low round wellhead on top and a short slotted foot. A thin steel rod hangs down the middle of the core and ends in a plunger, a flat disc as wide as the core. Soft light from the top left, hair-line darker edges, nothing behind it.",
+    "w": 160,
+    "h": 900,
+    "animated": true,
+    "params": [{"name": "depth", "type": "number", "description": "0 to 1: how much of the well is built, growing down from the wellhead"}, {"name": "flow", "type": "number", "description": "0 to 1: water rising in the core as amber dashes"}],
+    "states": [{"depth": 1, "flow": 1}, {"depth": 0.4, "flow": 0}]
+  },
+  "shot": {
+    "idea": "Background section. The well stands at x 420; the camera pushes in slowly toward its foot and comes back. On 'rod' (line 0) the steel rod brightens from top to bottom. On 'plunger' (line 0) the label 'PLUNGER' draws its leader line to the disc. On 'windmill' (line 1) the photo farm_windmill rises in at the top right and the rod starts to go up and down. On the cue word 'water' (line 2), late in the shot, amber dashes climb the pipe, higher with every stroke. Small print: 'Cut-away view, illustration', 'Flow shown in amber', 'Wikipedia: Windpump'.",
+    "background": "section",
+    "uses": ["well"],
+    "demo": {"how": "the rod goes up and down, and with every stroke the amber water stands higher in the pipe", "start": "the empty well in the grey layers, as the shot before left it", "end": "amber water climbing the pipe above the labelled plunger, the photo of the windmill at the top right"},
+    "carry": [{"thing": "well", "x": 420, "y": 990, "scale": 1, "look": {"depth": 1, "flow": 1}}],
+    "sfx": [{"line": 0, "at": "end", "offset": -0.3, "kind": "pop"}, {"line": 1, "at": "start", "offset": 0.4, "kind": "pop"}]
+  }
+}
+
 ## checks
 asset text: none
 photos: commons
