@@ -7,6 +7,7 @@ import {
   chartSentences,
   contradiction,
   directionOf,
+  judgedRight,
   keptChart,
   readVerdicts,
   settleChart,
@@ -261,4 +262,20 @@ await test('the dot is named for the subject, not for what it carries', () => {
   };
   repairCharts(long);
   assert.equal((long.shots[0]?.chart as Chart).dot, 'the oxygen');
+});
+
+await test('a chart is judged right only when the order of its places was confirmed: the curve alone stays true when they are swapped', () => {
+  const claims = chartClaims(WRONG);
+  const right = (...verdicts: ('true' | 'false' | 'unknown')[]) =>
+    judgedRight(claims.map((q, i) => ({ n: i + 1, kind: q.kind, sentence: q.text, verdict: verdicts[i] ?? 'unknown', quote: '', say: '' }))); // prettier-ignore
+  assert.deepEqual(
+    claims.map((q) => q.kind),
+    ['x', 'y', 'curve'],
+  );
+  assert.equal(right('unknown', 'unknown', 'true'), false);
+  assert.equal(right('true', 'unknown', 'true'), true);
+  assert.equal(right('true', 'false', 'true'), false);
+  // without places the curve is all the chart says
+  const curve = claims.filter((q) => q.kind === 'curve');
+  assert.equal(judgedRight(curve.map((q) => ({ n: 1, kind: q.kind, sentence: q.text, verdict: 'true', quote: '', say: '' }))), true); // prettier-ignore
 });
