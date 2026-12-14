@@ -87,3 +87,8 @@ Flaws still seen, with the fix to write next:
 - Twist still not a catch (Fairbanks' latitude is just another latitude) -> give the twist its own required content: a number that shrinks, grows or breaks between two places, shown as two counters.
 - Land too light (the plan chose palette.land #68615B, about lightness 0.47, although the template asks for 0.34; ground 0.40 vs 0.32) -> an engine check on the palette's land lightness, since the prose rule was ignored.
 - 40 s for 45 s: chris now measures 2.34 words/s and the plan used 76 words (the 80% floor) -> fine for now.
+
+## calmer pace, one why (2026-12-14, #167): text only, no run
+- Was: 5 to 10 shots, no length or pace lines, a "fast and lively" voice, a hook that could be a bare fact. Now: one question, one why, at most three steps, 6 to 8 shots, 70 to 80 s, about 150 words at 2.1 words a second with real pauses; the close (required now) is the hook's view with the answer in plain words.
+- The zoom, the counters, the colours and the checks on places are unchanged.
+- One example script (why the sun sets late in Madrid), counted: 7 shots.
