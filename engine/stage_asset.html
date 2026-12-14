@@ -1440,7 +1440,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
   try { fn = compileShot(code); } catch (e) { return { ok: false, errors: [`SyntaxError: ${e.message}${dupHint(code, e.message)}`] }; }
   // shot.start 0 is the reel's opening; ck.uses: the assets its storyboard shows; ck.scenery: assets that are a place things stand in
   const opening = shot.start === 0, uses = Array.isArray(ck.uses) ? ck.uses : [], scenery = new Set(ck.scenery || []), sh = { ...shot, start: 0 }, saved = TL; TL = { ...tl, total: sh.dur, shots: [sh] }; SHOTS = { 0: fn }; STRICT = true; CUES = new Map(); MAPS = false;
-  const errors = [], warn = [], kitHoles = [], frames = [], shotsnaps = []; let maxMs = 0, span = 0; const texts = new Map(), clash = new Map(), seenIds = new Set();
+  const errors = [], warn = [], kitHoles = [], frames = [], shotsnaps = []; let stillGap = null, stillShare = null; let maxMs = 0, span = 0; const texts = new Map(), clash = new Map(), seenIds = new Set();
   try {
     const times = [0.25, sh.dur * 0.3, sh.dur * 0.55, sh.dur * 0.8, sh.dur - 0.15].map(x => clamp(x, 0.05, sh.dur - 0.05));
     if (tl.d3) { for (const tw of times) { TRACK = { texts: [], assets: [] }; try { render(tw, { still: true }); } catch { } } TRACK = null; } // 3D: first use builds rooms, textures and shaders; not timed
@@ -1799,8 +1799,23 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       errors.push(...texts.values());
       if (maxMs > 180) errors.push(`too slow: ${maxMs.toFixed(0)} ms per frame`);
     }
+    // a picture that stands still (#180; the template's "gate alive: info", the 'alive' frame gate of the film seen at shot time): ck.still =
+    // [shot seconds over which it is asked, seconds without a change that are too many, share of the frame that counts as a change].
+    // Every 0.5 s the shot's picture (no captions) is compared with the one before, leaving out what the bare background also changed (its
+    // drifting stars) and every change under 25 of 255, so the breathing glow does not count. Soft: never an error, the caller asks once.
+    if (ck.still && !errors.length && KIT && KIT.bg && sh.dur > ck.still[0]) {
+      const step = 0.5, thr = ck.still[2] ?? 0.002, qs = []; for (let q = 0.1; q < sh.dur - 0.05; q += step) qs.push(q);
+      const picAt = q => { try { render(q, { still: true, bare: true }); return snap(); } catch { return null; } };
+      const bgAt = q => { try { if (ctx.reset) ctx.reset(); else ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.save(); KIT.bg(ctx, q, sh.background); ctx.restore(); return snap(); } catch { return null; } };
+      const px = (a, b, i) => Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+      const pics = qs.map(picAt), bgs = qs.map(bgAt), moves = [];
+      for (let i = 1; i < qs.length; i++) { if (!pics[i] || !pics[i - 1] || !bgs[i] || !bgs[i - 1]) { moves.push(1); continue; } let n = 0; const a = pics[i - 1], b = pics[i], ba = bgs[i - 1], bb = bgs[i]; for (let j = 0; j < a.length; j += 4) if (px(a, b, j) > 25 && px(ba, bb, j) <= 25) n++; moves.push(n / (a.length / 4)); }
+      let best = null, from = null; for (let i = 0; i <= moves.length; i++) { const still = i < moves.length && moves[i] < thr; if (still && from === null) from = i; if (!still && from !== null) { if (!best || i - from > best[1] - best[0]) best = [from, i]; from = null; } }
+      if (best) { const gap = (best[1] - best[0]) * step; if (gap > ck.still[1]) stillGap = { from: +qs[best[0]].toFixed(1), to: +(qs[best[0]] + gap).toFixed(1), gap: +gap.toFixed(1) }; }
+      stillShare = moves.map(m => +m.toFixed(4));
+    }
   } finally { STRICT = false; TRACK = null; TL = saved; CUES = null; CUE_SHIFT = null; }
-  return { ok: !errors.length, errors, kitHoles, stats: { frameDetail: frameDetail.map(v => +v.toFixed(2)), acts: heroAt.map(a => a && a.act), shown: [...shown], lp: lpSeen }, maxMs: +maxMs.toFixed(1), preview: frames.length ? sheet(frames, 270, 480) : null };
+  return { ok: !errors.length, errors, kitHoles, still: stillGap, stillMoves: stillShare, stats: { frameDetail: frameDetail.map(v => +v.toFixed(2)), acts: heroAt.map(a => a && a.act), shown: [...shown], lp: lpSeen }, maxMs: +maxMs.toFixed(1), preview: frames.length ? sheet(frames, 270, 480) : null };
 };
 </script>
 <script src="ink.js"></script>

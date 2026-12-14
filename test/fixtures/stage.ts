@@ -114,6 +114,7 @@ const Result = z.object({
   ok: z.boolean(),
   errors: z.array(z.string()),
   kitHoles: z.array(z.string()).optional(),
+  still: z.object({ from: z.number(), to: z.number(), gap: z.number() }).nullable().optional(),
 });
 export type Result = z.infer<typeof Result>;
 
