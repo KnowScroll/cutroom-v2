@@ -245,9 +245,14 @@ await test('ink: color and colour both set a text and a panel, as a palette name
   }
   // a pale text on the pale ground is refused, and the message names the text and its colour
   for (const opt of ['color', 'colour']) {
-    const e = await look(`kit.title(ctx, 'SHAPE CHANGES', 540, 800, { size: 60, ${opt}: 'paper' });`);
+    const e = await look(
+      `kit.title(ctx, 'SHAPE CHANGES', 540, 800, { size: 60, ${opt}: 'paper' });`,
+    );
     assert.equal(e.length, 1, opt);
-    assert.match(e[0] ?? '', /text "SHAPE CHANGES" is drawn in #fffaf0 on a background of almost the same colour/);
+    assert.match(
+      e[0] ?? '',
+      /text "SHAPE CHANGES" is drawn in #fffaf0 on a background of almost the same colour/,
+    );
   }
   // a panel takes the colour too (either spelling): paper words on a paper panel are refused, on an ink panel they read
   const onPanel = (o: string) => look(`kit.panel(ctx, 200, 700, 680, 200, ${o}); kit.title(ctx, 'ON PANEL', 540, 800, { size: 60, color: 'paper' });`); // prettier-ignore
@@ -256,9 +261,12 @@ await test('ink: color and colour both set a text and a panel, as a palette name
   assert.deepEqual(await onPanel("{ color: 'ink' }"), []);
 });
 
-await test('ink: the contrast check leaves fades, outlines, shadows and the engine\'s captions alone', async () => {
+await test("ink: the contrast check leaves fades, outlines, shadows and the engine's captions alone", async () => {
   // a fade in: the text is not yet fully shown
-  assert.deepEqual(await look("kit.title(ctx, 'FADING', 540, 800, { size: 60, color: 'paper', k: 0.05 });"), []);
+  assert.deepEqual(
+    await look("kit.title(ctx, 'FADING', 540, 800, { size: 60, color: 'paper', k: 0.05 });"),
+    [],
+  );
   // pale text with a dark outline drawn round it
   assert.deepEqual(
     await look(

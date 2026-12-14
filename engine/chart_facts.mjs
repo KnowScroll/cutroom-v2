@@ -157,3 +157,24 @@ export function applyChartNote(chart, note) {
   if (text(note.dot)) c.dot = text(note.dot);
   return c;
 }
+
+// #176: the simple form of a chart. When the judge refuses an animated chart (its places, dot or movement false, or no readable answer twice) the
+// engine does not trust the model's words any more: code draws the same axes and line as a still picture. Two fixed marks near the two ends of
+// the line, each with the word the upright axis reads there, and one sentence made from the axis names, their end words and which way the line goes,
+// so none of it can contradict the line. null when the line has no one clear way (a hump, a turn, two lines): then there is no simple chart.
+export function simpleChart(chart) {
+  const c = obj(chart) ? chart : {}, X = text(c.x?.name), Y = text(c.y?.name), lines = Array.isArray(c.lines) ? c.lines : [];
+  if (!X || !Y || lines.length !== 1) return null;
+  const d = directionOf(lines[0]); if (d !== 'up' && d !== 'down') return null;
+  const lo = text(c.x?.low) || 'LOW', hi = text(c.x?.high) || 'HIGH', ylo = text(c.y?.low) || 'LOW', yhi = text(c.y?.high) || 'HIGH', from = d === 'up' ? ylo : yhi, to = d === 'up' ? yhi : ylo;
+  const l = pointsOf(lines[0]).length > 1 ? { points: pointsOf(lines[0]) } : { shape: lines[0].shape, ...(num(lines[0].mid) != null ? { mid: +lines[0].mid } : {}) };
+  return { x: { name: X, low: lo, high: hi }, y: { name: Y, low: ylo, high: yhi }, lines: [l],
+    simple: { marks: [{ at: 0.16, label: from }, { at: 0.86, label: to }], says: `As ${X} goes from ${lo} to ${hi}, ${Y} goes from ${from} to ${to}.`.toUpperCase() } };
+}
+const FLIPPED = { rise: 'fall', 'levels-off': 'dies-away', 's-curve': 'fall', 'speeds-up': 'fall', fall: 'rise', 'dies-away': 'levels-off' };
+// the same simple chart with its line going the other way (the facts say the line goes the other way), or null
+export function flippedSimple(chart) {
+  const l = chart?.lines?.[0], pts = pointsOf(l); if (!l) return null;
+  const line = pts.length > 1 ? { points: pts.map(([a, b]) => [a, 1 - b]) } : FLIPPED[l.shape] ? { shape: FLIPPED[l.shape] } : null;
+  return line ? simpleChart({ ...chart, lines: [line] }) : null;
+}

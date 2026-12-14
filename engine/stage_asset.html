@@ -675,7 +675,9 @@ function chart(x, y, w, hgt, k, o = {}) {
   if (!C) { if (STRICT) throw new Error('h.chart: the plan declares no chart for this shot, so it has no words to show: draw the thing itself instead of a graph'); return { x, y, box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at: () => [x, y] }; }
   if (k < 0) return { x, y, box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at: () => [x, y], u: null, moved: 0 };
   // nothing passed: the engine draws it all; only o.at passed: the axes and curve come in on their own timing, the dot where o.at says
-  if (o.axes == null && o.lines == null) o = o.at == null ? autoChart(C, k) : { ...autoChart(C, k), at: o.at, on: o.on, moved: +o.moved || 0 };
+  // #176: a simple chart (the plan's "simple": two marks and one sentence, made by code when the judge refused the animated one) is a still picture: the shot's own timing, line and dot are ignored
+  const S = !!(C.simple && typeof C.simple === 'object'); if (S) o = { axes: [99, 99], lines: [99] };
+  else if (o.axes == null && o.lines == null) o = o.at == null ? autoChart(C, k) : { ...autoChart(C, k), at: o.at, on: o.on, moved: +o.moved || 0 };
   const X = C.x || {}, Y = C.y || {}, L = (C.lines || []).slice(0, 3), P = (X.places || []).slice(0, 3), up = t => String(t || '').toUpperCase(), ink = pal('ink', '#1b1430'), paper = pal('paper', '#fff6e6'), hot = pal(C.dotColour, pal('hero', pal('accent', '#ffb020')));
   const cols = [L.length > 1 ? pal('strong', '#d4264b') : ink, ink, pal('other', '#7a4dff')], colOf = i => (L[i] && L[i].colour ? pal(L[i].colour, cols[i]) : cols[i]), A = ctx.globalAlpha, e = easeOut(k / 0.35), a = A * clamp(k / 0.2);
   // o.axes: [seconds since the bottom axis was named, since the upright one]: each comes in with its own name, ends and places
@@ -688,9 +690,10 @@ function chart(x, y, w, hgt, k, o = {}) {
   try {
     rr(x, y, w, hgt, 34); ctx.fillStyle = paper; ctx.shadowColor = 'rgba(20,8,30,0.35)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10; ctx.fill(); ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
     const put = (t, px, py, al, wt = 800, c = ink) => { ctx.font = kfont(CHART_PX, wt); ctx.textAlign = al; ctx.textBaseline = 'middle'; ctx.fillStyle = c; ctx.fillText(t, px, py); return ctx.measureText(t).width; }, wide = t => { ctx.font = kfont(CHART_PX, 800); return ctx.measureText(t).width; };
+    const SL = S ? (() => { const out = []; let cur = ''; for (const wd of up(C.simple.says).split(/\s+/).filter(Boolean)) { if (cur && wide(cur + ' ' + wd) > w - 68) { out.push(cur); cur = wd; } else cur = cur ? cur + ' ' + wd : wd; } if (cur) out.push(cur); return out.slice(0, 3); })() : [];
     // the legend row (a swatch and a name per line, and the dot's name), only when there is something to tell apart
     const keys = [...(L.length > 1 ? L.map((l, i) => ({ t: up(l.name), c: colOf(i), line: true })) : []), ...(C.dot ? [{ t: up(C.dot), c: hot }] : [])], leg = keys.length > 0;
-    const pL = 34 + Math.max(wide(up(Y.low)), wide(up(Y.high))) + 22, top = y + 104 + (leg ? 58 : 0), x0 = x + pL, x1 = x + w - 48, y0 = y + hgt - (P.length ? 140 : 96), pw = x1 - x0, ph = y0 - top, pt = (u, v) => [x0 + u * pw, y0 - v * (ph - 12)];
+    const pL = 34 + Math.max(wide(up(Y.low)), wide(up(Y.high))) + 22, top = y + 104 + (leg ? 58 : 0), x0 = x + pL, x1 = x + w - 48, y0 = y + hgt - (S ? 96 + 44 * SL.length + 8 : P.length ? 140 : 96), pw = x1 - x0, ph = y0 - top, pt = (u, v) => [x0 + u * pw, y0 - v * (ph - 12)];
     const tri = (px, py, ang) => { ctx.save(); ctx.translate(px, py); ctx.rotate(ang); poly([[12, 0], [-8, -11], [-8, 11]]); ctx.fillStyle = ink; ctx.fill(); ctx.restore(); };
     part(aY, () => { put(up(Y.name), x + 66, y + 48, 'left'); tri(x + 42, y + 48, -Math.PI / 2); });
     if (leg) part(Array.isArray(o.axes) ? clamp(Math.max(...(Array.isArray(o.lines) ? o.lines.map(Number) : [k - 0.7]), o.at != null ? 1 : 0) / 0.25) : 1, () => { let lx = x + 34; for (const q of keys) { if (q.line) { ctx.lineCap = 'round'; ctx.strokeStyle = q.c; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(lx + 6, y + 106); ctx.lineTo(lx + 44, y + 106); ctx.stroke(); } else { sCircle(lx + 25, y + 106, 14); sFillStroke(q.c, 5, ink); } lx += 62 + put(q.t, lx + 62, y + 106, 'left', 700) + 34; } });
@@ -702,6 +705,10 @@ function chart(x, y, w, hgt, k, o = {}) {
     const f = L.map(curveOf), at = (u, i = 0) => { const j = clamp(i, 0, Math.max(0, f.length - 1)), lo = Math.floor(j), hi = Math.min(f.length - 1, lo + 1); return pt(clamp(u), lerp(f[lo](clamp(u)), f[hi](clamp(u)), j - lo)); };
     ctx.lineJoin = 'round';
     L.forEach((l, i) => { const kl = lineK(i), p = easeInOut(kl / 1.1); if (!(p > 0)) return; ctx.strokeStyle = colOf(i); ctx.lineWidth = 13; ctx.beginPath(); for (let j = 0; j <= 60; j++) { const [px, py] = at(p * j / 60, i); if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.stroke(); });
+    if (S) { // two fixed marks on the line, near its two ends, each with its plain word, and the one sentence of what it normally means
+      for (const m of (C.simple.marks || []).slice(0, 2)) { const u = clamp(+m.at, 0.05, 0.95), [px, py] = at(u), low = f[0](u) < 0.5; sCircle(px, py, 17); sFillStroke(hot, 6, ink); const lw = wide(up(m.label)); const ly = clamp(low ? py - 46 : py + 46, top + 10, y0 - 14); put(up(m.label), clamp(px, x + 20 + lw / 2, x + w - 20 - lw / 2), ly, 'center'); }
+      SL.forEach((ln, i) => put(ln, x + w / 2, y0 + 56 + i * 44, 'center', 700));
+    }
     let dot = null;
     if (o.at != null && Number.isFinite(+o.at) && L.every((l, i) => lineK(i) >= 1.1)) { dot = at(+o.at, +o.on || 0); ctx.save(); ctx.setLineDash([3, 15]); ctx.strokeStyle = rgba(ink, 0.55); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(dot[0], y0); ctx.lineTo(dot[0], dot[1]); ctx.lineTo(x0, dot[1]); ctx.stroke(); ctx.restore(); sCircle(dot[0], dot[1], 36); ctx.fillStyle = rgba(hot, 0.35); ctx.fill(); sCircle(dot[0], dot[1], 22); sFillStroke(hot, 6, ink); }
     const tf = ctx.getTransform(), box = { x0: tf.a * x + tf.e, x1: tf.a * (x + w) + tf.e, y0: tf.d * y + tf.f, y1: tf.d * (y + hgt) + tf.f };
@@ -860,16 +867,23 @@ const rgbaOf = v => { if (typeof v !== 'string') return null; _cc.fillStyle = '#
 const lumOf = c => { const f = u => { u /= 255; return u <= 0.03928 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
 const ratioOf = (a, b) => { const p = lumOf(a), q = lumOf(b); return (Math.max(p, q) + 0.05) / (Math.min(p, q) + 0.05); };
 const hexOf = c => '#' + c.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
-const SAMPLES = new WeakMap(); // per shot: a word that stays where it is on the same ground is read back once, not every frame (a readback costs 30 ms)
-function sampleBehind(t, c) {
-  const fill = rgbaOf(c.fillStyle); if (!fill || fill[3] * c.globalAlpha < 0.95) return; // a gradient or a fade: not judged
-  const seen = CUR.sh ? (SAMPLES.get(CUR.sh) || SAMPLES.set(CUR.sh, new Map()).get(CUR.sh)) : new Map(), key = [t.text, hexOf(fill), Math.round(t.x0 / 30), Math.round(t.y0 / 30)].join('|'); if (seen.has(key)) { t.cr = seen.get(key); return; }
-  if (c.globalAlpha < 0.95 || (TRACK.sampled = (TRACK.sampled || 0) + 1) > 24) return; // a fade is not judged and a frame reads at most 24 texts back
-  const cx = (t.x0 + t.x1) / 2, cy = (t.y0 + t.y1) / 2, x0 = Math.max(0, Math.floor(Math.max(t.x0, cx - 200))), y0 = Math.max(0, Math.floor(Math.max(t.y0, cy - 14))), x1 = Math.min(W, Math.ceil(Math.min(t.x1, cx + 200))), y1 = Math.min(H, Math.ceil(Math.min(t.y1, cy + 14))); if (x1 - x0 < 4 || y1 - y0 < 4) return; // a strip through the middle of the words
-  const d = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data, step = Math.max(1, Math.floor(Math.sqrt(((x1 - x0) * (y1 - y0)) / 600))); let n = 0, low = 0, r = 0, g = 0, b = 0;
-  for (let yy = 0; yy < y1 - y0; yy += step) for (let xx = 0; xx < x1 - x0; xx += step) { const i = (yy * (x1 - x0) + xx) * 4, px = [d[i], d[i + 1], d[i + 2]]; n++; r += px[0]; g += px[1]; b += px[2]; if (ratioOf(fill, px) < 1.5) low++; }
-  const sh = rgbaOf(c.shadowColor), shadow = sh && sh[3] > 0.15 && (c.shadowBlur > 0 || c.shadowOffsetX || c.shadowOffsetY) ? sh : null;
-  seen.set(key, t.cr = { fill: hexOf(fill), behind: hexOf([r / n, g / n, b / n]), share: low / n, ratio: ratioOf(fill, [r / n, g / n, b / n]), shadowRatio: shadow ? ratioOf(fill, shadow) : 0 });
+const SAMPLES = new WeakMap(); // per shot: the ground behind a word that stays where it is is read back once, not every frame (a readback costs 30 ms)
+// the pixels of a strip through the middle of the words, as they are before the words (or their outline) are drawn
+function pixelsBehind(t, c) {
+  if (c.globalAlpha < 0.95) return null; // a fade is not judged
+  const seen = CUR.sh ? (SAMPLES.get(CUR.sh) || SAMPLES.set(CUR.sh, new Map()).get(CUR.sh)) : new Map(), key = [t.text, Math.round(t.x0 / 30), Math.round(t.y0 / 30)].join('|'); if (seen.has(key)) return seen.get(key);
+  if ((TRACK.sampled = (TRACK.sampled || 0) + 1) > 24) return null; // a frame reads at most 24 texts back
+  const cx = (t.x0 + t.x1) / 2, cy = (t.y0 + t.y1) / 2, x0 = Math.max(0, Math.floor(Math.max(t.x0, cx - 200))), y0 = Math.max(0, Math.floor(Math.max(t.y0, cy - 14))), x1 = Math.min(W, Math.ceil(Math.min(t.x1, cx + 200))), y1 = Math.min(H, Math.ceil(Math.min(t.y1, cy + 14))); if (x1 - x0 < 4 || y1 - y0 < 4) return null;
+  const d = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data, step = Math.max(1, Math.floor(Math.sqrt(((x1 - x0) * (y1 - y0)) / 600))), out = [];
+  for (let yy = 0; yy < y1 - y0; yy += step) for (let xx = 0; xx < x1 - x0; xx += step) { const i = (yy * (x1 - x0) + xx) * 4; out.push([d[i], d[i + 1], d[i + 2]]); }
+  seen.set(key, out); return out;
+}
+// the fill, how it stands against that ground (a text with an outline uses the ground read before its outline was drawn), and its shadow
+function sampleBehind(t, c, T) {
+  const fill = rgbaOf(c.fillStyle); if (!fill || fill[3] * c.globalAlpha < 0.95) return;
+  const mid = [(t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2], out = (T.strokes || []).find(q => q.text === t.text && q.px && Math.hypot(q.cx - mid[0], q.cy - mid[1]) < 30), px = out ? out.px : pixelsBehind(t, c); if (!px || !px.length) return;
+  const n = px.length, avg = [0, 1, 2].map(k => px.reduce((u, q) => u + q[k], 0) / n), sh = rgbaOf(c.shadowColor), shadow = sh && sh[3] > 0.15 && (c.shadowBlur > 0 || c.shadowOffsetX || c.shadowOffsetY) ? sh : null;
+  t.cr = { fill: hexOf(fill), behind: hexOf(avg), share: px.filter(q => ratioOf(fill, q) < 1.5).length / n, ratio: ratioOf(fill, avg), shadowRatio: shadow ? ratioOf(fill, shadow) : 0 };
 }
 function trackText(c, text, x, y, mw, kind) {
   const T = TRACK || ASSET_TRACK; // ASSET_TRACK: validateAsset collects an asset's own text while it draws the asset alone
@@ -879,7 +893,7 @@ function trackText(c, text, x, y, mw, kind) {
   const al = c.textAlign, w = m.width, x0 = al === 'center' ? x - w / 2 : (al === 'right' || al === 'end') ? x - w : x;
   const pts = [[x0, y - size * 0.8], [x0 + w, y - size * 0.8], [x0, y + size * 0.3], [x0 + w, y + size * 0.3]].map(([px, py]) => [tf.a * px + tf.c * py + tf.e, tf.b * px + tf.d * py + tf.f]);
   const t = { text: String(text), size, scale: Math.hypot(tf.a, tf.b), squeeze: mw > 0 && m.width > mw ? m.width / mw : 1,x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])), alpha: c.globalAlpha, inAsset: IN_ASSET > 0, aid: IN_ASSET > 0 ? ASSET_ID : 0, ...(IN_CHART ? { chart: true } : {}), ...(IN_BOARD ? { board: true } : {}) };
-  if (T === TRACK && !t.inAsset && !IN_CHART && !IN_BOARD && c === ctx && !(TL && TL.d3)) { const m0 = performance.now(); try { if (kind === 'stroke') { const sc = rgbaOf(c.strokeStyle); if (sc && sc[3] * c.globalAlpha > 0.5) (T.strokes = T.strokes || []).push({ text: t.text, cx: (t.x0 + t.x1) / 2, cy: (t.y0 + t.y1) / 2, color: sc }); } else sampleBehind(t, c); } catch { } MEASURE_MS += performance.now() - m0; } // the readback is the validator's own cost, not the shot's frame time
+  if (T === TRACK && !t.inAsset && !IN_CHART && !IN_BOARD && c === ctx && !(TL && TL.d3)) { const m0 = performance.now(); try { if (kind === 'stroke') { const sc = rgbaOf(c.strokeStyle); if (sc && sc[3] * c.globalAlpha > 0.5) (T.strokes = T.strokes || []).push({ text: t.text, cx: (t.x0 + t.x1) / 2, cy: (t.y0 + t.y1) / 2, color: sc, px: pixelsBehind(t, c) }); } else sampleBehind(t, c, T); } catch { } MEASURE_MS += performance.now() - m0; } // the readback is the validator's own cost, not the shot's frame time
   T.texts.push(t);
 }
 // rounded boxes a shot or its kit draws after the background (h.rr and kit pills use roundRect): a text inside one is a label with that box

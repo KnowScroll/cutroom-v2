@@ -23,7 +23,7 @@ import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
 import { orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
 import { missingFields, planStart, plainShot, repairCharts, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
-import { applyChartNote, chartKey, chartSentences, contradiction, judgedRight, judgeInput, keptChart, readVerdicts, settleChart } from './chart_facts.mjs'; // #155: a declared chart is judged against the script and the facts
+import { applyChartNote, chartKey, chartSentences, contradiction, flippedSimple, judgedRight, judgeInput, keptChart, readVerdicts, settleChart, simpleChart } from './chart_facts.mjs'; // #155: a declared chart is judged against the script and the facts
 
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
 const argv = process.argv.slice(2), flag = k => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
@@ -384,15 +384,33 @@ async function chartContradictions(shots, f) {
   for (const [i, s] of shots.entries()) { if (!s?.chart) continue; const checks = await judgeChart(s.chart, chartSrc(shots, f, i)); if (checks.unreadable || checks.some(q => q.verdict === 'false')) E.push(Object.assign(new String(contradiction(i + 1, s.chart, checks)), { soft: true })); }
   return E;
 }
+// #176: a chart the judge refused (a false place, dot or movement, or an answer nobody could read twice) becomes its simple form, made by code from the same
+// axes and line: still, no dot, two marks and one sentence. The line alone is judged as one question; if that is false and the quote says so, the line is
+// turned over and asked again once; when the line cannot be confirmed either way there is no graph, since a wrong simple graph would still teach something false
+const SIMPLE_NOTE = 'it is a still picture the engine draws whole (the axes, the line, two marks and one sentence). Call h.chart(60, 330, 960, 560, lt - 0.1) and pass no options: nothing on it moves, there is no dot, and moved stays 0.';
+async function simplify(s, i, why, shots, f) {
+  const n = i + 1, src = chartSrc(shots, f, i), was = String(why).slice(0, 100), plain = reason => { plainShot(s); return `shot ${n}'s chart was refused (${was}) and ${reason}, so the thing itself is shown`; };
+  const simple = simpleChart(s.chart); if (!simple) return plain('its line has no one clear way to build a simple chart on');
+  const keep = (chart, how) => { s.chart = chart; s.idea = `${s.idea || ''} The chart is a still picture drawn whole by h.chart: two marks on the line and one sentence. Nothing on it moves and it has no dot.`; return `shot ${n}'s chart was refused (${was}), so a simple chart is shown instead: ${how}`; };
+  const first = await judgeChart(simple, src);
+  if (judgedRight(first)) { RIGHT.add(JSON.stringify(simple)); return keep(simple, 'the line was judged right'); }
+  if (first.some(q => q.verdict === 'false')) {
+    const turned = flippedSimple(simple); if (!turned) return plain('its line was judged false and cannot be turned');
+    const second = await judgeChart(turned, src);
+    if (judgedRight(second)) { RIGHT.add(JSON.stringify(turned)); return keep(turned, 'its line was judged false and turned the other way, which was judged right'); }
+    return plain('its line could not be confirmed either way');
+  }
+  return plain(first.unreadable ? 'the judge could not be read about its line either' : 'the facts say nothing about which way its line goes');
+}
 // what still contradicts after it was asked once: two places the wrong way round are swapped AND the swapped chart is judged (kept only when
-// the judge says true about it); anything else, or a swap not called true, takes the chart out. Nothing is ever written as a verdict by hand
+// the judge says true about it); anything else, or a swap not called true, makes the chart its simple form (simplify). Nothing is ever written as a verdict by hand
 async function settleCharts(shots, f) {
   const out = [];
   for (const [i, s] of shots.entries()) {
     if (!s?.chart) continue; const checks = await judgeChart(s.chart, chartSrc(shots, f, i)), r = settleChart(s.chart, checks, FALSE);
     if (r.action === 'keep') continue;
     if (r.action === 'swap') { await judgeChart(r.chart, chartSrc(shots, f, i)); if (RIGHT.has(JSON.stringify(r.chart))) { s.chart = r.chart; out.push(`shot ${i + 1}'s chart had its places the wrong way round, swapped and judged right: ${r.chart.x.places.map(q => `${q.name} ${q.at}`).join(', ')}`); continue; } }
-    plainShot(s); out.push(`shot ${i + 1}'s chart contradicts the facts (${r.wrong[0].sentence.slice(0, 100)}), so the thing itself is shown`);
+    out.push(await simplify(s, i, r.wrong[0].sentence, shots, f));
   }
   return out;
 }
@@ -752,7 +770,13 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
     const craft = LPMODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: is the subject big and clearly the real thing, does the slice open it where the line explains it and does the one label point at the right part, is the host beside it (never inside it) in a pose that fits the sentence, is the header readable?' : D3MODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: does everyone stand where a person could stand, face whom they deal with, does each camera setup show the right person clearly, do the expressions match the lines, do the insert panels read? Fix staging with positions, facing, poses and camera types.' : 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge staging, hero size, depth, motion and payoff timing against the template directions and the storyboard.';
     // what must stay when the shot is drawn again simpler (make, try 3); 3D and low-poly reels get a short list (plan_checks mustStay)
     const keep = mustStay({ s, i, prev: plan.shots[i - 1], notes, hero: sc.hero, scenery: sc.scenery, ck: own, strip, carryNote, carried, speakers: sh.lines.map(l => l.who), mine, d3: D3MODE() });
-    const r = await make(`shot${i + 1}${notes ? '-rev' : ''}`, `${EXPLAIN('charts') ? withoutGraph(prompt('shot')) : prompt(D3MODE() ? 'shot3d' : 'shot')}${PHOTOMODE() ? `\n\n${prompt('shotphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('shotexplain')}` : ''}\n\n${guide('look', 'motion', 'shots')}`, user, validate, craft, s.code, keep);
+    const draw = extra => make(`shot${i + 1}${notes ? '-rev' : ''}`, `${EXPLAIN('charts') ? withoutGraph(prompt('shot')) : prompt(D3MODE() ? 'shot3d' : 'shot')}${PHOTOMODE() ? `\n\n${prompt('shotphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('shotexplain')}` : ''}\n\n${guide('look', 'motion', 'shots')}`, user + extra, validate, craft, s.code, keep);
+    let r = await draw('');
+    // #176: a chart the shot's own attempts could not get past the chart checks is drawn again as its simple form (a still picture made by code), never shipped failing
+    if (EXPLAIN('charts') && s.chart && !s.chart.simple && r.errors?.some(e => /\bchart\b|h\.chart|moving dot/i.test(e))) {
+      const simple = simpleChart(s.chart);
+      if (simple) { log(`shot${i + 1}: no attempt passed the chart checks (${r.errors.slice(0, 2).join('; ').slice(0, 160)}), so the chart is replaced by its simple form and the shot is drawn again`); s.chart = sh.chart = simple; r = await draw('\n\nThe chart of this shot was replaced by a simple one: ' + SIMPLE_NOTE); }
+    }
     if (r.code) s.code = r.code; else shotErrors[i] = r.errors;
   } finally { await page.close(); }
 }

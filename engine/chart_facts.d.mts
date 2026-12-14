@@ -2,12 +2,12 @@
 import type { Chart, ChartLine } from './plan_checks.mjs';
 
 export interface ChartClaim {
-  kind: 'x' | 'y' | 'curve';
+  kind: 'x' | 'y' | 'curve' | 'dot';
   text: string;
 }
 export interface ChartCheck {
   n: number;
-  kind: 'x' | 'y' | 'curve';
+  kind: 'x' | 'y' | 'curve' | 'dot';
   sentence: string;
   verdict: 'true' | 'false' | 'unknown';
   quote: string;
@@ -33,7 +33,7 @@ export function settleChart(chart: Chart, checks: ChartCheck[], tried?: Set<stri
 export function contradiction(shot: number, chart: Chart, checks: ChartCheck[]): string;
 export function judgeInput(
   chart: Chart,
-  src?: { lines?: string[]; facts?: string[] },
+  src?: { lines?: string[]; facts?: string[]; shot?: string[] },
 ): { claims: ChartClaim[]; user: string };
 export function chartKey(shotLines: string[], facts: string[]): string;
 export function keptChart(
@@ -42,3 +42,9 @@ export function keptChart(
   facts: string[],
 ): { shot: number; key: string; chart: Chart } | null;
 export function applyChartNote(chart: Chart, note: unknown): Chart | null;
+/** The dot's one move in words (from the first place to the last), or null. */
+export function dotMove(chart: unknown): { dot: string; Y: string; from: string; to: string; start: string; end: string } | null;
+/** The still, simple form of a chart (two marks and one sentence made by code), or null when its line has no one clear way. */
+export function simpleChart(chart: unknown): Chart | null;
+/** The same simple chart with its line turned over, or null. */
+export function flippedSimple(chart: unknown): Chart | null;

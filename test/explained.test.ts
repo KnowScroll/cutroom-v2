@@ -11,6 +11,7 @@ import {
   withoutGraph,
   type Chart,
 } from '../engine/plan_checks.mjs';
+import { simpleChart } from '../engine/chart_facts.mjs';
 import { body, KIT, openStage, validateShot, type Shot, type Stage } from './fixtures/stage.ts';
 
 // cutroom-v2 #141 (the rejected oxygen Reel, run 20261213-160012): its curve had "%" and "S" for axis names, because every real name
@@ -76,7 +77,10 @@ await test('plan: a place named like an end of the bottom axis says nothing and 
     ...CHART,
     x: { name: 'OXYGEN AROUND', low: 'LOW', high: 'HIGH', places: [{ name: 'low', at: 0.2 }, { name: 'LUNGS', at: 0.77 }] }, // prettier-ignore
   };
-  assert.match(plan(echo).join('\n'), /the place "low" only repeats the low end of the bottom axis/);
+  assert.match(
+    plan(echo).join('\n'),
+    /the place "low" only repeats the low end of the bottom axis/,
+  );
   assert.deepEqual(plan(CHART), []);
 });
 
@@ -407,6 +411,27 @@ await test('stage: h.chart keeps the second axis 0.7 s behind the first, and the
       ),
       '',
     );
+  });
+});
+
+await test("stage: a simple chart is a still picture: the shot's own timing, line and dot are ignored, and nothing it asks for is refused (#176)", async () => {
+  await withStage(async (stage) => {
+    const simple = simpleChart({ ...CHART, dot: 'HERO' });
+    assert.ok(simple);
+    // a shot that moves a dot, passes its own axes one by one and reads c.moved: all ignored, no error
+    const wild = `const c = h.chart(60, 330, 960, 560, lt - 0.1, { axes: [lt - 0.1, lt - 0.1], lines: [lt - 3], at: Math.min(1, lt / 4), moved: 1 }); h.asset('hero', 540, 1150, 0.7 + 0.1 * c.moved); if (c.u !== null || c.moved !== 0) throw new Error('the simple chart has a dot or moves: ' + c.u + ' ' + c.moved);`;
+    assert.deepEqual((await validateShot(stage, shot(wild, { chart: simple }))).errors, []);
+    // it is all there from the start: the curve is drawn on the first frame the card is up (the check that a line is drawn passes at once)
+    assert.deepEqual(
+      (await validateShot(stage, shot(`${DRAW} ${BELOW}`, { chart: simple, dur: 3 }))).errors,
+      [],
+    );
+    // the words are the chart's: the axis names, the ends, two marks and the sentence
+    const probe = `h.chart(60, 330, 960, 560, lt - 0.1); const d = ctx.getImageData(0, 0, 1080, 1920).data; if (!d.length) throw new Error('no frame'); ${BELOW}`;
+    assert.deepEqual((await validateShot(stage, shot(probe, { chart: simple }))).errors, []);
+    // the sentence and marks come from the chart's own fields: without them nothing else is drawn on the card
+    const bare = { ...simple, simple: { marks: [], says: '' } };
+    assert.deepEqual((await validateShot(stage, shot(probe, { chart: bare }))).errors, []);
   });
 });
 
