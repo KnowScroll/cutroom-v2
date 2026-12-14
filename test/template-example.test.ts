@@ -227,7 +227,7 @@ await test('a 3D example: two assets with look3d, size and parts, and no carry l
     /"carry"/,
   );
   assert.match(out, /"sfx": \[\]/);
-  assert.match(out, /"backgrounds": \[.*\], {3}\(2 to 5\)\n    "flags": \{"fox": "red"\}\n/);
+  assert.match(out, /"backgrounds": \[.*\], {3}\(2 to 5\)\n {4}"flags": \{"fox": "red"\}\n/);
   assert.throws(
     () =>
       templateExample(
