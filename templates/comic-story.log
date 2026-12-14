@@ -47,3 +47,8 @@ verdict: shared drawings win on consistency, reliability and cost (about half th
 - p2: character first (3 most-used poses), then the rest added from the same inner functions; 3-6 poses, no furniture except the in-it set piece; face always visible: Mara on model with a face in all 6 poses, in-bed pose under the blanket with her phone; $0.074 and about 3.5 min to reviewed drawings
 - p3: 2 sheet-review rounds: round 2 consolidated the bed and kept Mara, but the reviewer never approves and Theo's big head survived two concrete notes (one pose got worse); redraw-from-notes does not reliably apply proportion fixes; 2 rounds cost $0.062
 open: proportion fixes need something stronger than notes (a measured head-to-height check, or the supporting character drawn from the main character's construction)
+
+## shared-rules pass (2026-12-14, #163): where this template differs from templates/_base.md, said once
+- Removed two repeated phrases (the bed pose, the head proportion) and the floor-behind-captions sentence.
+- Fixed: two outline weights named as fixed; sound word and caption box size 72 to 130 px (was 70); the calm world moves instead of "may move".
+- Stated: caption box text is dark on yellow (the shared label rule says light); a held payoff keeps only breathing and blinking; no h.graph or h.route (a number sits in a caption box).

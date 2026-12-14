@@ -55,3 +55,8 @@ Flaws -> fix:
 - A phone floating at the chin (e1 shot 6), a red stool hanging in the foreground (e2, from kit.bg) -> the props rules above.
 - The template's required twist beat made M3 invent events for a story without one (e1: "Hanyecz knew"; e2 v1: a 2013 "regulatory review" with "transaction flagged", "47 pizzas", a "present value" of 100,000,000 in bitcoins; the director replaced some, e2 still ships "by twenty-thirteen, US agencies were seizing bitcoins" and a "MAY 2010 / 10" card on a 2013 line) -> twist, question and act are used only when the reference has the real event; required beats are hook, setup, thing, surprise, reveal, ending; 6 to 10 shots; every number and date on screen must be stated in the reference, with the right unit; no banners or labels in the room.
 - Reverted epoch 1's extra motion and effects (push-in back to 4 to 6%, no drift or bob; effects 1 or 2 per shot), per the user.
+
+## shared-rules pass (2026-12-14, #163): where this template differs from templates/_base.md, said once
+- Removed the "Readable words only" shots line (the plan says it), the solid-fill shots line (the insert line says it) and a vague "check each setup" line.
+- Stated: the hook gives the outcome on purpose (the reveal answers how); snaps replace the shared easing and anticipation; rooms stay saturated; insert and date-card text is ink on cream paper with 40 px to spare; no h.graph or h.route (a changing number counts up on its paper or screen).
+- Fixed: outline weights named as fixed per kind; the insert's number 110 to 140 px (was 150) and the date strip 36 px (was 34), inside the shared type limits; the calm world drifts instead of "may drift".

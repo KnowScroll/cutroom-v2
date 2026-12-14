@@ -20,8 +20,8 @@ A history story told by countries as flag-balls on a real map. Every country in 
   - Wood (the sign): palette.wood, lightness 0.55, chroma 0.07, hue 60, with darker grain (lightness 0.42) and lighter edges (0.65).
   - Flag-balls use the REAL colours of their country's flag (the only colours outside the palette), painted exactly as the flag looks (kit.paintFlag).
   - The night background: near-black blue (lightness 0.14, chroma 0.02, hue 260) with a warm light pool (lightness 0.45, chroma 0.06, hue 75).
-- The only text on screen: the title, at most 3 map labels (place names), medallion names and the sign's word. No timeline captions, era names, legends or other labels.
-- No pixel grid; flat fills; outlines 5 px ink on balls, the sign, papers and medallions; the map has a 2.5 px ink coast line and no outlines elsewhere.
+- The only text on screen: the title, at most 3 map labels (place names), medallion names and the sign's word, each at its own size (a frame may hold three sizes). No timeline captions, era names, legends or other labels.
+- No pixel grid; flat fills (shot-drawn arrows, papers and flags have no shadow or highlight); outlines 5 px ink on balls, the sign, papers and medallions; the map has a 2.5 px ink coast line and no outlines elsewhere.
 - Type: kit.font(size, weight) returns `${weight} ${size}px "Selawik"` (labels, captions). Titles use the hand-lettered face `bold ${size}px "Kalam"`, uppercase. Map labels use `600 ${size}px Gelasio`, uppercase, ctx.letterSpacing = '6px' (reset to '0px' after).
 - kit.title(ctx, text, x, y, o): one line of hand-lettered title: uppercase, `bold ${size}px "Kalam"` (o.size default 104), palette.cream fill over a 12 px ink stroke (strokeText first, lineJoin round) and a soft ink drop shadow (shadowOffsetY 6, blur 10, ink at 45%), rotated by o.rot (default -0.03 rad) around (x, y); it shrinks the size until the measured text is at most 900 px wide; o.k pops it in (scale 0.7 to 1 with easeBack over 0.3 s, opacity 0 to 1 over 0.12 s); o.color replaces the fill (palette.accent for the number in a title). A title of two lines is two calls, the second 112 px lower.
 - kit.panel(ctx, x, y, w, hgt, o): a small wooden plank (palette.wood, 5 px ink outline, corner radius 10, two dark nail dots at the ends, three thin grain lines), for the rare label that needs a backing.
@@ -62,7 +62,6 @@ A history story told by countries as flag-balls on a real map. Every country in 
 - Movement on the map: dashed arrows draw themselves over 0.6 to 1 s; a crowd of 6 to 12 small helmeted balls (the ball asset at scale 0.16 to 0.24, helmet true, no who) marches along an arrow, staggered 0.15 s apart, each bobbing; messages travel along kit.dots routes over 0.8 to 1.2 s; a handed-over thing travels from hand to hand (see shots).
 - The map camera holds one view per shot (kit.cam); a shot may make ONE move (0.8 to 1.2 s, easeInOut) to show something new, for example from the country to one region of it; between places the cut does the travelling. Balls stand in a held view: in a shot that moves its camera they arrive after the move or leave before it.
 - The night moment is slow: moves of at most 0.5 s, a long hold, one gesture, dust drifting; no pops and no titles.
-- Easing: easeInOut for the camera, easeOut for arrivals, easeIn for leaving, easeBack for pops.
 
 ## plan
 - First decide the CAST and the WORD, all real:
@@ -122,8 +121,9 @@ A history story told by countries as flag-balls on a real map. Every country in 
 - No backing plate or frame behind either asset; the box corners stay empty.
 
 ## shots
+- Numbers go in a title and routes use kit.dots or kit.arrow (no h.graph, h.route). Titles and labels are kit.title and kit.label with no panel. A ball is about 300 px; the map is the big subject.
 - Draw order: kit.bg(ctx, lt, 'sea' or 'night'), kit.map(ctx, v, {fills, labels}) (not on 'night'), routes and arrows, signs, balls (back to front), papers and flags held or flying, medallions, kit.wash (flashback only), then titles. Never paint a solid rectangle over the map.
-- The view: const V = kit.view([...names from the VIEW line]), or kit.near(V, lon, lat, k) for "x[k] at [lon, lat]"; const v = kit.cam(lt, V, V2 || V, t0, 1); use this same v for kit.map, kit.pt, kit.centre and kit.seat in the frame, so everything sits on its real place. Never guess a screen position for a country or town, and never shrink r to go closer (a closer view has a bigger r). Every map is kit.map of such a view: never a map drawn by an asset or an image, and never the whole world.
+- The view: const V = kit.view([...names from the VIEW line]), or kit.near(V, lon, lat, k) for "x[k] at [lon, lat]"; const v = kit.cam(lt, V, V2 || V, t0, 1); use this same v for kit.map, kit.pt, kit.centre and kit.seat in the frame, so everything sits on its real place. Never guess a screen position for a country or town. Every map is kit.map of such a view: never a map drawn by an asset or an image, and never the whole world.
 - Placing the balls: each stands on its own country, never on another ball's country and never on another ball. Seat them in the BALLS line's order, each avoiding the seats before it: const a = kit.seat(countryA, v), b = kit.seat(countryB, v, [a]); then h.asset('ball', a[0], a[1], s, {who: 'idA', pose, flag: kit.flags.idA, expression, look, flip}). who is the ball's cast id: the stage moves its mouth with its lines and puts its speech bubble above it. Each cast member is drawn ONCE per frame: one h.asset call with its who, never a second copy (hidden, ghosted or behind the sign). A ball faces the ball it deals with (flip: true when that one is to its left), except when it turns away.
 - The sign stands on the country it names, seated after the balls: const g = kit.seat(country, v, [a, b], 300); h.asset('sign', g[0], g[1], 0.7, {word, from, swap, crossed}) (the seat is the sign's centre, so the 300 px gap keeps the plank, about 280 px wide and 100 px above the seat, clear of the balls; on a small or narrow country the post's foot, 180 px below the seat, may stand on the coast or sea beside it). Draw the sign before the balls. A ball never covers the sign's word, the sign never covers a ball's face, and the space above a speaking ball stays free for its bubble.
 - Each RELATION is acted out with its own staging, its action on the cue word (the hand points h.asset returns place what hands hold):
@@ -143,12 +143,10 @@ A history story told by countries as flag-balls on a real map. Every country in 
 - Fixed layout:
   - Title: line 1 centred at (540, 290), line 2 at (540, 402); nothing else above y 470 except map land and sea.
   - The map's subject between y 360 and 1360 (kit.view's default box); balls, sign and medallions between y 480 and 1380.
-  - Nothing important below y 1440 (the captions live there).
 - Flashback: draw everything as usual, then kit.wash(ctx, 0.4), then the title.
 - Night moment: kit.bg(ctx, lt, 'night'); the two balls at (290, 1000) and (790, 1000), scale 1.1 to 1.2, facing each other, lit from below (draw a soft warm glow ellipse at their feet first); the gesture (one relation: a hand over, a turn away, a flag lowered and another raised) happens once, between 40% and 70% of the shot, and the rest holds.
 - Iris (aftermath after the night): kit.bg(ctx, lt, 'night'); then ctx.save(); ctx.beginPath(); ctx.arc(540, 860, R, 0, Math.PI * 2); ctx.clip() with R = 1300 * h.easeInOut(lt / 0.6); draw kit.bg 'sea', the map and the rest inside; ctx.restore(); a 6 px cream ring at R while R < 1300.
 - The payoff repeats the hook's VIEW, its kit.seat calls in the same order (so the balls and the sign stand where they stood) and the FILLS as they are at the end of the story.
-- Motion with a purpose: the balls are alive (bob, blink, glance) and act on their lines; the map holds still unless the shot moves to show something new; waves drift and flags wave.
 
 ## checks
 shots: 5-12
