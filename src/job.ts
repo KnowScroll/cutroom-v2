@@ -1189,6 +1189,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
             ...cut.failingSteps.map((f) => `shipped failing: ${f.step}: ${f.reason}`),
             ...cut.rejections,
           ],
+          kit_holes: cut.kitHoles,
           shipped_failing: [],
           credits: await readFile(cut.creditsPath, 'utf8'),
         };
@@ -1217,7 +1218,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
         );
         record.gates = [
           ...(await basicGates(cut, record.shipped_failing, options.request.max_seconds)),
-          ...frameGates(measures, frames.settings),
+          ...frameGates(measures, frames.settings, frames.light),
         ];
         await event('gates', 'gates.done', { cut: n, gates: record.gates, frames: measures });
         log(

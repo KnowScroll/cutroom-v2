@@ -12,7 +12,7 @@ A short character-driven story in a cartoon comic-book look: one main character 
 
 ## motion
 - Cartoon acting, snappy and readable: anticipation before every big move, squash and stretch on landings and jolts (an alarm makes the character jump: stretch up, squash on landing), overshoot then settle (easeBack).
-- Characters are never frozen: they breathe (body scale 1 to 2%), blink every 2 to 4 s, and their hair or clothes move a little after every move.
+- Characters are never frozen: they breathe (body scale 1 to 2%), blink every 2 to 4 s, and their hair or clothes move a little after every move; a held payoff keeps only the small hair and clothes motion.
 - Every line has one clear acting beat on the character: a sigh drops the shoulders, irritation squeezes the eyebrows and tightens the mouth, worry darts the eyes, relief lifts the chest and opens the eyes. The expression change lands on the line where it is said.
 - Camera: open each new place on a wide view of the room (the character and the setting), then punch in toward the face for reactions (scale 1.3 to 1.6 around the face, 0.4 s easeOut), and pull back out for the next action.
 - Time passing is shown, not told: clock hands spin, the window goes from moon to sunrise, the light colour shifts.
@@ -57,14 +57,15 @@ A short character-driven story in a cartoon comic-book look: one main character 
 - Props are held in the hands at chest height or rest on furniture. Never draw a prop, note, keyboard or label over any face.
 - Characters keep their true relative size: two characters at the same distance from the camera get the same h.asset scale (the pose sheet drew them at one shared scale, so their heights already compare correctly). Only someone further back is smaller.
 - When a line is about other people, show the supporting person in the same shot (at a desk, across a table, in the doorway), reacting with their own expression.
-- Facts become things in the scene: a caption box with the number, a thought bubble (a cloud with two small circles trailing to the head) holding simple drawn icons (a phone, a coffee cup, a scribbled worry cloud, a ticking clock), a calendar, a doctor's leaflet. Never a chart or a slide.
+- Facts become things in the scene: a caption box with the number, a thought bubble (a cloud with two small circles trailing to the head) holding simple drawn icons (a phone, a coffee cup, a scribbled worry cloud, a ticking clock), a calendar, a doctor's leaflet. No graph or route (h.graph, h.route): a number sits in a caption box, a journey is the character walking there.
 - Props you draw (phone, mug, clock, pills, laptop, thought bubbles) use the comic style: ink outline, flat colour, one cel shadow, a small highlight.
 - One sound word or caption box per shot at most, 70 to 130 px, bold, with a thick dark outline, inside y 180 to 1440 and x 60 to 1020, appearing with a pop (scale 0 to 1.15 to 1 over 0.25 s).
-- A caption box is at most 5 words, and is drawn with its text in the same frame it appears (measure the text, size the box to it): never an empty box, never text wider than the box, never squeezed with fillText's maxWidth. Put a sound word in open space away from the speaker's head (the speech bubble appears above the head).
+- A caption box is at most 5 words, and is drawn with its text in the same frame it appears (measure the text, size the box to it): never an empty box, never text wider than the box, never squeezed with fillText's maxWidth. Caption box text is dark on its yellow box, not light. Put a sound word in open space away from the speaker's head (the speech bubble appears above the head).
 - Never paint walls, floors or flat colour over kit.bg: the kit draws the whole room. A mood tint over the room must be a gradient or under 50% opacity.
 - Keep the bottom 450 px free of faces and important action: captions live there. The floor and furniture can run behind them.
 
 ## checks
+field: #f3ead6
 asset text: none
 beats: hook, what, morning, day, others, causes, night, help, outcome
 required beats: hook, what, causes, help, outcome

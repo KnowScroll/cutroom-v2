@@ -64,6 +64,7 @@ A PS1-style low-poly 3D explainer hosted by a cartoon animal in a suit. The engi
 - Use only the h.d3 options of this reel (the engine rejects others): thing {x, z, y, rot, scale, slice, glow, params, id}; actor {x, z, y, face, at, pose, expr, turn, nod, tilt}.
 
 ## checks
+gate black_area: 0.05, 2
 renderer: lowpoly
 captions: words
 beats: hook, myth, step, payoff, loop

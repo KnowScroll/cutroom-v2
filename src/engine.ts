@@ -77,6 +77,8 @@ export interface CutResult {
   rejections: string[];
   /** Steps the engine shipped although no attempt passed every check ("using the best one that runs"; older logs say "last"). */
   failingSteps: FailingStep[];
+  /** Places the kit leaves unpainted that a shot's frames showed (`shotN: kit hole: <sentence>`), once each. Information: a notes round cannot repair the kit, so these are neither rejections nor failing steps. */
+  kitHoles: string[];
   /** Steps whose kept code this cut's validator passed again (asset_reel.mjs makeShot recheck, make after a failed redraw). */
   passingSteps: string[];
 }
@@ -509,14 +511,22 @@ const PASSING = [
 
 export function parseLog(log: string): {
   rejections: string[];
+  kitHoles: string[];
   failingSteps: FailingStep[];
   passingSteps: string[];
 } {
   const rejections: string[] = [];
   const failingSteps: FailingStep[] = [];
   const passingSteps: string[] = [];
+  const kitHoles: string[] = [];
   for (const raw of log.split('\n')) {
     const line = stripStamp(raw.trimEnd());
+    const hole = /^shot(\d+): kit hole: (.+)$/.exec(line);
+    if (hole?.[1] !== undefined && hole[2] !== undefined) {
+      const sentence = `shot ${hole[1]}, ${hole[2]}`;
+      if (!kitHoles.includes(sentence)) kitHoles.push(sentence);
+      continue;
+    }
     const last =
       /^(\S+): no attempt passed every check(?:; using the (?:last|best) one that runs| and none runs; the shot ships blank) \(it failed: (.*)\)$/.exec(
         line,
@@ -529,7 +539,7 @@ export function parseLog(log: string): {
     const pass = PASSING.map((re) => re.exec(line)?.[1]).find((s) => s !== undefined);
     if (pass !== undefined) passingSteps.push(pass);
   }
-  return { rejections, failingSteps, passingSteps };
+  return { rejections, kitHoles, failingSteps, passingSteps };
 }
 
 async function readJson<S extends z.ZodType>(file: string, schema: S): Promise<z.infer<S>> {
@@ -554,7 +564,9 @@ export async function parseOutputs(
   const cost = parseCost(await readFile(path.join(runDir, 'reel-cost.txt'), 'utf8'));
   cost['voice'] = { usd: summary.speech_usd, tokens_in: 0, tokens_out: 0 };
   cost['music'] = { usd: summary.music_usd, tokens_in: 0, tokens_out: 0 };
-  const { rejections, failingSteps, passingSteps } = parseLog(await readFile(logPath, 'utf8'));
+  const { rejections, kitHoles, failingSteps, passingSteps } = parseLog(
+    await readFile(logPath, 'utf8'),
+  );
   return {
     kind: 'cut',
     cut,
@@ -590,6 +602,7 @@ export async function parseOutputs(
       mixPass: audio.mix?.pass ?? null,
     },
     rejections,
+    kitHoles,
     failingSteps,
     passingSteps,
   };

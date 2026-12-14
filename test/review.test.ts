@@ -545,6 +545,9 @@ await test('rereviewCut reviews a recorded cut again into review-<n>-rerun.json 
     notes_applied: null,
     patch_applied: null,
     engine_rejections: ['shot 1: a validator rejected it'],
+    kit_holes: [
+      'shot 5, 4.6 s into the shot, the kit\'s background "active_tissue" leaves from y 1518 to y 1920 unpainted',
+    ],
     credits: '',
   };
   await writeFile(
@@ -593,6 +596,15 @@ await test('rereviewCut reviews a recorded cut again into review-<n>-rerun.json 
       .map((b) => b.text ?? '')
       .join('\n');
     assert.match(text, /- shot 1: a validator rejected it/);
+    assert.match(
+      text,
+      /The kit leaves these places unpainted[^\n]*\n- shot 5, 4\.6 s into the shot, the kit's background "active_tissue"/,
+    );
+    assert.doesNotMatch(
+      text,
+      /shipped failing: .*active_tissue/,
+      'a kit hole is information, not a shipped failure',
+    );
     assert.match(text, /FAIL shipped_failing \[block\]/);
 
     await assert.rejects(rereviewCut({ runDir, cut: 1, templatesDir, m3 }), /never overwritten/);

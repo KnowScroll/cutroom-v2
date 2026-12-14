@@ -212,6 +212,8 @@ export const CutRecord = z.object({
   notes_applied: ReviewNotes.nullable(),
   patch_applied: z.array(TemplatePatch).nullable(),
   engine_rejections: z.array(z.string()),
+  /** Places the kit leaves unpainted that a shot's frames showed (information; not a rejection, not a shipped failure). */
+  kit_holes: z.array(z.string()).default([]),
   /** What the shipped_failing gate counted: this cut's log, plus earlier failing steps whose code is unchanged. */
   shipped_failing: z.array(ShippedStep).default([]),
   credits: z.string(),
@@ -761,6 +763,16 @@ export function renderReport(run: RunRecord): string {
       `The engine's validators rejected ${String(selected.engine_rejections.filter((r) => !r.startsWith('shipped failing:')).length)} attempt(s) while building this cut; the list is in run.json.`,
       '',
     );
+    if (selected.kit_holes.length > 0) {
+      out.push(
+        '## Kit holes (information)',
+        '',
+        'The kit leaves these places unpainted, so the stage colour shows there. A notes round cannot repair the kit; the review judges them in the frames.',
+        '',
+        ...selected.kit_holes.map((h) => `- ${h}`),
+        '',
+      );
+    }
   }
 
   if (run.voice_switches.length > 0) {
