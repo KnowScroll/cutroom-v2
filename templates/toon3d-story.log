@@ -85,3 +85,6 @@ Flaws -> fix:
 - Role names used as actor ids or targets ("jeremy", "courier") and paper-like names ("offer_sheet", "forum_post", "ticket", "order_slip", "shelf_mid") cost 12 rejected attempts -> engine: a role name resolves to the supporting character in that role; paper, shelf and cabinet synonyms; cabinet and shelf_unit as standing things.
 - 11 "barely acts" rejections on 5 to 6 s shots -> acting beat 6 (one change per shot of up to 6 s; the user prefers correctness over movement).
 - Story thin at the end ("Bitcoin grew", "remembered annually"): the fetched reference has nothing after 2010 for this brief, and the checks now forbid inventing it. Not a template fault; a brief whose source has a real ending would land the punchline.
+
+## shared-rules pass (2026-12-14, #163): exceptions to the common rules, stated once
+- Stated: the hook gives the outcome on purpose; no wind-up before a snap; insert and date-card text is ink on cream paper with 40 px to spare, three text sizes on an insert; no h.graph or h.route (a changing number counts up on its insert).

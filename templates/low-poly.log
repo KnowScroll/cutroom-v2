@@ -52,3 +52,6 @@ epoch 2: celeste-lp-e2 ("the Mary Celeste", held-out brief; 48.8 s against 40, 7
 - Flaw: shots 1, 3, 5 and 7 are nearly the same ship-on-sea picture from the same camera -> fix: never the same view twice; an object hero is seen from another side or distance, or replaced by its people or a detail.
 - Ship asset: rigging lines run from the mast tops to far below the hull (a tent of lines) -> left for now; check on e3.
 - Length 48.8 s against 40: lines of up to 20 words; Kokoro voice pitch spread 3.06 st (flat).
+
+## shared-rules pass (2026-12-14, #163): exceptions to the common rules, stated once
+- Stated: every face is one flat tone with a flat polygon shadow; the character is small in the frame; the stamp has no panel; the ending may leave the hook's question open; the no-graph line names h.graph and h.route.
