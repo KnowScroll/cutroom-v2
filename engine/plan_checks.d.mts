@@ -159,8 +159,10 @@ export const CHART_SHAPES: readonly string[];
 /** [shot seconds asked over, seconds without a change that are too many, share of the frame that counts as a change]. */
 export const STILL: readonly number[];
 export function stillRemark(g: { from: number; to: number; gap: number }, dur: number): string;
-export function askStillOnce<R extends { ok: boolean; still?: { from: number; to: number; gap: number } | null; errors: string[] }>(
+export function askStillOnce<
+  R extends { ok: boolean; still?: { from: number; to: number; gap: number } | null; errors: string[] },
+>(
   validate: (code: string) => Promise<R>,
   dur: number,
   log?: (line: string) => void,
-): { validate: (code: string) => Promise<R>; kept: () => string | null };
+): { validate: (code: string) => Promise<R | (R & { soft: true })> };

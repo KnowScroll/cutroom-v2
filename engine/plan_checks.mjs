@@ -467,9 +467,10 @@ export const carried = list => (list || []).map(c => `${c.label != null ? `the l
 // as a change: it was set by replaying the recorded kurzgesagt, globe-zoom and breakdown-explainer shots (docs/design.md, #180).
 export const STILL = [5, 3.5, 0.002];
 export const stillRemark = (g, dur) => `Nothing but the background or the breathing glow changes from ${g.from} s to ${g.to} s of this ${dur.toFixed(1)} s shot, so the picture stands still for ${g.gap} s. Add one new thing in that stretch, on a word of the line (a thing arrives, a tag pops, a line draws itself, a value counts up) and keep the rest. This is a soft remark: if nothing fits the line, return the same code.`;
-// the checked validate of a shot, with the soft remark: a code that passes but stands still is sent back ONCE (never twice); the code that
-// passed is kept (kept()) for when the retry does not pass
+// the checked validate of a shot, with the soft remark: a code that passes but stands still comes back once as {ok: false, soft: true, errors:
+// [the remark]}. make() (engine/make.mjs) keeps that code when the retry does not pass, and counts a soft result as passing when it re-checks
+// a previous code. Asked once per wrapper, never twice.
 export function askStillOnce(validate, dur, log = () => {}) {
-  let asked = false, code = null;
-  return { validate: async c => { const res = await validate(c); if (!res.ok || !res.still || asked) return res; asked = true; code = c; log(`stands still from ${res.still.from} s to ${res.still.to} s; asked once`); return { ...res, ok: false, errors: [stillRemark(res.still, dur)] }; }, kept: () => code };
+  let asked = false;
+  return { validate: async c => { const res = await validate(c); if (!res.ok || !res.still || asked) return res; asked = true; log(`stands still from ${res.still.from} s to ${res.still.to} s; asked once`); return { ...res, ok: false, soft: true, errors: [stillRemark(res.still, dur)] }; } };
 }

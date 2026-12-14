@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { openStage, validateShot, type Line, type Stage } from './fixtures/stage.ts';
-import { askStillOnce } from '../engine/plan_checks.mjs';
+import { body, KIT, openStage, validateShot, type Line, type Stage } from './fixtures/stage.ts';
 
 const stage: Stage = await openStage();
 const said = { numbers: 'said' };
@@ -85,6 +84,92 @@ await test('h.water draws a surface that rises with its level over a floor, in a
   assert.ok(ok.ok, ok.errors.join(' | '));
 });
 
+await test('a heights or water shot is not refused for the "uses" the plan lists', async () => {
+  const giraffe = body('giraffe', '#eba002');
+  const r = await validateShot(stage, {
+    code: draw(`h.heights(${pair}, {lt});`),
+    lines: line('The open ocean one metre, the bay eleven point seven metres.'),
+    assets: [giraffe],
+    ck: { uses: ['giraffe'] },
+  });
+  assert.ok(r.ok, r.errors.join(' | '));
+  const plain = await validateShot(stage, {
+    code: draw(`kit.bg(ctx, lt);`),
+    assets: [giraffe],
+    ck: { uses: ['giraffe'] },
+  });
+  assert.ok(
+    !plain.ok && plain.errors.some((e) => /giraffe/.test(e)),
+    'a shot without them is still refused',
+  );
+});
+
+await test('the copy line of the template: two numbers said one after the other each show on their own cue', async () => {
+  const md = readFileSync(
+    path.join(import.meta.dirname, '..', 'templates', 'kurzgesagt.md'),
+    'utf8',
+  );
+  const copy = /`(h\.heights\(\[\{name: 'Open ocean'[^`]*)`/.exec(md)?.[1];
+  assert.ok(copy, 'the heights copy line is in the template');
+  const palette = { tag_open_ocean: '#2f7fe8', tag_bay_of_fundy: '#24b6d8' };
+  const kit = KIT.replace(
+    "night: '#0b0f24'",
+    `night: '#0b0f24', ${Object.entries(palette)
+      .map(([k, v]) => `${k}: '${v}'`)
+      .join(', ')}`,
+  );
+  const say = line('Start with one metre. The bay is eleven point seven metres.', 7);
+  const ok = await validateShot(stage, {
+    code: draw(`${copy};`),
+    kit,
+    dur: 8,
+    lines: say,
+    ck: said,
+  });
+  assert.ok(ok.ok, ok.errors.join(' | '));
+  const shared = draw(`h.heights(${pair}, {lt, numK: lt - h.cue('metres')});`);
+  const bad = await validateShot(stage, { code: shared, dur: 8, lines: say, ck: said });
+  assert.ok(!bad.ok, 'one shared numK shows every number at the first metres');
+});
+
+await test('h.heights: four ordinary names do not touch, and a ratio over 60 is refused with the way out', async () => {
+  const four = ['Apple', 'Orange juice', 'Fruit yoghurt', 'Can of cola'].map(
+    (n, i) => `{name: '${n}', value: ${19 + i * 5}, unit: 'g', color: '#2f7fe8'}`,
+  );
+  const ok = await validateShot(stage, {
+    code: draw(`h.heights([${four.join(',')}], {lt});`),
+    lines: line('Nineteen grams, twenty-four grams, twenty-nine grams, thirty-four grams.'),
+  });
+  assert.ok(ok.ok, ok.errors.join(' | '));
+  const wide = await validateShot(stage, {
+    code: draw(
+      `h.heights([{name: 'A', value: 1, unit: 'm'}, {name: 'B', value: 1000, unit: 'm'}], {lt});`,
+    ),
+    lines: line('One metre against a thousand metres.'),
+  });
+  assert.ok(
+    !wide.ok && wide.errors.some((e) => /copies view|dive/.test(e)),
+    wide.errors.join(' | '),
+  );
+});
+
+await test('h.water: a wave over a dry shelf draws no water on the land', async () => {
+  const r = await validateShot(stage, {
+    code: draw(`const dry = h.water({level: 0.2, floor: 'shelf', waves: [{at: 0.8, size: 1}]}), flat = h.water({level: 0.2, floor: 'shelf'});
+      if (Math.abs(dry.surface(0.8) - flat.surface(0.8)) > 0.01) throw new Error('a wave bumps the water on dry land');`),
+    lines: line('The tide is out.'),
+  });
+  assert.ok(r.ok, r.errors.join(' | '));
+});
+
+await test('asset_reel.mjs: the still remark is not asked for the close or for a plain chart', () => {
+  const src = readFileSync(
+    path.join(import.meta.dirname, '..', 'engine', 'asset_reel.mjs'),
+    'utf8',
+  );
+  assert.match(src, /const stillOn = [^\n]*!== 'close'[^\n]*!s\.chart\?\.simple/);
+});
+
 // the picture that stands still: only the (drifting) background moves
 const still = (code: string, dur: number) =>
   validateShot(stage, {
@@ -107,26 +192,6 @@ await test('a shot that keeps changing, a short one and a shot with no limit are
   assert.equal((await still(held, 4.6)).still ?? null, null);
   const free = await validateShot(stage, { code: held, dur: 8, lines: line('A slow line.', 7) });
   assert.equal(free.still ?? null, null);
-});
-
-await test('the remark is asked once, then the retry stands; the code that passed is kept', async () => {
-  const seen: string[] = [];
-  const check = (c: string) => {
-    seen.push(c);
-    return Promise.resolve({ ok: true, errors: [] as string[], still: { from: 1, to: 6, gap: 5 } });
-  };
-  const o = askStillOnce(check, 8);
-  const first = await o.validate('A');
-  assert.ok(
-    !first.ok && /stands still for 5 s/.test(first.errors[0] ?? ''),
-    first.errors.join(' | '),
-  );
-  assert.equal(o.kept(), 'A');
-  const second = await o.validate('B');
-  assert.ok(second.ok, 'the second try is not asked again');
-  const hard = askStillOnce(() => Promise.resolve({ ok: false, errors: ['x'], still: null }), 8);
-  assert.ok(!(await hard.validate('C')).ok);
-  assert.equal(hard.kept(), null);
 });
 
 await test('kurzgesagt.md: only round bodies in space keep the night side, and heights and water are named with a line to copy', () => {

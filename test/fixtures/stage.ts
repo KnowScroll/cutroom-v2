@@ -87,6 +87,7 @@ export interface Line {
   text: string;
   start: number;
   end: number;
+  words?: { w: string; start: number; end: number }[]; // for h.cue
 }
 export interface Asset {
   id: string;

@@ -1001,6 +1001,10 @@ function heights(...args) {
   const [items0, o0] = withoutCtx(args), o = o0 && typeof o0 === 'object' ? o0 : {}, items = (Array.isArray(items0) ? items0 : []).filter(it => it && Number.isFinite(+it.value) && +it.value > 0).slice(0, 4);
   if (!items.length) { if (STRICT) throw new Error('h.heights(items, o): items needs 1 to 4 objects {name, value, unit, color} with a value above 0'); return null; }
   const x0 = o.x0 ?? 140, x1 = o.x1 ?? 940, base = o.base ?? 1250, maxH = o.maxH ?? 640, lt = +o.lt || 0, n = items.length, slot = (x1 - x0) / n, cw = Math.min(250, slot * 0.6), top = Math.max(...items.map(it => +it.value)), cols = [];
+  const low = Math.min(...items.map(it => +it.value));
+  if (STRICT && top / low > 60) throw new Error(`h.heights: ${top} against ${low} is a ratio of ${Math.round(top / low)}, so the smaller column would be under ${Math.round(maxH / 60)} px: use the copies view (the line says how many fit across) or the dive for a ratio over 60`);
+  // names wider than their slot's half go on two rows (every other one lower), so three or four ordinary names never touch
+  ctx.save(); ctx.font = KIT && KIT.font ? KIT.font(42, 700) : '700 42px sans-serif'; const nw = items.map(it => (it.name ? ctx.measureText(String(it.name)).width + 52 : 0)), rows = nw.some((q, i) => i && (q + nw[i - 1]) / 2 + 20 > slot); ctx.restore();
   let box = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: base };
   ctx.save(); ctx.setLineDash([]);
   // the baseline: a dotted line in the style's measuring colour (it is the shared zero, not a floor)
@@ -1014,9 +1018,9 @@ function heights(...args) {
     ctx.save(); ctx.clip(); ctx.fillStyle = rgba(lit, 0.55); ctx.beginPath(); ctx.rect(cx + cw * 0.18, ya - 20, cw * 0.32, hh + 20); ctx.fill(); ctx.restore(); // the lit right side, one flat band
     const u = { x0: xa, x1: xb, y0: ya - amp, y1: base }, tr = trackThing(`heights:${it.name || i}`, u, JSON.stringify([it.name, it.value])), col = { ...u }; if (tr) Object.defineProperty(col, '_track', { value: tr });
     cols.push(col); box = { x0: Math.min(box.x0, xa), x1: Math.max(box.x1, xb), y0: Math.min(box.y0, ya - amp), y1: base };
-    const nameY = base + 70, numY = ya - 56 - amp;
-    if (it.name) { tagAt(String(it.name), cx, nameY, { color: it.color, k: it.nameK ?? o.nameK }); linkLabel([cx, nameY], [col]); }
-    const label = it.label ?? `${fmt(+it.value, { decimals: Number.isInteger(+it.value) ? 0 : Math.min(2, (String(+it.value).split('.')[1] || '').length) })}${it.unit ? ' ' + it.unit : ''}`; tagAt(String(label), cx, numY, { k: it.numK ?? o.numK }); linkLabel([cx, numY], [col]);
+    const nameY = base + 70 + (rows && i % 2 ? 84 : 0), numY = ya - 56 - amp, waiting = k < 0.05; // tags wait while the column has not started to grow
+    if (it.name) { tagAt(String(it.name), cx, nameY, { color: it.color, k: it.nameK ?? o.nameK ?? (waiting ? -1 : undefined) }); linkLabel([cx, nameY], [col]); }
+    const label = it.label ?? `${fmt(+it.value, { decimals: Number.isInteger(+it.value) ? 0 : Math.min(2, (String(+it.value).split('.')[1] || '').length) })}${it.unit ? ' ' + it.unit : ''}`; tagAt(String(label), cx, numY, { k: it.numK ?? o.numK ?? (waiting ? -1 : undefined) }); linkLabel([cx, numY], [col]);
   });
   ctx.restore(); return { ...box, columns: cols };
 }
@@ -1029,7 +1033,8 @@ function water(...args) {
   const o0 = withoutCtx(args)[0], o = o0 && typeof o0 === 'object' ? o0 : {}, x0 = o.x ?? 80, y0 = o.y ?? 760, w = o.w ?? 920, hh = o.h ?? 520, lt = +o.lt || 0, level = clamp(o.level ?? 0.6), bot = y0 + hh;
   const wc = pal(o.color, '#2f7fe8'), fc = pal(o.floorColor, '#7c66d9'), amp = 0.016 * hh, kind = ['flat', 'shelf', 'slope'].includes(o.floor) ? o.floor : 'flat', waves = (Array.isArray(o.waves) ? o.waves : []).filter(v => v && Number.isFinite(+v.at));
   const floor = f => (kind === 'flat' ? bot - 0.12 * hh : kind === 'shelf' ? bot - 0.12 * hh - 0.34 * hh * clamp((f - 0.45) / 0.12) : bot - 0.12 * hh - 0.96 * hh * clamp((f - 0.3) / 0.7) ** 1.3);
-  const surface = f => { let y = y0 + hh * (1 - level) + amp * Math.sin(f * w / 120 + lt * 2.2) + 0.4 * amp * Math.sin(f * w / 55 - lt * 1.7); for (const v of waves) y -= (v.size ?? 0.5) * 0.22 * hh * Math.exp(-(((f - v.at) / (v.width ?? 0.09)) ** 2)); return y; };
+  // a wave fades where the floor is above the still water (no bump of water on land)
+  const surface = f => { let y = y0 + hh * (1 - level) + amp * Math.sin(f * w / 120 + lt * 2.2) + 0.4 * amp * Math.sin(f * w / 55 - lt * 1.7); const wet = clamp((floor(f) - (y0 + hh * (1 - level))) / (0.08 * hh)); for (const v of waves) y -= (v.size ?? 0.5) * 0.22 * hh * Math.exp(-(((f - v.at) / (v.width ?? 0.09)) ** 2)) * wet; return y; };
   const N = 100; ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, w, hh); ctx.clip();
   const g = ctx.createLinearGradient(0, y0 + hh * (1 - level) - 0.1 * hh, 0, bot); g.addColorStop(0, mix(wc, '#ffffff', 0.35)); g.addColorStop(0.18, wc); g.addColorStop(1, mix(wc, '#000000', 0.25));
   ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x0, bot); for (let i = 0; i <= N; i++) ctx.lineTo(x0 + w * i / N, surface(i / N)); ctx.lineTo(x0 + w, bot); ctx.closePath(); ctx.fill();
@@ -1672,7 +1677,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       if (opening && ck.hero !== null && !tl.d3) { const t0 = Math.min(0.6, sh.dur - 0.05); TRACK = { texts: [], assets: [] }; try { render(t0, { still: true }); } catch { } const s0 = spanOf(TRACK); TRACK = null;
         if (s0 < W / 4) errors.push(`the reel opens on ${s0 ? `things too small to read (together ${Math.round(s0)} px at ${t0} s)` : `no subject (no asset or photo at ${t0} s)`}: the first shot shows its subject from its first words, at a size that reads (together at least ${W / 4} px); the cue word changes or adds something to it`); }
       // a thing the storyboard puts in this shot must be seen: look between the checked frames before saying it never is
-      let miss = tl.d3 ? [] : uses.filter(id => ASSETS[id] && !seenIds.has(id));
+      let miss = tl.d3 || [...seenIds].some(id => /^(heights:|water$)/.test(id)) ? [] : uses.filter(id => ASSETS[id] && !seenIds.has(id));
       for (let tt = 0.1; miss.length && !tl.d3 && tt < sh.dur; tt += 0.25) { TRACK = { texts: [], assets: [] }; try { render(tt, { still: true }); } catch { } for (const a of TRACK.assets) if (shows(a)) seenIds.add(a.id); TRACK = null; miss = miss.filter(id => !seenIds.has(id)); }
       for (const id of miss) errors.push(`the storyboard puts "${id}" in this shot, but it is never visible: draw it with h.asset('${id}', ...) inside the frame, at 30% opacity or more and a scale above 0 (a thing under R 3 at its true scale shows as a bright dot with a ring)`);
       // continuity at the cuts (2D): the plan's "carry" says what is on screen at a cut and where. Shots are coded apart, so each is held
