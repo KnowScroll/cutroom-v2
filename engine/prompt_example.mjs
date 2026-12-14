@@ -22,7 +22,7 @@ export function swapText(name, text, pairs) {
   return text;
 }
 
-const CHART = '{"x": {"name": "STEAM IN THE CHANNEL", "low": "NONE", "high": "FULL", "places": [{"name": "DISC", "at": 0.75}, {"name": "SWITCH", "at": 0.25}]}, "y": {"name": "HOW FAR IT BENDS", "low": "FLAT", "high": "BENT"}, "lines": [{"name": "", "shape": "s-curve", "mid": 0.5}], "dot": "the disc"}';
+const CHART = '{"x": {"name": "STEAM IN THE CHANNEL", "low": "NONE", "high": "FULL", "places": [{"name": "DISC", "at": 0.75}, {"name": "SWITCH", "at": 0.25}]}, "y": {"name": "HOW FAR IT BENDS", "low": "FLAT", "high": "BENT"}, "lines": [{"name": "", "shape": "s-curve", "mid": 0.5}], "dot": "the disc", "means": "The more steam there is, the more the disc bends.", "marks": ["LITTLE STEAM: STAYS FLAT", "LOTS OF STEAM: BENDS FULLY"]}';
 const PALETTE = '"palette": {"hero": "#3f46c8", "hero2": "#5b7cf0", "follow": "#ffc61a", "other": "#158a78", "strong": "#c8321f", "ink": "#1d1a4a", "paper": "#fffaf0"},';
 
 const PLAN = on => [

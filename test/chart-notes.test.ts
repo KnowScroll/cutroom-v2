@@ -248,3 +248,23 @@ await test('a corrected chart the judge does not call true (false, or no real qu
     assert.deepEqual(await s.saved(), before);
   });
 });
+
+await test('#176: a shot whose attempts all fail a chart check is drawn again with the simple chart, and told so (the shot step, stand-in model)', async () => {
+  await scene(RIGHT, async (s) => {
+    await rm(join(s.work, 'shot_9.js'));
+    const noChart = reply('```js\nfunction draw(ctx, lt, sh, h, kit) { kit.bg(ctx, lt); }\n```'); // the plan has a chart, this never draws it
+    const run = await engine(
+      s.dir,
+      [noChart, noChart, noChart, noChart, reply(SHOT)],
+      [],
+      'stills',
+    );
+    assert.equal(run.code, 0, run.log);
+    assert.match(run.log, /shot9: no attempt passed the chart checks .*replaced by its simple form/); // prettier-ignore
+    assert.ok(run.requests.length >= 5, run.log); // four tries, then the redraw (and its craft look)
+    assert.doesNotMatch(run.requests[3] ?? '', /replaced by a simple one/);
+    assert.match(run.requests[4] ?? '', /The chart of this shot was replaced by a simple one: it is a still picture/); // prettier-ignore
+    assert.match(run.requests[4] ?? '', /its card is taller than 560 px/i);
+    assert.match((await s.saved()).shot9, /h\.chart\(60, 330, 960, 560, lt - 0\.1\)/);
+  });
+});

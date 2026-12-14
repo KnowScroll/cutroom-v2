@@ -97,7 +97,9 @@ export interface Chart {
   y?: ChartAxis;
   lines?: ChartLine[];
   dot?: string;
-  simple?: { marks: { at: number; label: string }[]; says: string };
+  simple?: { marks: { at: number; label: string }[]; says: string; candidate?: { means: string; marks: string[] } };
+  means?: string;
+  marks?: string[];
 }
 // problems with the declared charts: an axis without a name or ends, lines without a legend, words nobody says and no fact states
 export function chartErrors(

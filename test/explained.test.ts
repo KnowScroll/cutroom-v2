@@ -429,6 +429,14 @@ await test("stage: a simple chart is a still picture: the shot's own timing, lin
     // the words are the chart's: the axis names, the ends, two marks and the sentence
     const probe = `h.chart(60, 330, 960, 560, lt - 0.1); const d = ctx.getImageData(0, 0, 1080, 1920).data; if (!d.length) throw new Error('no frame'); ${BELOW}`;
     assert.deepEqual((await validateShot(stage, shot(probe, { chart: simple }))).errors, []);
+    // the card grows for the sentence under the axis name: one line 76 px, each further line 52 px more, and the box the shot reads says so
+    const grown = (says: string, y1: number) =>
+      validateShot(stage, shot(`const c = h.chart(60, 330, 960, 560, lt - 0.1); if (Math.abs(c.box.y1 - ${String(y1)}) > 1) throw new Error('the card ends at ' + c.box.y1 + ', not ${String(y1)}'); h.asset('hero', 540, 1500, 0.7);`, { chart: { ...simple, simple: { ...simple.simple, says } } })); // prettier-ignore
+    assert.deepEqual((await grown('', 330 + 560 + 60)).errors, []);
+    assert.deepEqual((await grown('The more oxygen, the fuller.', 330 + 560 + 60 + 76)).errors, []);
+    const long =
+      'The more oxygen there is around the haemoglobin, the fuller it gets, up to a point, and then it stops.';
+    assert.deepEqual((await grown(long, 330 + 560 + 60 + 24 + 52 * 3)).errors, []);
     // the sentence and marks come from the chart's own fields: without them nothing else is drawn on the card
     const bare = { ...simple, simple: { marks: [], says: '' } };
     assert.deepEqual((await validateShot(stage, shot(probe, { chart: bare }))).errors, []);

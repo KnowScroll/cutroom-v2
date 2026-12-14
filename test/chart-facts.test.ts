@@ -10,6 +10,8 @@ import {
   dotMove,
   flippedSimple,
   simpleChart,
+  simpleTexts,
+  useTexts,
   judgeInput,
   judgedRight,
   keptChart,
@@ -390,27 +392,29 @@ await test('chart #176: a judge answered twice in a form nobody can read drops t
 });
 
 // #176: the simple form is made by code and read as plain English for the axes of every recorded chart; its one question is about the line
-await test('chart #176: the simple chart reads as plain English for every recorded chart, and turned over it says the opposite', async () => {
+await test('chart #176: the simple chart has code-made marks and no sentence; the model words are only candidates, and only the ones judged true are used', async () => {
   const { readFile } = await import('node:fs/promises');
   const planned = JSON.parse(await readFile(new URL('./fixtures/chart-run/plan.json', import.meta.url), 'utf8')) as { shots: { chart?: Chart }[] }; // prettier-ignore
   const charts = [SHOT9, WRONG, RIGHT, ...planned.shots.flatMap((s) => (s.chart ? [s.chart] : []))];
   for (const c of charts) {
-    const s = simpleChart(c) as unknown as {
+    const s = simpleChart(c, false) as unknown as {
       simple: { says: string; marks: { at: number; label: string }[] };
     };
     assert.ok(s, JSON.stringify(c.x));
     const { x, y } = c;
-    assert.match(
-      s.simple.says,
-      /^AS [A-Z ]+ GOES FROM [A-Z ]+ TO [A-Z ]+, [A-Z ]+ GOES FROM [A-Z ]+ TO [A-Z ]+\.$/,
+    // no "goes from ... to ..." sentence anywhere, and no sentence at all without the model's
+    assert.equal(s.simple.says, '');
+    const [lo, hi] = [x?.name ?? '', x?.name ?? ''];
+    const rises = s.simple.marks[0]?.label.endsWith(String(y?.low).toUpperCase());
+    assert.equal(
+      s.simple.marks[0]?.label,
+      `LITTLE ${lo}: ${(rises ? y?.low : y?.high) ?? ''}`.toUpperCase(),
     );
-    assert.deepEqual(
-      s.simple.marks.map((m) => m.label).sort(),
-      [y?.low, y?.high].map((v) => v?.toUpperCase()).sort(),
+    assert.equal(
+      s.simple.marks[1]?.label,
+      `LOTS OF ${hi}: ${(rises ? y?.high : y?.low) ?? ''}`.toUpperCase(),
     );
-    assert.ok(
-      s.simple.says.includes(`AS ${x?.name ?? ''} GOES FROM ${x?.low ?? ''} TO ${x?.high ?? ''},`),
-    );
+    assert.ok(!JSON.stringify(s).includes(' GOES FROM '));
     // one question, about the line alone: no places, no dot, no second claim
     assert.deepEqual(
       chartClaims(s).map((q) => q.kind),
@@ -420,10 +424,40 @@ await test('chart #176: the simple chart reads as plain English for every record
       simple: { marks: { label: string }[] };
     };
     assert.deepEqual(
-      turned.simple.marks.map((m) => m.label),
-      s.simple.marks.map((m) => m.label).reverse(),
+      turned.simple.marks.map((m) => m.label.split(': ')[1]),
+      s.simple.marks.map((m) => m.label.split(': ')[1]).reverse(),
     );
   }
+  // with the model's words: three more claims, told the way the line goes, and each used only when judged true
+  const own = {
+    ...RIGHT,
+    means: 'the more oxygen around, the fuller it gets.',
+    marks: ['LITTLE OXYGEN: NEARLY EMPTY', 'LOTS OF OXYGEN: NEARLY FULL'],
+  } as Chart;
+  const withWords = simpleChart(own) as unknown as {
+    simple: { says: string; candidate?: unknown };
+  };
+  assert.ok(withWords.simple.candidate);
+  assert.equal(withWords.simple.says, '');
+  const claims = chartClaims(withWords);
+  assert.deepEqual(claims.map((q) => q.kind), ['curve', 'means', 'mark', 'mark']); // prettier-ignore
+  assert.match(claims[1]?.text ?? '', /the line goes (up toward|down toward) /);
+  const v = (...k: ('true' | 'false')[]) => claims.map((q, n) => ({ ...q, verdict: k[n] ?? 'true' })) as never; // prettier-ignore
+  const used = (k: ('true' | 'false')[]) => useTexts(withWords, v(...k)) as unknown as { chart: { simple: { says: string; marks: { label: string }[]; candidate?: unknown } }; means: boolean; marks: boolean }; // prettier-ignore
+  const all = used(['true', 'true', 'true', 'true']);
+  assert.equal(all.chart.simple.says, 'The more oxygen around, the fuller it gets.');
+  assert.deepEqual(all.chart.simple.marks.map((m) => m.label), ['LITTLE OXYGEN: NEARLY EMPTY', 'LOTS OF OXYGEN: NEARLY FULL']); // prettier-ignore
+  assert.equal(all.chart.simple.candidate, undefined);
+  const noSentence = used(['true', 'false', 'true', 'true']);
+  assert.equal(noSentence.chart.simple.says, '');
+  assert.equal(noSentence.marks, true);
+  const oneMark = used(['true', 'true', 'true', 'false']); // the marks only come together
+  assert.equal(oneMark.chart.simple.says.length > 0, true);
+  assert.match(oneMark.chart.simple.marks[0]?.label ?? '', /^LITTLE /);
+  assert.equal(oneMark.marks, false);
+  // too long, or not two: no candidate at all
+  assert.equal(simpleTexts({ ...own, means: 'one two three four five six seven eight nine ten eleven twelve thirteen' }), null); // prettier-ignore
+  assert.equal(simpleTexts({ ...own, marks: ['ONE'] }), null);
   // no one clear way: a hump, two lines, no line given as a shape: no simple chart
   assert.equal(simpleChart({ ...SHOT9, lines: [{ shape: 'hump' }] }), null);
   assert.equal(simpleChart({ ...SHOT9, lines: [{ shape: 'rise' }, { shape: 'fall' }] }), null);

@@ -77,7 +77,11 @@ export function chartClaims(chart) {
     else if (d === 'down') out.push({ kind: 'curve', text: said(l, `On the chart, the line goes from ${yhi} toward ${ylo} as it goes from ${lo} toward ${hi} (${Y} against ${X})`) + '.' });
     else if (d === 'hump') out.push({ kind: 'curve', text: said(l, `On the chart, the line first goes up toward ${yhi} and then comes down again as it goes from ${lo} toward ${hi} (${Y} against ${X})`) + '.' });
   });
-  const mv = dotMove(c);
+  const mv = dotMove(c), cand = obj(c.simple) && obj(c.simple.candidate) ? c.simple.candidate : null, d0 = directionOf(lines[0]);
+  if (cand && (d0 === 'up' || d0 === 'down')) {
+    out.push({ kind: 'means', text: `On the chart, the line goes ${d0 === 'up' ? `up toward ${yhi}` : `down toward ${ylo}`} as ${X} goes from ${lo} toward ${hi}. The sentence "${cand.means}" says the same about the line as that does.` });
+    [[cand.marks[0], 'low', lo, d0 === 'up' ? ylo : yhi], [cand.marks[1], 'high', hi, d0 === 'up' ? yhi : ylo]].forEach(([m, end, xw, yw]) => out.push({ kind: 'mark', text: `On the chart, the label "${m}" is put at the ${end} end of ${X} (${xw}), where ${Y} is at ${yw}. The label fits that end.` }));
+  }
   if (mv) out.push({ kind: 'dot', text: `On the chart, the dot (${mv.dot}) starts at ${mv.from}, where ${mv.Y} is ${mv.start}, and ends at ${mv.to}, where ${mv.Y} is ${mv.end}. What the shot shows last is the dot at ${mv.to}, with ${mv.Y} ${mv.end}.` });
   return out;
 }
@@ -162,19 +166,35 @@ export function applyChartNote(chart, note) {
 // engine does not trust the model's words any more: code draws the same axes and line as a still picture. Two fixed marks near the two ends of
 // the line, each with the word the upright axis reads there, and one sentence made from the axis names, their end words and which way the line goes,
 // so none of it can contradict the line. null when the line has no one clear way (a hump, a turn, two lines): then there is no simple chart.
-export function simpleChart(chart) {
+// The model's own words for it, when the plan gave them: "means" (one everyday sentence, at most 12 words) and "marks" (two labels, at most 5 words: the brief said 4 but its own example has 5)
+export function simpleTexts(chart) {
+  const m = text(chart?.means), k = Array.isArray(chart?.marks) ? chart.marks.map(text) : [], n = t => t.split(/\s+/).filter(Boolean).length;
+  return m && n(m) <= 12 && k.length === 2 && k.every(t => t && n(t) <= 5) ? { means: m.replace(/^./, c => c.toUpperCase()), marks: k } : null;
+}
+// The code form needs no judge but the line: marks "LITTLE <X>" with the low word under it and "LOTS OF <X>" with the high word, and no sentence. With
+// the model's words as a candidate the judge is asked about them too (the text claims); only the ones judged true are used (useTexts)
+export function simpleChart(chart, withTexts = true) {
   const c = obj(chart) ? chart : {}, X = text(c.x?.name), Y = text(c.y?.name), lines = Array.isArray(c.lines) ? c.lines : [];
   if (!X || !Y || lines.length !== 1) return null;
   const d = directionOf(lines[0]); if (d !== 'up' && d !== 'down') return null;
   const lo = text(c.x?.low) || 'LOW', hi = text(c.x?.high) || 'HIGH', ylo = text(c.y?.low) || 'LOW', yhi = text(c.y?.high) || 'HIGH', from = d === 'up' ? ylo : yhi, to = d === 'up' ? yhi : ylo;
-  const l = pointsOf(lines[0]).length > 1 ? { points: pointsOf(lines[0]) } : { shape: lines[0].shape, ...(num(lines[0].mid) != null ? { mid: +lines[0].mid } : {}) };
+  const l = pointsOf(lines[0]).length > 1 ? { points: pointsOf(lines[0]) } : { shape: lines[0].shape, ...(num(lines[0].mid) != null ? { mid: +lines[0].mid } : {}) }, cand = withTexts ? simpleTexts(c) : null;
   return { x: { name: X, low: lo, high: hi }, y: { name: Y, low: ylo, high: yhi }, lines: [l],
-    simple: { marks: [{ at: 0.16, label: from }, { at: 0.86, label: to }], says: `As ${X} goes from ${lo} to ${hi}, ${Y} goes from ${from} to ${to}.`.toUpperCase() } };
+    simple: { marks: [{ at: 0.16, label: `LITTLE ${X}: ${from}`.toUpperCase() }, { at: 0.86, label: `LOTS OF ${X}: ${to}`.toUpperCase() }], says: '', ...(cand ? { candidate: cand } : {}) } };
+}
+// the simple chart with the words the judge called true put in (the sentence; the two marks only together) and the candidate taken off
+export function useTexts(simple, checks) {
+  const cand = simple?.simple?.candidate, ok = k => checks.filter(q => q.kind === k);
+  const c = structuredClone(simple); delete c.simple.candidate; if (!cand) return { chart: c, means: false, marks: false };
+  const means = ok('means').some(q => q.verdict === 'true') && !ok('means').some(q => q.verdict === 'false'), marks = ok('mark').length === 2 && ok('mark').every(q => q.verdict === 'true');
+  if (means) c.simple.says = cand.means;
+  if (marks) c.simple.marks = c.simple.marks.map((m, n) => ({ ...m, label: cand.marks[n].toUpperCase() }));
+  return { chart: c, means, marks };
 }
 const FLIPPED = { rise: 'fall', 'levels-off': 'dies-away', 's-curve': 'fall', 'speeds-up': 'fall', fall: 'rise', 'dies-away': 'levels-off' };
 // the same simple chart with its line going the other way (the facts say the line goes the other way), or null
 export function flippedSimple(chart) {
   const l = chart?.lines?.[0], pts = pointsOf(l); if (!l) return null;
   const line = pts.length > 1 ? { points: pts.map(([a, b]) => [a, 1 - b]) } : FLIPPED[l.shape] ? { shape: FLIPPED[l.shape] } : null;
-  return line ? simpleChart({ ...chart, lines: [line] }) : null;
+  return line ? simpleChart({ ...chart, lines: [line] }, false) : null;
 }

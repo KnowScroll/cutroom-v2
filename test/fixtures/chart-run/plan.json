@@ -270,7 +270,9 @@
             "mid": 0.5
           }
         ],
-        "dot": "haemoglobin"
+        "dot": "haemoglobin",
+        "means": "The more oxygen around, the fuller the haemoglobin gets.",
+        "marks": ["LITTLE OXYGEN: NEARLY EMPTY", "LOTS OF OXYGEN: NEARLY FULL"]
       }
     },
     {

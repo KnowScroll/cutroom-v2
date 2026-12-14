@@ -2,12 +2,12 @@
 import type { Chart, ChartLine } from './plan_checks.mjs';
 
 export interface ChartClaim {
-  kind: 'x' | 'y' | 'curve' | 'dot';
+  kind: 'x' | 'y' | 'curve' | 'dot' | 'means' | 'mark';
   text: string;
 }
 export interface ChartCheck {
   n: number;
-  kind: 'x' | 'y' | 'curve' | 'dot';
+  kind: 'x' | 'y' | 'curve' | 'dot' | 'means' | 'mark';
   sentence: string;
   verdict: 'true' | 'false' | 'unknown';
   quote: string;
@@ -45,6 +45,8 @@ export function applyChartNote(chart: Chart, note: unknown): Chart | null;
 /** The dot's one move in words (from the first place to the last), or null. */
 export function dotMove(chart: unknown): { dot: string; Y: string; from: string; to: string; start: string; end: string } | null;
 /** The still, simple form of a chart (two marks and one sentence made by code), or null when its line has no one clear way. */
-export function simpleChart(chart: unknown): Chart | null;
+export function simpleChart(chart: unknown, withTexts?: boolean): Chart | null;
+export function simpleTexts(chart: unknown): { means: string; marks: string[] } | null;
+export function useTexts(simple: unknown, checks: { kind: string; verdict: string }[]): { chart: Chart; means: boolean; marks: boolean };
 /** The same simple chart with its line turned over, or null. */
 export function flippedSimple(chart: unknown): Chart | null;

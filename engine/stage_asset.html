@@ -670,10 +670,10 @@ function autoChart(C, k) {
   if (k >= td && (C.dot || a0 != null)) { o.moved = a1 != null ? easeInOut(m) : 0; o.at = a0 == null ? 0.5 : a1 == null ? a0 : lerp(a0, a1, o.moved); }
   return o;
 }
-function chart(x, y, w, hgt, k, o = {}) {
+function chart(x, y, w, hgt0, k, o = {}) {
   const C = CUR.sh && CUR.sh.chart; o = o && typeof o === 'object' ? o : {}; k = k == null || !Number.isFinite(+k) ? 10 : +k;
-  if (!C) { if (STRICT) throw new Error('h.chart: the plan declares no chart for this shot, so it has no words to show: draw the thing itself instead of a graph'); return { x, y, box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at: () => [x, y] }; }
-  if (k < 0) return { x, y, box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at: () => [x, y], u: null, moved: 0 };
+  if (!C) { if (STRICT) throw new Error('h.chart: the plan declares no chart for this shot, so it has no words to show: draw the thing itself instead of a graph'); return { x, y, box: { x0: x, x1: x + w, y0: y, y1: y + hgt0 }, at: () => [x, y] }; }
+  if (k < 0) return { x, y, box: { x0: x, x1: x + w, y0: y, y1: y + hgt0 }, at: () => [x, y], u: null, moved: 0 };
   // nothing passed: the engine draws it all; only o.at passed: the axes and curve come in on their own timing, the dot where o.at says
   // #176: a simple chart (the plan's "simple": two marks and one sentence, made by code when the judge refused the animated one) is a still picture: the shot's own timing, line and dot are ignored
   const S = !!(C.simple && typeof C.simple === 'object'); if (S) o = { axes: [99, 99], lines: [99] };
@@ -688,12 +688,15 @@ function chart(x, y, w, hgt, k, o = {}) {
   const [eX, eY] = ax.map(q => easeOut(q / 0.6)), [aX, aY] = ax.map(q => clamp(q / 0.25)), part = (q, f) => { if (q <= 0) return; ctx.save(); ctx.globalAlpha = a * q; f(); ctx.restore(); };
   ctx.save(); ctx.globalAlpha = a; ctx.translate(0, (1 - e) * 24); IN_CHART = true;
   try {
+    // #176: a simple chart's card grows by a taller plot (60 px) and the sentence under the axis name (24 + 52 px a line)
+    const text42 = (t, px, wt) => { ctx.font = kfont(px, wt); return ctx.measureText(t).width; };
+    const wrapTo = (t, px, wt, mw) => { const out = []; let cur = ''; for (const wd of String(t).split(/\s+/).filter(Boolean)) { if (cur && text42(cur + ' ' + wd, px, wt) > mw) { out.push(cur); cur = wd; } else cur = cur ? cur + ' ' + wd : wd; } if (cur) out.push(cur); return out; };
+    const SL = S && C.simple.says ? wrapTo(C.simple.says, 42, 700, w - 80).slice(0, 3) : [], SB = SL.length ? 24 + 52 * SL.length : 0, hgt = S ? hgt0 + 60 + SB : hgt0;
     rr(x, y, w, hgt, 34); ctx.fillStyle = paper; ctx.shadowColor = 'rgba(20,8,30,0.35)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10; ctx.fill(); ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
     const put = (t, px, py, al, wt = 800, c = ink) => { ctx.font = kfont(CHART_PX, wt); ctx.textAlign = al; ctx.textBaseline = 'middle'; ctx.fillStyle = c; ctx.fillText(t, px, py); return ctx.measureText(t).width; }, wide = t => { ctx.font = kfont(CHART_PX, 800); return ctx.measureText(t).width; };
-    const SL = S ? (() => { const out = []; let cur = ''; for (const wd of up(C.simple.says).split(/\s+/).filter(Boolean)) { if (cur && wide(cur + ' ' + wd) > w - 68) { out.push(cur); cur = wd; } else cur = cur ? cur + ' ' + wd : wd; } if (cur) out.push(cur); return out.slice(0, 3); })() : [];
     // the legend row (a swatch and a name per line, and the dot's name), only when there is something to tell apart
     const keys = [...(L.length > 1 ? L.map((l, i) => ({ t: up(l.name), c: colOf(i), line: true })) : []), ...(C.dot ? [{ t: up(C.dot), c: hot }] : [])], leg = keys.length > 0;
-    const pL = 34 + Math.max(wide(up(Y.low)), wide(up(Y.high))) + 22, top = y + 104 + (leg ? 58 : 0), x0 = x + pL, x1 = x + w - 48, y0 = y + hgt - (S ? 96 + 44 * SL.length + 8 : P.length ? 140 : 96), pw = x1 - x0, ph = y0 - top, pt = (u, v) => [x0 + u * pw, y0 - v * (ph - 12)];
+    const pL = 34 + Math.max(wide(up(Y.low)), wide(up(Y.high))) + 22, top = y + 104 + (leg ? 58 : 0), x0 = x + pL, x1 = x + w - 48, y0 = y + hgt - SB - (P.length ? 140 : 96), pw = x1 - x0, ph = y0 - top, pt = (u, v) => [x0 + u * pw, y0 - v * (ph - 12)];
     const tri = (px, py, ang) => { ctx.save(); ctx.translate(px, py); ctx.rotate(ang); poly([[12, 0], [-8, -11], [-8, 11]]); ctx.fillStyle = ink; ctx.fill(); ctx.restore(); };
     part(aY, () => { put(up(Y.name), x + 66, y + 48, 'left'); tri(x + 42, y + 48, -Math.PI / 2); });
     if (leg) part(Array.isArray(o.axes) ? clamp(Math.max(...(Array.isArray(o.lines) ? o.lines.map(Number) : [k - 0.7]), o.at != null ? 1 : 0) / 0.25) : 1, () => { let lx = x + 34; for (const q of keys) { if (q.line) { ctx.lineCap = 'round'; ctx.strokeStyle = q.c; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(lx + 6, y + 106); ctx.lineTo(lx + 44, y + 106); ctx.stroke(); } else { sCircle(lx + 25, y + 106, 14); sFillStroke(q.c, 5, ink); } lx += 62 + put(q.t, lx + 62, y + 106, 'left', 700) + 34; } });
@@ -701,13 +704,24 @@ function chart(x, y, w, hgt, k, o = {}) {
     part(aY, () => { sLine(x0, y0, x0, lerp(y0, top - 8, eY), 6, ink); tri(x0, lerp(y0, top - 14, eY), -Math.PI / 2); put(up(Y.high), x0 - 22, top + 14, 'right', 700); put(up(Y.low), x0 - 22, y0 - 16, 'right', 700); });
     // the places along the bottom, each with its tick; then one row: low end, what the axis is, high end
     part(aX, () => { sLine(x0, y0, lerp(x0, x1 + 8, eX), y0, 6, ink); tri(lerp(x0, x1 + 14, eX), y0, 0); for (const q of P) { const px = x0 + clamp(+q.at) * pw; sLine(px, y0 - 12, px, y0 + 12, 6, ink); put(up(q.name), px, y0 + 38, 'center'); }
-    const yn = y + hgt - 42, xn = up(X.name), xw = wide(xn), xc = x + w / 2 + (wide(up(X.low)) - wide(up(X.high))) / 2 - 16; put(up(X.low), x + 34, yn, 'left', 700); put(up(X.high), x + w - 34, yn, 'right', 700); put(xn, xc, yn, 'center'); tri(xc + xw / 2 + 28, yn, 0); });
+    const yn = y + hgt - SB - 42, xn = up(X.name), xw = wide(xn), xc = x + w / 2 + (wide(up(X.low)) - wide(up(X.high))) / 2 - 16; put(up(X.low), x + 34, yn, 'left', 700); put(up(X.high), x + w - 34, yn, 'right', 700); put(xn, xc, yn, 'center'); tri(xc + xw / 2 + 28, yn, 0); });
     const f = L.map(curveOf), at = (u, i = 0) => { const j = clamp(i, 0, Math.max(0, f.length - 1)), lo = Math.floor(j), hi = Math.min(f.length - 1, lo + 1); return pt(clamp(u), lerp(f[lo](clamp(u)), f[hi](clamp(u)), j - lo)); };
     ctx.lineJoin = 'round';
     L.forEach((l, i) => { const kl = lineK(i), p = easeInOut(kl / 1.1); if (!(p > 0)) return; ctx.strokeStyle = colOf(i); ctx.lineWidth = 13; ctx.beginPath(); for (let j = 0; j <= 60; j++) { const [px, py] = at(p * j / 60, i); if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.stroke(); });
-    if (S) { // two fixed marks on the line, near its two ends, each with its plain word, and the one sentence of what it normally means
-      for (const m of (C.simple.marks || []).slice(0, 2)) { const u = clamp(+m.at, 0.05, 0.95), [px, py] = at(u), low = f[0](u) < 0.5; sCircle(px, py, 17); sFillStroke(hot, 6, ink); const lw = wide(up(m.label)); const ly = clamp(low ? py - 46 : py + 46, top + 10, y0 - 14); put(up(m.label), clamp(px, x + 20 + lw / 2, x + w - 20 - lw / 2), ly, 'center'); }
-      SL.forEach((ln, i) => put(ln, x + w / 2, y0 + 56 + i * 44, 'center', 700));
+    if (S) { // two marks near the two ends of the line, each in the free corner on its side with a short leader, then the sentence of what it means under the axis name
+      const rising = f[0](1) > f[0](0), curvePts = Array.from({ length: 51 }, (_, i) => at(i / 50)), mk = (C.simple.marks || []).slice(0, 2);
+      mk.forEach((m, n) => {
+        const u = clamp(+m.at, 0.05, 0.95), [px, py] = at(u), topSide = n === 0 ? rising : !rising; sCircle(px, py, 17); sFillStroke(hot, 6, ink);
+        let box = null;
+        for (const mw of [360, 240]) { // the label has to stay clear of the line: narrower (more lines) when it does not
+          const lines = String(m.label).split(':').flatMap(t => wrapTo(up(t.trim()), CHART_PX, 800, mw)).slice(0, 4), bw = Math.max(...lines.map(t => text42(t, CHART_PX, 800))), bh = 44 * lines.length;
+          const lx = n === 0 ? x0 + 28 : x1 - 18 - bw, ly = topSide ? top + 14 : y0 - 18 - bh; box = { lines, bw, bh, lx, ly };
+          if (!curvePts.some(([cx, cy]) => cx > lx - 18 && cx < lx + bw + 18 && cy > ly - 14 && cy < ly + bh + 14)) break;
+        }
+        const nx = clamp(px, box.lx, box.lx + box.bw), ny = topSide ? box.ly + box.bh + 2 : box.ly - 2; ctx.save(); ctx.setLineDash([3, 12]); ctx.strokeStyle = rgba(ink, 0.55); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(nx, ny); ctx.stroke(); ctx.restore();
+        box.lines.forEach((t, i) => put(t, box.lx, box.ly + 22 + i * 44, 'left', i ? 700 : 800));
+      });
+      SL.forEach((ln, i) => { ctx.font = kfont(42, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = ink; ctx.fillText(ln, x + w / 2, y + hgt - SB + 38 + i * 52); });
     }
     let dot = null;
     if (o.at != null && Number.isFinite(+o.at) && L.every((l, i) => lineK(i) >= 1.1)) { dot = at(+o.at, +o.on || 0); ctx.save(); ctx.setLineDash([3, 15]); ctx.strokeStyle = rgba(ink, 0.55); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(dot[0], y0); ctx.lineTo(dot[0], dot[1]); ctx.lineTo(x0, dot[1]); ctx.stroke(); ctx.restore(); sCircle(dot[0], dot[1], 36); ctx.fillStyle = rgba(hot, 0.35); ctx.fill(); sCircle(dot[0], dot[1], 22); sFillStroke(hot, 6, ink); }

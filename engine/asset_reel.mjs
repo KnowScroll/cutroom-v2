@@ -23,7 +23,7 @@ import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
 import { orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
 import { missingFields, planStart, plainShot, repairCharts, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
-import { applyChartNote, chartKey, chartSentences, contradiction, flippedSimple, judgedRight, judgeInput, keptChart, readVerdicts, settleChart, simpleChart } from './chart_facts.mjs'; // #155: a declared chart is judged against the script and the facts
+import { applyChartNote, chartKey, chartSentences, contradiction, flippedSimple, judgedRight, judgeInput, keptChart, readVerdicts, settleChart, simpleChart, useTexts } from './chart_facts.mjs'; // #155: a declared chart is judged against the script and the facts
 
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
 const argv = process.argv.slice(2), flag = k => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
@@ -387,14 +387,18 @@ async function chartContradictions(shots, f) {
 // #176: a chart the judge refused (a false place, dot or movement, or an answer nobody could read twice) becomes its simple form, made by code from the same
 // axes and line: still, no dot, two marks and one sentence. The line alone is judged as one question; if that is false and the quote says so, the line is
 // turned over and asked again once; when the line cannot be confirmed either way there is no graph, since a wrong simple graph would still teach something false
-const SIMPLE_NOTE = 'it is a still picture the engine draws whole (the axes, the line, two marks and one sentence). Call h.chart(60, 330, 960, 560, lt - 0.1) and pass no options: nothing on it moves, there is no dot, and moved stays 0.';
+const SIMPLE_NOTE = 'it is a still picture the engine draws whole (the axes, the line, two marks and perhaps one sentence under it). Call h.chart(60, 330, 960, 560, lt - 0.1) and pass no options: nothing on it moves, there is no dot, and moved stays 0. Its card is taller than 560 px (up to 700): read its bottom from c.box.y1 and keep everything else below that.';
 async function simplify(s, i, why, shots, f) {
   const n = i + 1, src = chartSrc(shots, f, i), was = String(why).slice(0, 100), plain = reason => { plainShot(s); return `shot ${n}'s chart was refused (${was}) and ${reason}, so the thing itself is shown`; };
   const simple = simpleChart(s.chart); if (!simple) return plain('its line has no one clear way to build a simple chart on');
-  const keep = (chart, how) => { s.chart = chart; s.idea = `${s.idea || ''} The chart is a still picture drawn whole by h.chart: two marks on the line and one sentence. Nothing on it moves and it has no dot.`; return `shot ${n}'s chart was refused (${was}), so a simple chart is shown instead: ${how}`; };
-  const first = await judgeChart(simple, src);
-  if (judgedRight(first)) { RIGHT.add(JSON.stringify(simple)); return keep(simple, 'the line was judged right'); }
-  if (first.some(q => q.verdict === 'false')) {
+  const keep = (chart, how) => { s.chart = chart; s.idea = `${s.idea || ''} The chart is a still picture drawn whole by h.chart: two marks on the line and perhaps one sentence. Its card is taller than the box given (read c.box.y1). Nothing on it moves and it has no dot.`; return `shot ${n}'s chart was refused (${was}), so a simple chart is shown instead: ${how}`; };
+  // one call judges the line and, as separate claims, the model's own sentence and marks; a false text claim only means that text is not used
+  const first = await judgeChart(simple, src), line = first.filter(q => q.kind === 'curve');
+  if (!first.unreadable && line.some(q => q.verdict === 'true') && !line.some(q => q.verdict === 'false')) {
+    const u = useTexts(simple, first); RIGHT.add(JSON.stringify(u.chart));
+    return keep(u.chart, `the line was judged right; ${u.means ? 'the model\'s sentence was judged right and is used' : 'no sentence'}, ${u.marks ? 'the model\'s marks were judged right and are used' : 'the marks are the plain ones made by code'}`);
+  }
+  if (line.some(q => q.verdict === 'false')) {
     const turned = flippedSimple(simple); if (!turned) return plain('its line was judged false and cannot be turned');
     const second = await judgeChart(turned, src);
     if (judgedRight(second)) { RIGHT.add(JSON.stringify(turned)); return keep(turned, 'its line was judged false and turned the other way, which was judged right'); }
@@ -464,7 +468,7 @@ async function make(label, system, firstUser, validate, craftAsk, prevCode = nul
     if (old.ok) { log(`${label} rejected: no redraw passed every check (${tried}), so the note is not applied; the previous code still passes and is kept`); return { code: prevCode, preview: null, crafted: false }; }
     if (lastRunnable) ships();
     log(`${label}: no attempt passed every check; using the best one that runs (it failed: ${lastRunnable ? `${tried}; the previous code fails too: ${errs(old.errors)}` : `the previous code is kept and fails now: ${errs(old.errors)}`})`);
-    return { code: lastRunnable ? lastRunnable.code : prevCode, preview: null, crafted: false };
+    return { code: lastRunnable ? lastRunnable.code : prevCode, preview: null, crafted: false, errors: (lastRunnable || res).errors };
   }
   if (!code) return { code: lastRunnable?.code || null, preview: null, crafted: false, errors: (lastRunnable || res).errors };
   if (craftAsk && res.preview && !label.endsWith('-rev')) { // craft pass: the model looks at its own render and improves it (not on director revisions: the director's notes are that review)

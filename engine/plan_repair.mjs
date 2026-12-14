@@ -81,6 +81,7 @@ export function missingFields(p, story, { journey = false, view = false, charts 
   if (noStop || (journey && p.journey == null)) E.push(`${p.journey == null ? 'the top level has no "journey"' : 'no shot has a "stop"'}. Add them as in the example JSON${way ? `. At the top level: "journey": ${JSON.stringify(way.journey)}. In the shots: ${list((s, i) => `"stop": ${way.stops[i]}`)}` : ': "journey" lists the places of the steps in order ([] when there are none), and every shot has "stop", the number of its place (0 in the question, the puzzle, the picture and the answer)'}`);
   if (view && none('view')) { const v = storyViews(story); E.push(`no shot has a "view". Add to the shots: ${list((s, i) => `"view": "${v[i]}"`)}`); }
   const pic = story.findIndex(s => String(s.beat || '').toLowerCase() === 'picture'); if (charts && pic >= 0 && !shots[pic].chart) E.push(`shot ${pic + 1} is the "picture" beat and has no "chart": add one as in the example JSON, with names the script says`);
+  if (charts) shots.forEach((q, i) => { const c = q?.chart; if (c && typeof c === 'object' && (!String(c.means || '').trim() || !Array.isArray(c.marks) || c.marks.length !== 2)) E.push(`shot ${i + 1}'s chart has no "means" or no two "marks": add them as in the example JSON (one everyday sentence and a label for each end of the bottom axis)`); });
   const c = p.style?.palette; if (journey && obj(c) && !c.hero) E.push(`style.palette has no "hero": use these names with these values: ${JSON.stringify(wholePalette(c))}`);
   return E;
 }

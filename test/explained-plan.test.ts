@@ -43,6 +43,8 @@ const chart = (yName: string | undefined) => ({
   x: { name: 'OXYGEN', low: 'LOW', high: 'HIGH' },
   y: { ...(yName === undefined ? {} : { name: yName }), low: 'NONE', high: 'ALL' },
   lines: [{ shape: 's-curve', mid: 0.2 }],
+  means: 'The more oxygen, the more seats fill.',
+  marks: ['LITTLE OXYGEN: EMPTY', 'LOTS OF OXYGEN: FULL'],
 });
 const PLACES = ['track', 'lungs', 'blood', 'fibres', 'track'];
 const plan = (yName: string | undefined, carryScale: number) => ({
@@ -550,7 +552,7 @@ await test('chart: a wrong chart that stays wrong is swapped, and the swapped ch
 });
 
 // the simple chart: the same axes and line, still, no dot, two marks and one sentence made by code
-const assertSimple = (c: Chart | undefined) => {
+const assertSimple = (c: Chart | undefined, words?: { marks: string[]; says: string }) => {
   const s = c as unknown as {
     simple?: { marks: { label: string }[]; says: string };
     dot?: string;
@@ -561,12 +563,10 @@ const assertSimple = (c: Chart | undefined) => {
   assert.equal(s.x?.places, undefined);
   assert.deepEqual(
     s.simple.marks.map((m) => m.label),
-    ['EMPTY', 'FULL'],
+    words?.marks ?? ['LITTLE OXYGEN PRESSURE: EMPTY', 'LOTS OF OXYGEN PRESSURE: FULL'],
   );
-  assert.equal(
-    s.simple.says,
-    'AS OXYGEN PRESSURE GOES FROM LOW TO HIGH, SATURATION GOES FROM EMPTY TO FULL.',
-  );
+  assert.equal(s.simple.says, words?.says ?? ''); // never a "goes from ... to ..." sentence
+  assert.equal((s.simple as { candidate?: unknown }).candidate, undefined);
 };
 
 await test('chart #176: a dot that ends the wrong way (run 20261214-173809, shot 9) makes the chart its simple form, and the line is judged by itself', async () => {
@@ -605,13 +605,10 @@ await test('chart #176: a dot that ends the wrong way (run 20261214-173809, shot
   };
   assert.deepEqual(
     c.simple.marks.map((m) => m.label),
-    ['FULL', 'EMPTY'],
+    ['LITTLE OXYGEN PRESSURE: FULL', 'LOTS OF OXYGEN PRESSURE: EMPTY'], // turned over: the model's words were about the other way
     turned.log,
   );
-  assert.equal(
-    c.simple.says,
-    'AS OXYGEN PRESSURE GOES FROM LOW TO HIGH, SATURATION GOES FROM FULL TO EMPTY.',
-  );
+  assert.equal(c.simple.says, '');
   assert.match(
     turned.log,
     /its line was judged false and turned the other way, which was judged right/,
@@ -626,6 +623,42 @@ await test('chart #176: a dot that ends the wrong way (run 20261214-173809, shot
   ]);
   assert.equal(chartOf(none.saved), undefined, none.log);
   assert.match(none.log, /could not be confirmed either way, so the thing itself is shown/);
+});
+
+await test("chart #176: the simple chart shows the model's sentence and marks only when the judge calls each right; a false one never costs the chart", async () => {
+  const MARKS = ['LITTLE OXYGEN: NEARLY EMPTY', 'LOTS OF OXYGEN: NEARLY FULL'];
+  const run = (...v: ('true' | 'false')[]) =>
+    chartRun([
+      withChart(RIGHT),
+      verdicts('true', 'true', 'true', 'false'),
+      withChart(RIGHT),
+      verdicts(...v),
+    ]);
+  const all = await run('true', 'true', 'true', 'true');
+  assertSimple(chartOf(all.saved), {
+    marks: MARKS,
+    says: 'The more oxygen around, the fuller the haemoglobin gets.',
+  });
+  const asked = all.requests[3] ?? '';
+  assert.match(asked, /the line goes up toward FULL/); // the judge is told which way the line goes
+  assert.match(asked, /The sentence \\"The more oxygen around/);
+  assert.match(asked, /the label \\"LITTLE OXYGEN: NEARLY EMPTY\\" is put at the low end/);
+  assert.match(
+    all.log,
+    /sentence was judged right and is used.*marks were judged right and are used/,
+  );
+  // a false sentence: the marks stay, the sentence goes, the chart is still shown
+  assertSimple(chartOf((await run('true', 'false', 'true', 'true')).saved), {
+    marks: MARKS,
+    says: '',
+  });
+  // a false mark: both marks are the plain ones, the sentence stays
+  assertSimple(chartOf((await run('true', 'true', 'true', 'false')).saved), {
+    marks: ['LITTLE OXYGEN PRESSURE: EMPTY', 'LOTS OF OXYGEN PRESSURE: FULL'],
+    says: 'The more oxygen around, the fuller the haemoglobin gets.',
+  });
+  // nothing said about them: the plain form
+  assertSimple(chartOf((await run('true')).saved));
 });
 
 await test('chart #176: an answer nobody can read is asked for once more; unreadable twice, the chart goes like a false one', async () => {
