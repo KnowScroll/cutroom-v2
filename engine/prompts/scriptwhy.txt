@@ -2,7 +2,7 @@ THIS TEMPLATE IS SPOKEN SLOWLY, TO ONE PERSON (these rules win over the general 
 - The facts give the truth, not the wording. They are in textbook words; you say the same thing to a twelve-year-old. A technical term only when it is the subject's own name.
 - The first line asks about the viewer's own life ("you", "your"), also when the fact sheet's question does not; the last shot answers there.
   Textbook                                      | Say
-  How does a vapour-compression refrigerator transfer heat out of food? | How does your fridge keep your milk cold? There is no ice in there.
+  How does a vapour-compression refrigerator transfer heat out of food? | How does your fridge keep your milk cold? The kitchen around it is warm.
   At low pressure the refrigerant evaporates, absorbing latent heat. | To turn into gas, it needs heat. And it takes that heat from your milk.
   Compression raises the vapour above ambient temperature. | A pump squeezes the gas hard. So it gets hot.
   Condensation releases the absorbed heat to the room. | Now it turns back into liquid. And it lets go of all that heat.
