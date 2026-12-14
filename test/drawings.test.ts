@@ -134,7 +134,7 @@ await test('the copy line of the template: two numbers said one after the other 
 
 await test('h.heights: four ordinary names do not touch, and a ratio over 60 is refused with the way out', async () => {
   const four = ['Apple', 'Orange juice', 'Fruit yoghurt', 'Can of cola'].map(
-    (n, i) => `{name: '${n}', value: ${19 + i * 5}, unit: 'g', color: '#2f7fe8'}`,
+    (n, i) => `{name: '${n}', value: ${String(19 + i * 5)}, unit: 'g', color: '#2f7fe8'}`,
   );
   const ok = await validateShot(stage, {
     code: draw(`h.heights([${four.join(',')}], {lt});`),
