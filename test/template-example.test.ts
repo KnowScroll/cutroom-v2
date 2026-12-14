@@ -18,6 +18,9 @@ const list = (s?: string) =>
     .split(',')
     .map((x) => x.trim().toLowerCase())
     .filter(Boolean);
+// the texts of an example that no other step may hold: each asset's description and the shot's idea (ids are ordinary words)
+const leaks = (prompt: string, ex: NonNullable<ReturnType<typeof templateExample>>) =>
+  [...[ex.asset].flat().map((a) => a.description), ex.shot.idea].filter((t) => prompt.includes(t));
 // the engine's ADDS() (asset_reel.mjs) for a template file
 function onOf(name: string) {
   const own = sectionsOf(read(`templates/${name}.md`));
@@ -108,18 +111,21 @@ await test("the plan prompt shows the template's own example, with its short not
 
 await test("every step's request builds for every template, and the example reaches no step as prose", () => {
   for (const n of NAMES) {
-    const { on, own } = onOf(n);
+    const { on } = onOf(n);
     for (const s of STEPS)
       assert.doesNotThrow(() => promptFor(s, read(`engine/prompts/${s}.txt`), on), `${n} ${s}`);
-    if (own.get('example'))
+    if (on.example)
       for (const s of STEPS.filter((x) => x !== 'plan'))
-        assert.ok(
-          !promptFor(s, read(`engine/prompts/${s}.txt`), on).includes(
-            [on.example?.asset].flat()[0]?.id ?? '',
-          ),
+        assert.deepEqual(
+          leaks(promptFor(s, read(`engine/prompts/${s}.txt`), on), on.example),
+          [],
           `${n} ${s}`,
         );
   }
+  // the check can fail: a page that holds an example's text is found
+  const ex = onOf('kurzgesagt').on.example;
+  assert.ok(ex);
+  assert.equal(leaks(`x ${ex.shot.idea} y`, ex).length, 1);
   for (const f of ['engine/asset_reel.mjs', 'engine/writer.mjs'])
     assert.doesNotMatch(read(f), /guide\([^)]*'example'/, f);
   assert.ok(!(PATCHABLE_SECTIONS as readonly string[]).includes('example'));
