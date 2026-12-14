@@ -2,17 +2,21 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
+import { withoutGraph } from '../engine/plan_checks.mjs';
+import { baseFor } from '../engine/prompt_example.mjs';
 import { sectionsOf } from '../src/templates.ts';
 
 // Slice 2 of the all-template rollout (#158): the shared rules in templates/_base.md and the review's fix order.
 const root = path.join(import.meta.dirname, '..');
 const read = (...p: string[]) => readFile(path.join(root, ...p), 'utf8');
 
-const ONE_AT_A_TIME = 'One thing is revealed at a time: the thing first, then its label';
-const SEPARATE_AREAS = 'Text and things have separate areas';
+const ONE_AT_A_TIME = 'Show one new thing at a time: the thing first, then its label.';
+const SEPARATE_AREAS =
+  'Text and things have separate areas: a label or number has its own clear space';
 const TEMPLATE_WINS =
-  /Where the template's own (timing|layout) says otherwise, the template wins\./;
-const ORDER = /layout[^.]*\bthen text\b[^.]*\bthen contrast\b[^.]*\bthen finish\b/;
+  /Where the template(?:'s own timing differs| places text differently), the template wins\./;
+const ORDER =
+  /what is wrong \([^)]*\), then layout \([^)]*\), then text \(readable\), then contrast[^.]*, then finish \(craft, motion\)/;
 
 // The sections each step reads, from the guide(...) calls of engine/asset_reel.mjs and engine/writer.mjs.
 const STEPS: Record<string, string[]> = {
@@ -41,10 +45,29 @@ async function templates(): Promise<{ name: string; text: string; retired: boole
   );
 }
 
-// What a step is given from the template directions: per section the base text, then the template's (engine guide()).
+// The engine's guide(): baseFor(k, base, on) (the template's swaps), withoutGraph when charts are explained, then the template's own.
+function checksOf(own: Map<string, string>): Record<string, string> {
+  const o: Record<string, string> = {};
+  for (const l of (own.get('checks') ?? '').split(/\r?\n/)) {
+    const m = /^\s*-?\s*([a-z ]+?)\s*:\s*(.+?)\s*$/i.exec(l);
+    if (m?.[1] !== undefined && m[2] !== undefined) o[m[1].toLowerCase()] = m[2];
+  }
+  return o;
+}
 function guide(base: Map<string, string>, own: Map<string, string>, step: string): string {
+  const c = checksOf(own);
+  const on = {
+    onewhy: (c['story'] ?? '').toLowerCase() === 'one why',
+    journey: (c['journey'] ?? '').toLowerCase() === 'strip',
+    charts: (c['charts'] ?? '').toLowerCase() === 'explained',
+    view: Boolean(c['close hero width']),
+    ink: c['drawing'] === 'ink',
+  };
   return (STEPS[step] ?? [])
-    .map((k) => [base.get(k), own.get(k)].filter(Boolean).join('\n\n'))
+    .map((k) => {
+      const b = baseFor(k, base.get(k) ?? '', on);
+      return [on.charts && b ? withoutGraph(b) : b, own.get(k)].filter(Boolean).join('\n\n');
+    })
     .join('\n\n');
 }
 
@@ -94,22 +117,23 @@ await test('breakdown-explainer keeps its own stricter wording and says it wins'
 });
 
 await test('the story templates keep their own timing and layout', async () => {
-  for (const name of [
-    'comic-story',
-    'countryball-map-story',
-    'low-poly',
-    'toon3d-story-2d',
-    'toon3d-story',
-  ]) {
-    const t = (await templates()).find((x) => x.name === name);
+  const OWN: Record<string, [string, RegExp]> = {
+    'comic-story': ['motion', /anticipation before every big move/],
+    'countryball-map-story': ['motion', /Things pop on the word that names them/],
+    'low-poly': ['motion', /Calm and slow everywhere/],
+    'toon3d-story-2d': ['motion', /Sitcom timing: holds, then snaps/],
+    'toon3d-story': ['motion', /Sitcom timing: holds, then snaps/],
+  };
+  const all = await templates();
+  for (const [name, [section, says]] of Object.entries(OWN)) {
+    const t = all.find((x) => x.name === name);
     assert.ok(t && !t.retired, name);
     assert.doesNotMatch(
       t.text,
-      /One thing is revealed at a time|Text and things have separate areas/,
+      /Show one new thing at a time|Text and things have separate areas/,
       name,
     );
-    const own = sectionsOf(t.text);
-    for (const k of ['motion', 'shots']) assert.ok((own.get(k) ?? '').length > 200, `${name} ${k}`);
+    assert.match(sectionsOf(t.text).get(section) ?? '', says, name);
   }
 });
 
@@ -132,8 +156,11 @@ await test('the review and the director fix layout, text, contrast, finish, in t
   ] as const) {
     assert.equal(text.match(new RegExp(ORDER.source, 'g'))?.length, 1, name);
     assert.doesNotMatch(text, /the most important first/, name);
+    assert.match(text, /DIRECTOR section gives its own order/, name);
   }
-  assert.match(review, /Must_fix before polish, then in that order\./);
+  assert.match(review, /Every must_fix comes before any polish\./);
+  assert.match(review, /it changes no score, no severity and no approval/);
+  assert.match(review, /Where the template's DIRECTOR section gives its own order, use that one\./);
   assert.match(review, /at most 6 fixes in all \(at most 5 shots and 4 assets\)/);
   assert.match(director, /Flag at most 5 shots and 4 assets per round\./);
 });

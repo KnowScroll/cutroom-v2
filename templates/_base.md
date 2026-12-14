@@ -45,7 +45,7 @@ the art direction and the storyboard to that finished script. A template's "## p
 - Secondary motion: attached things keep moving after the main move (antenna wobble, cloth flap, suspension bounce).
 - Speed reads through motion lines, slight stretch in the direction of travel, and blur trails (draw the object 3 to 5 times behind itself with falling opacity).
 - Hold every payoff (a number, a reveal, a punchline) still and readable for at least 0.8 s.
-- One thing is revealed at a time: the thing first, then its label; never a thing and its label, or two things, on the same beat. Where the template's own timing says otherwise, the template wins.
+- Show one new thing at a time: the thing first, then its label. What is there when the shot opens may stand together. Where the template's own timing differs, the template wins.
 
 ## assets
 - Silhouette first: a big, simple, instantly readable outer shape. Then add detail inside it.
@@ -67,7 +67,7 @@ the art direction and the storyboard to that finished script. A template's "## p
 - Keep the bottom 450 px (y > 1470) free of important action: captions live there.
 - Avoid big empty areas: if half the frame has nothing in it, the subject is too small or badly placed. The band between the subject and the caption (y 1100 to 1440) must not be empty: move the subject down or scale it up.
 - Keep all text between y 180 and 1440 (the top is covered by phone UI, the bottom by captions).
-- Text and things have separate areas: each label or number sits in its own box beside, above or below the thing it names, never over it. Where the template's own layout says otherwise, the template wins.
+- Text and things have separate areas: a label or number has its own clear space beside, above or below the thing it names and never hides it. Writing that belongs on a thing stays on it: a name on a map, a number on a dial, a word on a sign or a paper. Where the template places text differently, the template wins.
 - A number that changes over time is a line graph drawn with h.graph, its count following the tip; a journey from one place to another is a route drawn with h.route. Never draw these by hand.
 - Every label: set the font, measure the text with ctx.measureText, draw the panel sized to the text plus 20 to 28 px padding on each side, THEN draw the text centred on it in a light colour. Never a panel without its text, never text spilling out of its panel, never text on a panel of similar colour.
 - Glows and highlights hug their shape: draw copies of the same shape scaled 1.05 to 1.15 around that shape's own centre (translate to its centre, scale, translate back). Never stretched streaks or blobs that leave the shape.
