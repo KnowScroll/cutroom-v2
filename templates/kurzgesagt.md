@@ -69,10 +69,10 @@ A flat-vector science and scale explainer in a Kurzgesagt-like look: every objec
     "states": [{"glow": 1}, {"glow": 0.7}]
   },
   "shot": {
-    "idea": "VIEW: side by side\nTHINGS: giraffe R 260 at (540, 1000)\nTAGS: giraffe 'Giraffe'\nOn the word 'giraffe' (line 0) the giraffe slides in from the right with a spring, 760 px off its place and turned 40 degrees, both unwinding, and lands as its name tag pops above it. Its dotted measuring line then draws itself under it in 0.4 s and ends on the word 'tall'; there is no number tag yet, because the number is the question. Its halo breathes. Everything holds still and readable to the cut.",
+    "idea": "VIEW: alone\nTHINGS: giraffe R 260 at (540, 1000)\nTAGS: giraffe 'Giraffe'\nOn the word 'giraffe' (line 0) the giraffe pops in place, scale 0 to 1 with a spring, and its name tag pops 0.3 s after it lands. On the cue word 'tall' in the second sentence (line 1) its dotted measuring line draws itself under it in 0.4 s. There is no number tag, because the number is the question. Its halo breathes. Everything holds still and readable to the cut.",
     "background": "space",
     "uses": ["giraffe"],
-    "demo": {"how": "the giraffe appears alone and big with a measuring line under it but no number, so the viewer wants the number", "start": "empty star field", "end": "the giraffe at the stage centre, R 260, with its name tag and its measuring line"},
+    "demo": {"how": "the giraffe pops in alone and big and a measuring line draws under it with no number, so the viewer wants the number", "start": "empty star field", "end": "the giraffe at the stage centre, R 260, with its name tag and its measuring line"},
     "carry": [{"thing": "giraffe", "x": 540, "y": 1000, "scale": 0.96, "look": {"glow": 1}}],
     "sfx": []
   }
