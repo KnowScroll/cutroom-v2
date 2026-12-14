@@ -17,7 +17,7 @@ export function swapText(name, text, pairs) {
   return text;
 }
 
-const CHART = '{"x": {"name": "STEAM IN THE CHANNEL", "low": "NONE", "high": "FULL", "places": [{"name": "SWITCH", "at": 0.25}, {"name": "DISC", "at": 0.75}]}, "y": {"name": "HOW FAR IT BENDS", "low": "FLAT", "high": "BENT"}, "lines": [{"name": "", "shape": "s-curve", "mid": 0.5}], "dot": "the disc"}';
+const CHART = '{"x": {"name": "STEAM IN THE CHANNEL", "low": "NONE", "high": "FULL", "places": [{"name": "DISC", "at": 0.75}, {"name": "SWITCH", "at": 0.25}]}, "y": {"name": "HOW FAR IT BENDS", "low": "FLAT", "high": "BENT"}, "lines": [{"name": "", "shape": "s-curve", "mid": 0.5}], "dot": "the disc"}';
 const PALETTE = '"palette": {"hero": "#3f46c8", "hero2": "#5b7cf0", "follow": "#ffc61a", "other": "#158a78", "strong": "#c8321f", "ink": "#1d1a4a", "paper": "#fffaf0"},';
 
 const PLAN = on => [
@@ -32,8 +32,8 @@ const PLAN = on => [
     ['- Art direction: pick ONE distinctive...', '- Art direction: the template gives the art style, the palette and the font. Describe this topic in them; never choose another style.'],
     ['(tools, icons, particles, arrows, labels)', '(the traveller, arrows, tags)'],
   ] : []),
-  ...(on.journey ? [['"cast": { "<every speaker id...', '  "cast": {},   (a narrator only; another speaker is "<speaker id>": {"asset": "<asset id>"})\n  "journey": ["SWITCH", "DISC"],']] : []),
-  ...(on.journey || on.view || on.charts ? [['"background": "<background name>",', `"background": "<background name>",${on.journey ? '\n      "stop": 1,' : ''}${on.view ? '\n      "view": "middle",' : ''}${on.charts ? `\n      "chart": null,   (in the one "picture" shot instead: ${CHART})` : ''}`]] : []),
+  ...(on.journey ? [['"cast": { "<every speaker id...', '  "cast": {},   (a narrator only; another speaker is "<speaker id>": {"asset": "<asset id>"})\n  "journey": ["DISC", "SWITCH"],']] : []),
+  ...(on.journey || on.view || on.charts ? [['"background": "<background name>",', `"background": "<background name>",${on.journey ? '\n      "stop": 1,' : ''}${on.view ? '\n      "view": "middle",' : ''}${on.charts ? `\n      "chart": null,   (in the one "picture" shot instead: ${CHART}; "at" says how much of the bottom axis is in that place, never the order of the visit: the first stop, DISC, has the most steam, so it stands on the RIGHT; "dot" is the subject itself)` : ''}`]] : []),
 ];
 const SPINE = on => [
   ['"question": "the question the hook opens...', '  "question": "How does your kettle know when to stop?",   (the request\'s subject asked about the viewer\'s own life: "you" or "your", under 14 words, words a twelve-year-old uses; never the request\'s title)'],

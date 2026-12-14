@@ -215,7 +215,7 @@ function repairCarry(p, { beats, lines, checks, labels, small }) {
 }
 
 // a chart's small slips: an unmarked end, a place off the axis or on top of another, one place too many
-function repairCharts(p) {
+export function repairCharts(p) {
   const log = [];
   (shotsOf(p) || []).forEach((s, i) => {
     const c = s.chart; if (c == null) return; if (!obj(c)) { if (!c) delete s.chart; return; } if (!Object.keys(c).length) { delete s.chart; return; }
@@ -225,6 +225,8 @@ function repairCharts(p) {
       for (const q of was) { const at = Math.max(0.1, Math.min(0.9, +q.at)); if (kept.length < 3 && kept.every(o => Math.abs(o.at - at) >= 0.3)) kept.push({ ...q, at }); else log.push(`shot ${i + 1}'s chart: the place "${q.name}" is too near another, taken out`); }
       c.x.places = kept;
     }
+    // #155: the dot on the chart is the subject itself (the haemoglobin), not what it carries ("the oxygen"): its legend names the subject
+    const sub = text(p?.subject?.name); if (text(c.dot) && sub && sub.split(/\s+/).length <= 2 && sub.length <= 14 && text(c.dot).toLowerCase() !== sub.toLowerCase()) { log.push(`shot ${i + 1}'s chart: the dot's legend was "${c.dot}", now the subject "${sub}"`); c.dot = sub; }
   });
   return log;
 }
@@ -238,6 +240,8 @@ export function repairPlan(p, story, { journey = false, charts = false, view = f
     ...(journey || view ? repairCarry(p, { beats, lines, checks, labels, small: journey }) : [])];
 }
 
+// a shot whose chart is taken out shows the thing itself instead
+export function plainShot(s) { delete s.chart; s.idea = `Show the thing itself doing what the lines say${s.demo?.end ? `, until: ${s.demo.end}` : ''}. Pictures of the thing only, no drawn axes.`; }
 // the last word on a plan whose only problems are the way, a chart or a view, after they were asked for once: a way that does not hold goes
 // without its strip; a chart whose words the Reel does not say keeps them; a chart that cannot be drawn, or one too many, is taken out;
 // the views are set to ones that hold, and nothing is carried over a cut between two sizes. story, checks, labels: as for repairPlan
@@ -246,7 +250,7 @@ export function settlePlan(p, { journey = false, charts = false, said = [], fact
   if (journey) { const E = journeyErrors(p, said); if (E.length) { log.push(`the way does not hold (${E[0]}), so this Reel has no strip`); p.journey = []; shots.forEach(s => { s.stop = 0; }); } }
   if (charts) {
     let n = 0;
-    const plain = (s, i, why) => { delete s.chart; s.idea = `Show the thing itself doing what the lines say${s.demo?.end ? `, until: ${s.demo.end}` : ''}. Pictures of the thing only, no drawn axes.`; log.push(`shot ${i + 1}: ${why}, so the thing itself is shown`); };
+    const plain = (s, i, why) => { plainShot(s); log.push(`shot ${i + 1}: ${why}, so the thing itself is shown`); };
     shots.forEach((s, i) => {
       const E = chartErrors([s], { lines: said, facts, max: 1 }); if (s.chart && n >= max) { plain(s, i, 'one chart too many'); return; }
       if (E.some(e => !/ uses the words? /.test(e))) plain(s, i, `its chart cannot be drawn (${E.find(e => !/ uses the words? /.test(e))})`); else if (s.chart) n++;

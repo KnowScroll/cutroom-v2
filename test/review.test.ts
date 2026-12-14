@@ -803,3 +803,115 @@ await test('null or blank optional fields are absent, never a refusal (#129)', a
   assert.equal(r.review.template_patch, undefined);
   assert.equal(r.review.notes.lines?.['1']?.[0]?.tone, undefined);
 });
+
+// #155: a shot that declares a chart is reviewed with the plain sentences the chart says, and the review may correct the declaration
+await test('a chart is reviewed as sentences beside its shot; the rule and the correction notes appear only for a cut with a chart', async () => {
+  const none = await review([answer(approved)]);
+  assert.doesNotMatch(none.bodies[0]?.system ?? '', /Charts: a shot that declares a chart/);
+  assert.doesNotMatch(
+    packet(none.bodies[0] as z.infer<typeof Body>)
+      .map((b) => b.text ?? '')
+      .join('\n'),
+    /The chart this shot declares says/,
+  );
+
+  const file = path.join(cut.dir, 'plan.json');
+  const was = await readFile(file, 'utf8');
+  const plan = JSON.parse(was) as { shots: object[] };
+  const chart = {
+    x: {
+      name: 'OXYGEN PRESSURE',
+      low: 'LOW',
+      high: 'HIGH',
+      places: [
+        { name: 'LUNGS', at: 0.25 },
+        { name: 'LEGS', at: 0.75 },
+      ],
+    },
+    y: { name: 'SATURATION', low: 'EMPTY', high: 'FULL' },
+    lines: [{ name: '', shape: 's-curve', mid: 0.5 }],
+    dot: 'haemoglobin',
+  };
+  plan.shots[1] = { ...plan.shots[1], chart };
+  await writeFile(file, JSON.stringify(plan));
+  try {
+    const fix = {
+      ...valid,
+      approve: false,
+      fact_errors: [
+        'shot 2, 0.1 s: On the chart, LEGS is nearer HIGH than LUNGS is; true: the lungs have the high pressure',
+      ],
+      notes: {
+        charts: {
+          '2': {
+            x: {
+              places: [
+                { name: 'LUNGS', at: 0.75 },
+                { name: 'LEGS', at: 0.25 },
+              ],
+            },
+          },
+        },
+      },
+      template_patch: [],
+    };
+    const { result, bodies } = await review([answer(fix)]);
+    const r = ok(result);
+    const body = bodies[0] as z.infer<typeof Body>;
+    const text = packet(body)
+      .map((b) => b.text ?? '')
+      .join('\n');
+    assert.match(
+      text,
+      /The chart this shot declares says .*:\n1\. On the chart, LEGS is nearer HIGH than LUNGS is \(/,
+    );
+    assert.match(text, /the line stands nearer EMPTY at LUNGS than at LEGS/);
+    assert.match(body.system, /Charts: a shot that declares a chart/);
+    assert.match(body.system, /"charts" goes inside "notes"/);
+    assert.deepEqual(r.review.notes.charts?.['2']?.x?.places?.[0], { name: 'LUNGS', at: 0.75 });
+    // a chart correction is a note: it blocks approval like any note not marked polish
+    assert.deepEqual(mustFixNotes(r.review), ['chart 2']);
+  } finally {
+    await writeFile(file, was);
+  }
+});
+
+// #155: a chart note that is badly written never fails the review or costs a second call: it is dropped alone, the rest stays
+await test('chart notes written loosely are read as meant; a bad one is dropped alone, never refusing the review', async () => {
+  const note = { x: { places: [{ name: 'LUNGS', at: '0.75' }, { name: 'LEGS', at: 0.25 }] }, dot: null }; // prettier-ignore
+  const sent = (charts: unknown, severity: Record<string, string> = {}) => ({
+    ...valid,
+    approve: false,
+    notes: { shots: { '1': 'Move the title up.' }, charts },
+    severity: { 'shot 1': 'polish', ...severity },
+    template_patch: [],
+  });
+  // the severity key is read as the shot and lines keys are: "Chart 2", "charts 2", "chart_2"
+  for (const key of ['Chart 2', 'charts 2', 'chart_2']) {
+    const r = ok((await review([answer(sent({ '2': note }, { [key]: 'polish' }))])).result);
+    assert.deepEqual(r.review.severity, { 'shot 1': 'polish', 'chart 2': 'polish' }, key);
+    // coerced: "at": "0.75" is the number, "dot": null is no dot
+    assert.deepEqual(r.review.notes.charts, { '2': { x: { places: [{ name: 'LUNGS', at: 0.75 }, { name: 'LEGS', at: 0.25 }] } } }, key); // prettier-ignore
+  }
+  // each of these is one call (a second answer would be asked for if the review were refused, and the fake has none)
+  for (const charts of [
+    null,
+    'nonsense',
+    { '2': null },
+    { '2': { dot: null } },
+    { '2': { x: { places: [{ name: 'LUNGS' }] } } }, // a place with no number spoils the note
+    { '9': { dot: 'haemoglobin' } }, // a shot the cut does not have
+  ]) {
+    const { result, bodies } = await review([
+      answer(sent(charts, { 'chart 2': 'must_fix', 'chart 9': 'must_fix' })),
+    ]);
+    const r = ok(result);
+    assert.equal(bodies.length, 1, JSON.stringify(charts));
+    assert.equal(r.review.notes.charts, undefined, JSON.stringify(charts));
+    assert.deepEqual(r.review.notes.shots, { '1': 'Move the title up.' });
+    assert.deepEqual(r.review.severity, { 'shot 1': 'polish' }); // the dropped note's severity goes with it
+  }
+  // the good note stays beside the bad one, and a corrected curve shape is taken
+  const mixed = ok((await review([answer(sent({ '2': { lines: [{ shape: 'fall' }, { shape: 'wavy' }] }, '1': null, '9': { dot: 'x' } }))])).result); // prettier-ignore
+  assert.deepEqual(mixed.review.notes.charts, { '2': { lines: [{ shape: 'fall' }, {}] } });
+});

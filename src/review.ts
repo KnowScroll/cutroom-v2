@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
+import { chartSentences } from '../engine/chart_facts.mjs';
+import { CHART_SHAPES } from '../engine/plan_checks.mjs';
 import type { CutResult } from './engine.ts';
 import type { ContentBlock, M3Request, M3Result, Message } from './minimax.ts';
 import {
@@ -17,6 +19,7 @@ import {
 import { sectionsOf } from './templates.ts';
 
 const PROMPT_FILE = new URL('./prompts/review.txt', import.meta.url);
+const CHART_PROMPT_FILE = new URL('./prompts/review-chart.txt', import.meta.url);
 
 // The engine's guide(...SECTIONS) order (engine/asset_reel.mjs), the sections fastreel's director is given.
 const SECTIONS = [
@@ -58,7 +61,9 @@ const PlanJson = z.object({
     })
     .optional(),
   assets: z.array(z.object({ id: z.string() })),
-  shots: z.array(z.object({ point: z.string().optional(), idea: z.string() })),
+  shots: z.array(
+    z.object({ point: z.string().optional(), idea: z.string(), chart: z.unknown().optional() }),
+  ),
 });
 
 const Line = z.object({
@@ -336,7 +341,7 @@ function normaliseSeverity(raw: unknown): unknown {
   const assetIds = Object.keys(notes.assets ?? {});
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(sev)) {
-    const m = /^\s*(shots?|lines?|assets?)[\s_:-]*(.+?)\s*$/i.exec(key);
+    const m = /^\s*(shots?|lines?|assets?|charts?)[\s_:-]*(.+?)\s*$/i.exec(key);
     let name = key;
     if (m !== null) {
       const kind = (m[1] ?? '').toLowerCase().replace(/s$/, '');
@@ -357,6 +362,85 @@ function normaliseSeverity(raw: unknown): unknown {
     out[name] = out[name] === 'must_fix' || level === 'must_fix' ? 'must_fix' : level;
   }
   return { ...obj, severity: out };
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v);
+const word = (v: unknown): string | undefined =>
+  typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
+const real = (v: unknown): number | undefined => {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? n : undefined;
+};
+
+/**
+ * One chart note as far as it can be used (#155): numbers written as text are numbers, a blank or null field is absent, a
+ * line takes only a named shape. A place without a name or a number spoils the note (half a list of places would move the
+ * dot to the wrong place); a note that says nothing usable is no note.
+ */
+function chartNote(raw: unknown): Record<string, unknown> | undefined {
+  if (!isObj(raw)) return undefined;
+  const out: Record<string, unknown> = {};
+  for (const axis of ['x', 'y']) {
+    const a = raw[axis];
+    if (!isObj(a)) continue;
+    const o: Record<string, unknown> = {};
+    for (const f of ['name', 'low', 'high']) {
+      const v = word(a[f]);
+      if (v !== undefined) o[f] = v;
+    }
+    if (axis === 'x' && Array.isArray(a.places)) {
+      const at = a.places.map((p) =>
+        isObj(p) && word(p.name) !== undefined && real(p.at) !== undefined
+          ? { name: word(p.name), at: real(p.at) }
+          : null,
+      );
+      if (at.length === 0 || at.some((p) => p === null)) return undefined;
+      o.places = at;
+    }
+    if (Object.keys(o).length > 0) out[axis] = o;
+  }
+  const dot = word(raw.dot);
+  if (dot !== undefined) out.dot = dot;
+  if (Array.isArray(raw.lines)) {
+    const lines = raw.lines.map((l) =>
+      isObj(l) && CHART_SHAPES.includes(word(l.shape) ?? '') ? { shape: word(l.shape) } : {},
+    );
+    if (lines.some((l) => 'shape' in l)) out.lines = lines;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * The charts of the notes, cleaned (#155): "charts" null or not a map, a key that is no shot of this cut, a note that is null
+ * or unusable: each is dropped alone (the review is never refused, never asked again, for a chart note). The severity of a
+ * dropped note goes with it. Keys may be "2", "shot 2" or "chart 2".
+ */
+function cleanCharts(raw: unknown, shots: number): unknown {
+  if (!isObj(raw) || !isObj(raw.notes) || !('charts' in raw.notes)) return raw;
+  const charts: Record<string, unknown> = {};
+  if (isObj(raw.notes.charts)) {
+    for (const [key, note] of Object.entries(raw.notes.charts)) {
+      const m = /^\s*(?:shots?|charts?)?[\s_:-]*(\d+)\s*$/i.exec(key);
+      const n = m === null ? 0 : Number(m[1]);
+      const clean = chartNote(note);
+      if (n >= 1 && n <= shots && clean !== undefined) charts[String(n)] = clean;
+    }
+  }
+  const notes = { ...raw.notes };
+  delete notes.charts;
+  const severity = isObj(raw.severity)
+    ? Object.fromEntries(
+        Object.entries(raw.severity).filter(
+          ([k]) => !/^chart /.test(k) || k.slice(6).trim() in charts,
+        ),
+      )
+    : raw.severity;
+  return {
+    ...raw,
+    notes: Object.keys(charts).length > 0 ? { ...notes, charts } : notes,
+    ...(raw.severity === undefined ? {} : { severity }),
+  };
 }
 
 /** What a template patch gets when the review gave no reason (#129): a missing reason never costs the entry. */
@@ -411,7 +495,7 @@ function sortPatches(raw: readonly unknown[]): { usable: unknown[]; unusable: Un
  * template patch (D26, #129). A single entry sent as an object is read as a list of one.
  */
 function readAnswer(json: string, shots: number, assetIds: readonly string[]): Review {
-  const raw = normaliseSeverity(parseJson(json));
+  const raw = cleanCharts(normaliseSeverity(parseJson(json)), shots);
   let input = raw;
   if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
     const obj: Record<string, unknown> = { ...raw };
@@ -439,7 +523,11 @@ function readAnswer(json: string, shots: number, assetIds: readonly string[]): R
   }
   const review = Review.parse(input);
   const { lines = {}, shots: shotNotes = {}, assets = {} } = review.notes;
-  for (const k of [...Object.keys(lines), ...Object.keys(shotNotes)]) {
+  for (const k of [
+    ...Object.keys(lines),
+    ...Object.keys(shotNotes),
+    ...Object.keys(review.notes.charts ?? {}),
+  ]) {
     if (!/^\d+$/.test(k) || Number(k) < 1 || Number(k) > shots) {
       throw new Error(`notes name shot "${k}", but the shots are 1 to ${String(shots)}`);
     }
@@ -557,10 +645,15 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       .map((l) => `${l.who}: "${l.text}" (${l.start.toFixed(1)}-${l.end.toFixed(1)} s)`)
       .join(' | ');
     const at = frames.map((f) => `${f.t.toFixed(2)} s (${f.label})`).join(', ');
+    const said = chartSentences(p.chart);
+    const chartText =
+      said.length > 0
+        ? `\nThe chart this shot declares says (judge it against the fact sheet and the lines, see Charts):\n${said.map((t, k) => `${String(k + 1)}. ${t}`).join('\n')}`
+        : '';
     content.push(
       {
         type: 'text',
-        text: `Shot ${String(i + 1)} (${s.dur.toFixed(1)} s, ${s.start.toFixed(1)}-${(s.start + s.dur).toFixed(1)} s of the reel).${p.point ? ` Point: ${p.point}` : ''} Plan storyboard (what the plan asked for; it may be outdated, judge the frames): ${p.idea}\nLines (times from the shot's start): ${lines}\nThis shot has ${cue}. ${String(frames.length)} separate vertical frames, left to right, at ${at}:`,
+        text: `Shot ${String(i + 1)} (${s.dur.toFixed(1)} s, ${s.start.toFixed(1)}-${(s.start + s.dur).toFixed(1)} s of the reel).${p.point ? ` Point: ${p.point}` : ''} Plan storyboard (what the plan asked for; it may be outdated, judge the frames): ${p.idea}${chartText}\nLines (times from the shot's start): ${lines}\nThis shot has ${cue}. ${String(frames.length)} separate vertical frames, left to right, at ${at}:`,
       },
       await jpeg(file),
       {
@@ -605,7 +698,10 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
     ].join('\n\n'),
   });
 
-  const system = `${(await readFile(PROMPT_FILE, 'utf8')).trim()}\n\nJudge the cut against the template it was made with:\n\n${await templateGuide(input.templatesDir, input.template)}${await referenceBlock(cut.workDir)}`;
+  const charts = plan.shots.some((s) => chartSentences(s.chart).length > 0)
+    ? `\n\n${(await readFile(CHART_PROMPT_FILE, 'utf8')).trim()}`
+    : '';
+  const system = `${(await readFile(PROMPT_FILE, 'utf8')).trim()}${charts}\n\nJudge the cut against the template it was made with:\n\n${await templateGuide(input.templatesDir, input.template)}${await referenceBlock(cut.workDir)}`;
   const blocking = input.gates.filter((g) => g.mode === 'block' && !g.pass).map(gateLine);
   const messages: Message[] = [{ role: 'user', content }];
   const calls: HarnessCall[] = [];

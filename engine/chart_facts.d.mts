@@ -1,0 +1,44 @@
+// Types for what src/ and test/ import from engine/chart_facts.mjs (engine/ is plain JavaScript and tsconfig has no allowJs).
+import type { Chart, ChartLine } from './plan_checks.mjs';
+
+export interface ChartClaim {
+  kind: 'x' | 'y' | 'curve';
+  text: string;
+}
+export interface ChartCheck {
+  n: number;
+  kind: 'x' | 'y' | 'curve';
+  sentence: string;
+  verdict: 'true' | 'false' | 'unknown';
+  quote: string;
+  say: string;
+  was?: string;
+}
+export type Settled =
+  | { action: 'keep'; chart: Chart }
+  | { action: 'swap'; chart: Chart; wrong: ChartCheck[] }
+  | { action: 'drop'; chart: null; wrong: ChartCheck[] };
+export function directionOf(line: ChartLine | undefined): 'up' | 'down' | 'hump' | null;
+export function chartClaims(chart: unknown): ChartClaim[];
+/** The plain sentences a declared chart says; the reviewer reads the same ones. */
+export function chartSentences(chart: unknown): string[];
+export function swappedPlaces(chart: Chart): Chart | null;
+export function readVerdicts(
+  raw: unknown,
+  claims: ChartClaim[],
+  src?: { lines?: string[]; facts?: string[] },
+): ChartCheck[];
+export function judgedRight(checks: ChartCheck[]): boolean;
+export function settleChart(chart: Chart, checks: ChartCheck[], tried?: Set<string>): Settled;
+export function contradiction(shot: number, chart: Chart, checks: ChartCheck[]): string;
+export function judgeInput(
+  chart: Chart,
+  src?: { lines?: string[]; facts?: string[] },
+): { claims: ChartClaim[]; user: string };
+export function chartKey(shotLines: string[], facts: string[]): string;
+export function keptChart(
+  saved: unknown,
+  shots: { lines?: { text: string }[] }[],
+  facts: string[],
+): { shot: number; key: string; chart: Chart } | null;
+export function applyChartNote(chart: Chart, note: unknown): Chart | null;

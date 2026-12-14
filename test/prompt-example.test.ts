@@ -54,7 +54,22 @@ await test('the plan example holds every field of the template, with a value and
   const shot = text.slice(text.indexOf('"shots": ['), text.indexOf('"shots" has exactly'));
   for (const f of [/"stop": 1,/, /"view": "middle",/, /"chart": null,/, /"low": "NONE"/])
     assert.match(shot, f);
-  assert.match(text.slice(0, text.indexOf('"assets"')), /"journey": \["SWITCH", "DISC"\]/);
+  assert.match(text.slice(0, text.indexOf('"assets"')), /"journey": \["DISC", "SWITCH"\]/);
+  // #155: the example's first stop stands on the RIGHT of the bottom axis, and "at" is explained as an amount, not the visiting order
+  const chart = JSON.parse(
+    /instead: (\{.*?\}\)?); "at" says/.exec(text)?.[1]?.replace(/\)$/, '') ?? 'null',
+  ) as {
+    x: { places: { name: string; at: number }[] };
+  };
+  assert.deepEqual(
+    chart.x.places.map((q) => q.name),
+    ['DISC', 'SWITCH'],
+  );
+  assert.ok((chart.x.places[0]?.at ?? 0) > (chart.x.places[1]?.at ?? 1));
+  assert.match(
+    text,
+    /"at" says how much of the bottom axis is in that place, never the order of the visit/,
+  );
   const palette = /"palette": (\{[^}]*\})/.exec(text)?.[1] ?? '';
   assert.deepEqual(roleErrors(JSON.parse(palette) as Record<string, string>), []);
   assert.match(text, /"states": \[ \{"seats": 0\}, \{"seats": 4\} \]/);

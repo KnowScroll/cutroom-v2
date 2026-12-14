@@ -102,6 +102,22 @@ export type TemplatePatch = z.infer<typeof TemplatePatch>;
 export const UnusablePatch = z.object({ entry: z.unknown(), problem: z.string() });
 export type UnusablePatch = z.infer<typeof UnusablePatch>;
 
+/** #155: a director's correction of a chart's declaration: only the fields that change; places lists all places. */
+const ChartAxisNote = z.object({
+  name: z.string().optional(),
+  low: z.string().optional(),
+  high: z.string().optional(),
+  places: z.array(z.object({ name: z.string(), at: z.number() })).optional(),
+});
+export const ChartNote = z.object({
+  x: ChartAxisNote.optional(),
+  y: ChartAxisNote.optional(),
+  dot: z.string().optional(),
+  // a line's corrected shape, by its place in the chart's list ({} leaves a line as it is)
+  lines: z.array(z.object({ shape: z.string().optional() })).optional(),
+});
+export type ChartNote = z.infer<typeof ChartNote>;
+
 // Strict: a key outside the contract (design §6.4) is an error, not a note dropped in silence.
 export const ReviewNotes = z.strictObject({
   lines: z
@@ -118,6 +134,7 @@ export const ReviewNotes = z.strictObject({
     .optional(),
   assets: z.record(z.string(), z.string()).optional(),
   shots: z.record(z.string(), z.string()).optional(),
+  charts: z.record(z.string(), ChartNote).optional(),
 });
 export type ReviewNotes = z.infer<typeof ReviewNotes>;
 
@@ -495,12 +512,13 @@ export function factErrors(cut: CutRecord): readonly string[] {
   return cut.review?.fact_errors ?? [];
 }
 
-/** The keys the severity map uses for each note of a review: `shot <n>`, `lines <n>`, `asset <id>`. */
+/** The keys the severity map uses for each note of a review: `shot <n>`, `lines <n>`, `asset <id>`, `chart <n>`. */
 export function noteKeys(notes: ReviewNotes): string[] {
   return [
     ...Object.keys(notes.shots ?? {}).map((k) => `shot ${k}`),
     ...Object.keys(notes.lines ?? {}).map((k) => `lines ${k}`),
     ...Object.keys(notes.assets ?? {}).map((k) => `asset ${k}`),
+    ...Object.keys(notes.charts ?? {}).map((k) => `chart ${k}`),
   ];
 }
 

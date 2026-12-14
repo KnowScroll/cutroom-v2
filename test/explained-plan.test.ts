@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { startFakeMiniMax, type Step } from './fixtures/fake-minimax.ts';
 import { body, KIT } from './fixtures/stage.ts';
 import { stepErrors, stepsFor } from '../engine/writer.mjs';
+import type { Chart } from '../engine/plan_checks.mjs';
 
 // cutroom-v2 #141: the engine's own plan step on breakdown-explainer, with a local stand-in for the model. The script, kit and
 // assets are checkpoints, so the plan is the only call; --until assets stops before the voice and the shots are needed.
@@ -84,6 +85,9 @@ const plan = (yName: string | undefined, carryScale: number) => ({
   })),
 });
 
+// a plan with a chart is followed by one call of the chart judge (engine/chart_facts.mjs): this answer judges nothing
+const NOTHING = { checks: [] };
+
 const Saved = z.object({
   journey: z.array(z.string()),
   shots: z.array(
@@ -102,6 +106,7 @@ async function planStep(
   replies: object[],
   seconds: number,
   assets: string[],
+  seeded: Record<string, string> = {},
 ) {
   const fake = await startFakeMiniMax(
     replies.map((p): Step => ({
@@ -119,6 +124,7 @@ async function planStep(
       'reference.txt': 'Haemoglobin carries oxygen.',
       'kit.js': KIT,
       'sheet-review.json': '{"rounds":0}',
+      ...seeded,
       ...Object.fromEntries(
         assets.map((id, i) => [`asset_${id}.js`, body(id, i ? '#c8321f' : '#3f46c8').code]),
       ),
@@ -154,7 +160,11 @@ async function planStep(
     const code = await new Promise<number | null>((resolve) => child.on('close', resolve));
     assert.equal(code, 0, log);
     const saved = Saved.parse(JSON.parse(await readFile(join(work, 'plan.json'), 'utf8')));
-    return { requests: fake.requests.map((r) => r.raw), log, saved };
+    const ok = await readFile(join(work, 'chart-ok.json'), 'utf8').then(
+      (t) => JSON.parse(t) as { shot: number; chart: unknown },
+      () => null,
+    );
+    return { requests: fake.requests.map((r) => r.raw), log, saved, ok };
   } finally {
     await fake.close();
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -165,11 +175,12 @@ await test('the plan step asks once for a missing axis name, drops a small carri
   const { requests, log, saved } = await planStep(
     'Where does haemoglobin drop oxygen',
     SCRIPT,
-    [plan(undefined, 0.28), plan('SEATS FILLED', 1)],
+    [plan(undefined, 0.28), plan('SEATS FILLED', 1), NOTHING],
     45,
     ['haemoglobin', 'runner'],
   );
-  assert.equal(requests.length, 2, log);
+  assert.equal(requests.length, 3, log);
+  assert.match(requests[2] ?? '', /SENTENCES ABOUT THE CHART/);
   assert.match(requests[0] ?? '', /THIS TEMPLATE ADDS/);
   assert.doesNotMatch(requests[0] ?? '', /h\.graph/);
   const second = requests[1] ?? '';
@@ -285,11 +296,12 @@ for (const [seconds, rows, journey, hero, subject] of LENGTHS)
     const { requests, log, saved } = await planStep(
       `How does it work: ${subject}`,
       story,
-      [good],
+      [good, NOTHING],
       seconds,
       both,
     );
-    assert.equal(requests.length, 1, log);
+    // a chart is judged once; a Reel with none sends the plan request alone
+    assert.equal(requests.length, rows === BLOOD ? 2 : 1, log);
     assert.deepEqual(saved.journey, journey);
     assert.ok(saved.shots.some((s) => s.view === 'close'));
     if (rows === NOWHY)
@@ -362,8 +374,8 @@ await test('replay: the storyboards that ended the paid run are repaired and go 
     ],
   ];
   for (const [name, p] of tries) {
-    const { requests, log, saved } = await replay(p);
-    assert.equal(requests.length, 1, `${name}\n${log}`);
+    const { requests, log, saved } = await replay(p, NOTHING);
+    assert.equal(requests.length, 2, `${name}\n${log}`); // the plan, then the chart judge
     assert.match(log, /plan repaired: /, name);
     assert.deepEqual(saved.journey, ['LUNGS', 'TISSUE'], name);
     assert.doesNotMatch(log, /plan rejected|FAILED/, name);
@@ -375,8 +387,8 @@ await test('replay: a way that code cannot repair is asked for once, then the Re
     p.style.backgrounds.pop();
     for (const s of p.shots) s.background = 'lung_capillary';
   });
-  const { requests, log, saved } = await replay(one, one);
-  assert.equal(requests.length, 2, log);
+  const { requests, log, saved } = await replay(one, one, NOTHING);
+  assert.equal(requests.length, 3, log); // two plans, then the chart judge
   assert.match(requests[1] ?? '', /change \\"background\\" in shots 6, 7, 8, 9 to one that shows/);
   assert.match(log, /plan settled: the way does not hold .*so this Reel has no strip/);
   assert.deepEqual(saved.journey, []);
@@ -421,4 +433,192 @@ await test('replay: the same storyboard with the fields copied from the request 
   );
   assert.equal(requests.length, 1, log);
   assert.equal(saved.journey.length, 2);
+});
+
+// #155: the recorded run 20261214-054551 (DeepSeek): its script and plan through the real plan step, the chart declared the way cuts 1, 2 and 4 had
+// it (the places at the wrong end of the axis) and the way cut 3 had it (right). The judge is the stand-in model: it answers with a verdict and a
+// quote, as chartjudge.txt asks, and the engine decides what the verdict does
+const CHART_RUN = JSON.parse(
+  await readFile(new URL('./fixtures/chart-run/script.json', import.meta.url), 'utf8'),
+) as {
+  facts: { text: string }[];
+  shots: { lines: { text: string }[] }[];
+};
+const CHART_PLAN = JSON.parse(await readFile(new URL('./fixtures/chart-run/plan.json', import.meta.url), 'utf8')) as { shots: { chart?: Chart }[] }; // prettier-ignore
+const CHART_ASSETS = ['haemoglobin', 'red_cell', 'lungs_place', 'leg_muscle_place'];
+const withChart = (chart: Chart | undefined) => ({
+  ...CHART_PLAN,
+  shots: CHART_PLAN.shots.map((s, i) => ({ ...s, chart: i === 8 ? chart : undefined })),
+});
+const places = (a: number, b: number): Chart => {
+  const c = structuredClone(CHART_PLAN.shots[8]?.chart as Chart); // cut 4: LUNGS 0.25, LEGS 0.75
+  c.x = { ...c.x, places: [{ name: 'LUNGS', at: a }, { name: 'LEGS', at: b }] }; // prettier-ignore
+  return c;
+};
+const WRONG = places(0.25, 0.75);
+const RIGHT = places(0.75, 0.25);
+const QUOTE =
+  'In the lungs, at the alveolar–capillary interface , the partial pressure of oxygen is typically high';
+const verdicts = (...v: ('true' | 'false')[]) => ({
+  checks: v.map((verdict, i) => ({
+    n: i + 1,
+    verdict,
+    quote: QUOTE,
+    say: 'the lungs have the high pressure',
+  })),
+});
+const chartRun = (replies: object[], seeded: Record<string, string> = {}) =>
+  planStep(
+    'How haemoglobin catches oxygen and lets it go',
+    CHART_RUN,
+    replies,
+    75,
+    CHART_ASSETS,
+    seeded,
+  );
+const chartOf = (s: { shots: { chart?: unknown }[] }) => s.shots[8]?.chart as Chart | undefined;
+
+await test('chart: a chart with its places the wrong way round is sent back once with the right order, and the right one is kept and remembered', async () => {
+  const { requests, log, saved, ok } = await chartRun([
+    withChart(WRONG),
+    verdicts('false', 'false', 'true'),
+    withChart(RIGHT),
+    verdicts('true', 'true', 'true'),
+  ]);
+  assert.equal(requests.length, 4, log); // plan, judge, plan again, judge
+  assert.match(
+    requests[1] ?? '',
+    /SENTENCES ABOUT THE CHART\\n1\. On the chart, LEGS is nearer HIGH than LUNGS is/,
+  );
+  assert.match(requests[1] ?? '', /partial pressure of oxygen is typically high/); // the facts
+  assert.match(
+    requests[2] ?? '',
+    /places are the wrong way round: \\"LUNGS\\" at 0\.75 and \\"LEGS\\" at 0\.25/,
+  );
+  assert.deepEqual(chartOf(saved)?.x?.places, RIGHT.x?.places);
+  assert.equal(ok?.shot, 8);
+  assert.deepEqual((ok.chart as Chart).x?.places, RIGHT.x?.places);
+});
+
+await test('chart: the right chart (cut 3) passes with one judge call', async () => {
+  const right = await chartRun([withChart(RIGHT), verdicts('true', 'true', 'true')]);
+  assert.equal(right.requests.length, 2, right.log);
+  assert.deepEqual(chartOf(right.saved)?.x?.places, RIGHT.x?.places);
+  assert.doesNotMatch(right.log, /settled/);
+  assert.deepEqual((right.ok?.chart as Chart).x?.places, RIGHT.x?.places);
+});
+
+await test('chart: a wrong chart that stays wrong is swapped, and the swapped chart is judged: kept only on a real true', async () => {
+  // the same wrong declaration twice (the second is not judged again), then the swap is judged true: kept and saved
+  const stays = await chartRun([
+    withChart(WRONG),
+    verdicts('false', 'false', 'true'),
+    withChart(WRONG),
+    verdicts('true', 'true', 'true'),
+  ]);
+  assert.equal(stays.requests.length, 4, stays.log); // plan, judge, plan, judge of the swapped chart
+  assert.match(stays.requests[3] ?? '', /1\. On the chart, LUNGS is nearer HIGH than LEGS is/);
+  assert.match(
+    stays.log,
+    /shot 9's chart had its places the wrong way round, swapped and judged right: LUNGS 0\.75, LEGS 0\.25/,
+  );
+  assert.deepEqual(chartOf(stays.saved)?.x?.places, RIGHT.x?.places);
+  assert.deepEqual((stays.ok?.chart as Chart).x?.places, RIGHT.x?.places);
+  // the swapped chart is called false: the chart is taken out, nothing is saved
+  const no = await chartRun([withChart(WRONG), verdicts('false', 'false', 'true'), withChart(WRONG), verdicts('false', 'true', 'true')]); // prettier-ignore
+  assert.equal(no.requests.length, 4, no.log);
+  assert.equal(chartOf(no.saved), undefined, no.log);
+  assert.equal(no.ok, null);
+  // the judge says nothing real about the swapped chart: unknown is not true, so the chart goes
+  const unknown = {
+    checks: [{ n: 1, verdict: 'true', quote: 'a line that is nowhere in the script', say: 'x' }],
+  };
+  const nothing = await chartRun([
+    withChart(WRONG),
+    verdicts('false', 'false', 'true'),
+    withChart(WRONG),
+    unknown,
+  ]);
+  assert.equal(chartOf(nothing.saved), undefined, nothing.log);
+  assert.equal(nothing.ok, null);
+  // a declaration called false is never returned to: the model sends the right order back, it is called false too, and the swap of it
+  // would be the first declaration again, so the chart goes without another call
+  const back = await chartRun([withChart(WRONG), verdicts('false', 'false', 'true'), withChart(RIGHT), verdicts('false', 'false', 'true')]); // prettier-ignore
+  assert.equal(back.requests.length, 4, back.log);
+  assert.equal(chartOf(back.saved), undefined, back.log);
+  assert.equal(back.ok, null);
+});
+
+await test('chart: a reviewer who found a chart wrong is heard by the next plan, whatever else it keeps', async () => {
+  const seeded = {
+    'chart-wrong.json': JSON.stringify({
+      '9': 'On the chart, LEGS is nearer HIGH than LUNGS is, and it is not',
+    }),
+  };
+  const r = await chartRun([withChart(RIGHT), verdicts('true', 'true', 'true')], seeded);
+  assert.match(
+    r.requests[0] ?? '',
+    /A REVIEWER FOUND A CHART WRONG: shot 9: On the chart, LEGS is nearer HIGH than LUNGS is, and it is not Declare that chart again/,
+  );
+});
+
+await test('chart: a contradiction that swapping cannot mend, three places, or a verdict with no real quote', async () => {
+  const three: Chart = { ...WRONG, x: { ...WRONG.x, places: [{ name: 'LUNGS', at: 0.2 }, { name: 'LEGS', at: 0.5 }, { name: 'HILL', at: 0.8 }] } }; // prettier-ignore
+  const dropped = await chartRun([
+    withChart(three),
+    verdicts('false', 'false', 'true', 'true'),
+    withChart(three),
+  ]);
+  assert.match(
+    dropped.log,
+    /plan settled: shot 9's chart contradicts the facts \(On the chart, LEGS is nearer HIGH than LUNGS.*so the thing itself is shown/,
+  );
+  assert.equal(chartOf(dropped.saved), undefined);
+  assert.equal(dropped.ok, null);
+  // the curve is the wrong way (the places are right): nothing to swap
+  const curve = await chartRun([
+    withChart(RIGHT),
+    verdicts('true', 'true', 'false'),
+    withChart(RIGHT),
+  ]);
+  assert.equal(chartOf(curve.saved), undefined, curve.log);
+  // a judge that quotes a line nobody wrote moves nothing
+  const bad = {
+    checks: [{ n: 1, verdict: 'false', quote: 'a line that is nowhere in the script', say: 'x' }],
+  };
+  const kept = await chartRun([withChart(WRONG), bad]);
+  assert.deepEqual(chartOf(kept.saved)?.x?.places, WRONG.x?.places);
+  assert.equal(kept.ok, null);
+});
+
+await test('chart: a chart with no places, and one place, are judged by their curve alone', async () => {
+  const none = { ...WRONG, x: { ...WRONG.x, places: [] } };
+  const a = await chartRun([withChart(none), verdicts('true')]);
+  assert.match(
+    a.requests[1] ?? '',
+    /SENTENCES ABOUT THE CHART\\n1\. On the chart, the line goes from EMPTY toward FULL as it goes from LOW toward HIGH \(SATURATION against OXYGEN PRESSURE\)\.\\n\\nReturn/,
+  );
+  assert.deepEqual(chartOf(a.saved)?.x?.places, []);
+  const one = { ...WRONG, x: { ...WRONG.x, places: [{ name: 'LUNGS', at: 0.75 }] } };
+  const b = await chartRun([withChart(one), verdicts('false'), withChart(one)]);
+  assert.equal(chartOf(b.saved), undefined, b.log);
+});
+
+await test('chart: a template round plans from nothing and keeps the chart that was judged right, while the lines and facts are the same', async () => {
+  const { chartKey } = await import('../engine/chart_facts.mjs');
+  const key = chartKey(
+    CHART_RUN.shots[8]?.lines.map((l) => l.text) ?? [],
+    CHART_RUN.facts.map((f) => f.text),
+  );
+  const seeded = { 'chart-ok.json': JSON.stringify({ shot: 8, key, chart: RIGHT }) };
+  const kept = await chartRun([withChart(WRONG)], seeded);
+  assert.equal(kept.requests.length, 1, kept.log); // no judge: it was judged
+  assert.match(
+    kept.requests[0] ?? '',
+    /ALREADY JUDGED RIGHT against the facts: shot 9's \\"chart\\" is exactly/,
+  );
+  assert.deepEqual(chartOf(kept.saved)?.x?.places, RIGHT.x?.places);
+  // another script: the saved chart no longer belongs to it
+  const stale = await chartRun([withChart(WRONG), verdicts('false', 'false', 'true'), withChart(RIGHT), verdicts('true', 'true', 'true')], { 'chart-ok.json': JSON.stringify({ shot: 8, key: 'other', chart: RIGHT }) }); // prettier-ignore
+  assert.equal(stale.requests.length, 4, stale.log);
 });
