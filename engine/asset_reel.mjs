@@ -457,7 +457,7 @@ function timeline(plan) {
     const o = { start: +t.toFixed(3), dur: +st.dur.toFixed(3), lines, code: s.code, background: s.background, ...(s.cue?.word ? { cue: s.cue.word } : {}), ...(s.stop != null ? { stop: s.stop } : {}), ...(s.chart ? { chart: s.chart } : {}) }; t += o.dur; return o;
   });
   // "host zoom: 0.03" in a template's checks: the host's slow push-in over each shot (stage_asset.html render; off by default)
-  return { W: 1080, H: 1920, fps: 30, total: +t.toFixed(3), pixel: +checks()['pixel grid'] || 0, captions: checks().captions || '', ...(checks()['caption plate'] === 'on' ? { plate: true } : {}), ...(INK() ? { ink: true } : {}), zoom: +checks()['host zoom'] || 0, ...(plan.journey ? { journey: plan.journey } : {}), kit: plan.kit, assets: plan.assets.map(a => ({ id: a.id, w: a.w, h: a.h, code: a.code, poses: a.poses ? a.poses.map(p => p.name) : null })), shots, ...(D3MODE() ? { d3: d3Data(plan) } : {}), ...(PHOTOMODE() ? { photos: photoData(plan), quotes: plan.quotes || [] } : {}) };
+  return { W: 1080, H: 1920, fps: 30, total: +t.toFixed(3), pixel: +checks()['pixel grid'] || 0, captions: checks().captions || '', ...(checks()['caption plate'] === 'on' ? { plate: true } : {}), ...(INK() ? { ink: true } : {}), ...(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(checks().field || '') ? { field: checks().field } : {}), zoom: +checks()['host zoom'] || 0, ...(plan.journey ? { journey: plan.journey } : {}), kit: plan.kit, assets: plan.assets.map(a => ({ id: a.id, w: a.w, h: a.h, code: a.code, poses: a.poses ? a.poses.map(p => p.name) : null })), shots, ...(D3MODE() ? { d3: d3Data(plan) } : {}), ...(PHOTOMODE() ? { photos: photoData(plan), quotes: plan.quotes || [] } : {}) };
 }
 // the found photos as JPEG bytes for the stage (it never touches the network), read once
 const PHOTO_B64 = {};
@@ -843,7 +843,7 @@ async function main() {
     else { // kit
       const page = await stage.newPage();
       try {
-        const r = await make('kit', `${prompt('kit')}\n\n${guide('look', 'motion')}`, `Style guide:\n${JSON.stringify(plan.style, null, 2)}\n\nWrite makeKit.`, c => page.evaluate((code, st, k) => window.validateKit(code, st, k), c, plan.style, { bgDetail: +checks()['background detail'] || 0 }), 'These are your backgrounds rendered at full frame with a sample panel and title. Judge depth, texture, contrast hierarchy (backgrounds calmer than subjects), motion and style against the guide.');
+        const r = await make('kit', `${prompt('kit')}\n\n${guide('look', 'motion')}`, `Style guide:\n${JSON.stringify(plan.style, null, 2)}\n\nWrite makeKit.`, c => page.evaluate((code, st, k) => window.validateKit(code, st, k), c, plan.style, { bgDetail: +checks()['background detail'] || 0, field: checks().field }), 'These are your backgrounds rendered at full frame with a sample panel and title. Judge depth, texture, contrast hierarchy (backgrounds calmer than subjects), motion and style against the guide.');
         if (!r.code) throw new Error('no valid style kit'); plan.kit = r.code; ckSave('kit.js', r.code);
       } finally { await page.close(); }
     }

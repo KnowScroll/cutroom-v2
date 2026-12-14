@@ -193,16 +193,16 @@ await test('approve on cut 1 gives 1 cut: job.json done, run.json, report.md, br
   assert.equal(cut.engine_cost['plan']?.usd, 0.001);
   assert.match(cut.credits, /Voice: synthetic/);
   assert.ok(cut.engine_rejections.some((r) => r.includes('kit attempt 1')));
-  // the 5 basic gates, then the 7 frame gates, all block for a template without gate lines
+  // the 5 basic gates, then the 8 frame gates: all block for a template without gate lines, except black_area (information without a light field)
   assert.deepEqual(
     cut.gates.map((g) => g.name),
     [
       ...['format', 'shipped_failing', 'voice_pitch', 'music_fit', 'voice_over_music'],
-      ...['same_view', 'frame0', 'blank', 'balance', 'flat', 'static_band', 'alive'],
+      ...['same_view', 'frame0', 'blank', 'balance', 'flat', 'static_band', 'alive', 'black_area'],
     ],
   );
   assert.ok(
-    cut.gates.every((g) => g.pass && g.mode === 'block'),
+    cut.gates.every((g) => g.pass && g.mode === (g.name === 'black_area' ? 'info' : 'block')),
     JSON.stringify(cut.gates),
   );
   assert.equal(cut.review?.approve, true);
@@ -463,6 +463,7 @@ await test("a template's gate lines set the frame gates (off, info, threshold) a
   const setup = (await readEvents(varDir, run.id)).find((e) => e.event === 'gates.setup');
   assert.deepEqual(setup?.data, {
     captions: 'select',
+    light: false,
     band: { top: 300, bottom: 430 },
     settings: {
       blank: { mode: 'off' },

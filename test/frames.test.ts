@@ -47,9 +47,10 @@ await test('a solid colour fails blank, flat and frame0; with no gate lines ever
   const gates = frameGates(m);
   assert.deepEqual(
     gates.map((g) => g.name),
-    ['same_view', 'frame0', 'blank', 'balance', 'flat', 'static_band', 'alive'],
+    ['same_view', 'frame0', 'blank', 'balance', 'flat', 'static_band', 'alive', 'black_area'],
   );
-  assert.ok(gates.every((g) => g.mode === 'block'));
+  // black_area blocks only for a light look: information for a template without a light field
+  assert.ok(gates.every((g) => g.mode === (g.name === 'black_area' ? 'info' : 'block')));
   assert.deepEqual(
     gates.map((g) => g.threshold),
     [
@@ -60,6 +61,7 @@ await test('a solid colour fails blank, flat and frame0; with no gate lines ever
       '<= 0.60',
       '<= 14 s',
       'gap <= 3 s, still <= 0.20',
+      'pure black over 0.05 of the frame in <= 2 samples',
     ],
   );
   assert.deepEqual(m.blankAt, [0, 1, 2]);
@@ -205,6 +207,7 @@ await test("a template's captions check gives its caption band", () => {
     captions: 'select',
     band: { top: 300, bottom: 430 },
     settings: { alive: { mode: 'info' } },
+    light: false,
   });
   assert.deepEqual(frameSetup(tpl('shots: 7-8')).band, captionBand(''));
   assert.deepEqual(captionBand(''), { top: 1460, bottom: 1770 });
@@ -214,6 +217,7 @@ await test("a template's captions check gives its caption band", () => {
     captions: '',
     band: captionBand(''),
     settings: {},
+    light: false,
   });
 });
 
@@ -231,4 +235,56 @@ await test('a bad caption band or an unreadable video is an error', async (t) =>
   const missing = join(await scratch(t), 'none.mkv');
   await assert.rejects(measureFrames(missing, { top: 1340, bottom: 1090 }), RangeError);
   await assert.rejects(measureFrames(missing, CUTROOM_BAND), /ffmpeg exited/);
+});
+
+// #156: a place nothing painted showed the stage's black over a quarter of the frame in four cuts, and no gate said so
+const LIGHT = 'color=c=0xf3ead6:s=270x480:r=10:d=6';
+const BLACK_QUARTER = `${LIGHT},drawbox=x=0:y=360:w=270:h=120:color=black:t=fill`;
+
+await test('a large black area fails black_area for a light look and is information for the others', async (t) => {
+  const m = await measureFrames(await video(t, BLACK_QUARTER), CUTROOM_BAND);
+  assert.equal(m.blackShare.length, 6);
+  const light = gate(frameGates(m, {}, true), 'black_area');
+  assert.deepEqual(
+    [light.mode, light.pass, light.value],
+    ['block', false, { samples: 6, largest: 0.25 }],
+  );
+  assert.equal(light.threshold, 'pure black over 0.05 of the frame in <= 2 samples');
+  const other = gate(frameGates(m, {}, false), 'black_area');
+  assert.deepEqual([other.mode, other.pass], ['info', false]);
+});
+
+await test('dark fields, night scenes, small black things and a black seam do not trip black_area', async (t) => {
+  for (const graph of [
+    'color=c=0x0b1030:s=270x480:r=10:d=6', // a dark navy field
+    `color=c=0x05080f:s=270x480:r=10:d=6,drawgrid=w=30:h=30:t=1:c=0x20304a`, // a night scene
+    `${LIGHT},drawbox=x=100:y=100:w=30:h=30:color=black:t=fill`, // one small black thing (1%)
+    `${LIGHT},drawbox=x=0:y=200:w=270:h=3:color=black:t=fill`, // a hairline seam
+  ]) {
+    const m = await measureFrames(await video(t, graph), CUTROOM_BAND);
+    const g = gate(frameGates(m, {}, true), 'black_area');
+    assert.deepEqual([g.mode, g.pass], ['block', true], graph);
+  }
+});
+
+await test("a template's light field makes black_area block, and its gate line still wins", async (t) => {
+  const tpl = (checks: string) =>
+    `# t\n\n## about\nA.\n\n## checks\n${checks}\n\n## director\n- x\n`;
+  assert.equal(frameSetup(tpl('field: #f3ead6')).light, true);
+  assert.equal(frameSetup(tpl('field: #fff')).light, true);
+  assert.equal(frameSetup(tpl('field: #0b1030')).light, false);
+  assert.equal(frameSetup(tpl('captions: words')).light, false);
+  const m = await measureFrames(await video(t, BLACK_QUARTER), CUTROOM_BAND);
+  const names = (s: string) => frameGates(m, gateSettings(s), true).map((g) => g.name);
+  assert.ok(!names('gate black_area: off').includes('black_area'));
+  assert.equal(
+    gate(frameGates(m, gateSettings('gate black_area: info'), true), 'black_area').mode,
+    'info',
+  );
+  const loose = gate(frameGates(m, gateSettings('gate black_area: 0.3, 0'), true), 'black_area');
+  assert.deepEqual([loose.mode, loose.pass], ['block', true]);
+  assert.throws(
+    () => gateSettings('gate black_area: 0.3'),
+    /gate black_area takes off, info or 2 number/,
+  );
 });

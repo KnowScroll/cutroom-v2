@@ -1173,7 +1173,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
         );
         record.gates = [
           ...(await basicGates(cut, record.shipped_failing, options.request.max_seconds)),
-          ...frameGates(measures, frames.settings),
+          ...frameGates(measures, frames.settings, frames.light),
         ];
         await event('gates', 'gates.done', { cut: n, gates: record.gates, frames: measures });
         log(

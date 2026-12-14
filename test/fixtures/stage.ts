@@ -98,6 +98,8 @@ export interface Asset {
 export interface Shot {
   code: string;
   start?: number; // 0: the reel's opening shot
+  background?: string; // the plan's background name for the shot
+  field?: string; // the template's field colour (its checks): turns the unpainted check on
   dur?: number;
   lines?: Line[];
   assets?: Asset[];
@@ -116,11 +118,24 @@ export async function validateShot(stage: Stage, shot: Shot): Promise<Result> {
   const lines = shot.lines ?? [
     { who: 'narrator', text: 'Next to the Sun, the Earth is a speck.', start: 0.3, end: dur - 0.6 },
   ];
-  const tl = { kit: shot.kit ?? KIT, assets: shot.assets ?? [], shots: [], journey: shot.journey };
+  const tl = {
+    kit: shot.kit ?? KIT,
+    assets: shot.assets ?? [],
+    shots: [],
+    journey: shot.journey,
+    field: shot.field,
+  };
   const raw: unknown = await stage.page.evaluate(
     (code, sh, t, ck) => window.validateShot(code, sh, t, ck),
     shot.code,
-    { dur, lines, start: shot.start ?? 4, chart: shot.chart, stop: shot.stop },
+    {
+      dur,
+      lines,
+      start: shot.start ?? 4,
+      chart: shot.chart,
+      stop: shot.stop,
+      background: shot.background,
+    },
     tl,
     shot.ck ?? {},
   );

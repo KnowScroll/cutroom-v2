@@ -86,6 +86,8 @@ export type FrameMeasures = {
   sameViewRuns: [number, number][];
   longestSameViewS: number;
   staticBand: { top: StaticBand; bottom: StaticBand };
+  /** Per sample, the largest connected area of pure black, as a share of the frame. */
+  blackShare: number[];
   alive: {
     longestGapS: number;
     stillShare: number;
@@ -109,6 +111,10 @@ const NEW_PICTURE = 9;
 const RUN_S = 6;
 const TOP_STRIP = { top: 0, bottom: 560 };
 const BAND_MIN_DETAIL = 0.06;
+// Pure black: luma under 3 of 255 on the 270x480 sample (the encoder's black, Y 16, reads 0 or 1). A connected area of it is a place nothing was
+// painted in (#156: the stage's clear colour showed through). Measured on 90 recorded films: the dark navy fields of two looks read 5 to 14, so a
+// limit of 8 flagged 38 of their samples; 3 flags none of them and every film that really had black frames.
+const BLACK_LUMA = 3;
 const ALIVE = { w: 135, h: 240, fps: 10, move: 25, event: 0.02, still: 0.002, merge: 4 };
 
 // Python's round() where frame_audit.py rounds. toFixed rounds an exact binary tie (0.125) up where
@@ -245,6 +251,30 @@ function staticBand(frames: readonly Uint8Array[], y0: number, y1: number): Stat
   return best;
 }
 
+// The largest 4-connected area of pure black in a grey frame, as a share of the frame.
+function blackShare(f: Uint8Array): number {
+  const seen = new Uint8Array(W * H);
+  let best = 0;
+  for (let start = 0; start < W * H; start++) {
+    if (seen[start] === 1 || (f[start] ?? 255) >= BLACK_LUMA) continue;
+    const todo = [start];
+    seen[start] = 1;
+    let n = 0;
+    for (let at = todo.pop(); at !== undefined; at = todo.pop()) {
+      n++;
+      const x = at % W;
+      for (const next of [x > 0 ? at - 1 : -1, x < W - 1 ? at + 1 : -1, at - W, at + W]) {
+        if (next >= 0 && next < W * H && seen[next] === 0 && (f[next] ?? 255) < BLACK_LUMA) {
+          seen[next] = 1;
+          todo.push(next);
+        }
+      }
+    }
+    best = Math.max(best, n);
+  }
+  return best / (W * H);
+}
+
 async function alive(video: string, band: CaptionBand): Promise<FrameMeasures['alive']> {
   const { w, h, fps } = ALIVE;
   const a = rowAt(band.top, h);
@@ -372,7 +402,9 @@ export async function measureFrames(
   const flat: number[] = [];
   const blankAt: number[] = [];
   const blankInTransition: number[] = [];
+  const black: number[] = [];
   frames.forEach((f, i) => {
+    black.push(blackShare(f));
     const spreads = blockSpreads(f, 0, H);
     let picture = 0;
     let lower = 0;
@@ -409,6 +441,7 @@ export async function measureFrames(
       top: staticBand(frames, TOP_STRIP.top, TOP_STRIP.bottom),
       bottom: staticBand(frames, band.bottom, 1920),
     },
+    blackShare: black,
     alive: live.value,
   };
 }
@@ -421,6 +454,7 @@ export const FRAME_GATES = [
   'flat',
   'static_band',
   'alive',
+  'black_area',
 ] as const;
 export type FrameGateName = (typeof FRAME_GATES)[number];
 
@@ -440,6 +474,7 @@ const LIMITS: Record<FrameGateName, readonly number[]> = {
   flat: [0.6],
   static_band: [14],
   alive: [3, 0.2],
+  black_area: [0.05, 2],
 };
 
 const isFrameGate = (name: string): name is FrameGateName =>
@@ -464,6 +499,8 @@ function threshold(name: FrameGateName, l: readonly number[]): string {
       return `<= ${two(a)}`;
     case 'alive':
       return `gap <= ${String(a)} s, still <= ${two(b)}`;
+    case 'black_area':
+      return `pure black over ${two(a)} of the frame in <= ${String(b)} samples`;
   }
 }
 
@@ -498,6 +535,15 @@ function judge(name: FrameGateName, m: FrameMeasures, l: readonly number[]): Omi
         threshold: t,
         pass: m.alive.longestGapS <= a && m.alive.stillShare <= b,
       };
+    case 'black_area': {
+      const at = m.blackShare.filter((x) => x >= a).length;
+      return {
+        name,
+        value: { samples: at, largest: round(Math.max(0, ...m.blackShare), 2) },
+        threshold: t,
+        pass: at <= b,
+      };
+    }
   }
 }
 
@@ -540,29 +586,50 @@ export interface FrameSetup {
   captions: string;
   band: CaptionBand;
   settings: GateSettings;
+  /** The template's `field:` colour is light: pure black is then never intended, so black_area blocks. */
+  light: boolean;
 }
 
 // The engine's checks() (asset_reel.mjs): a `key: value` line of `## checks`; the last line of a key wins.
 const CHECK_LINE = /^\s*-?\s*([a-z ]+?)\s*:\s*(.+?)\s*$/i;
 
+// A `field: #rrggbb` colour is light when its luma is at least 0.6 (the engine paints it under every frame; templates/breakdown-explainer.md).
+function isLight(field: string): boolean {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(field);
+  if (m?.[1] === undefined) return false;
+  const hex = m[1].length === 3 ? m[1].replace(/./g, (c) => c + c) : m[1];
+  const [r = 0, g = 0, b = 0] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b >= 0.6;
+}
+
 /** How a template's frame gates run: the caption band of its `captions:` check and its gate lines. */
 export function frameSetup(template: string): FrameSetup {
   const checks = sectionsOf(template).get('checks') ?? '';
   let captions = '';
+  let field = '';
   for (const line of checks.split(/\r?\n/)) {
     const m = CHECK_LINE.exec(line);
     if (m?.[1]?.toLowerCase() === 'captions') captions = m[2] ?? '';
+    if (m?.[1]?.toLowerCase() === 'field') field = m[2] ?? '';
   }
-  return { captions, band: captionBand(captions), settings: gateSettings(checks) };
+  return {
+    captions,
+    band: captionBand(captions),
+    settings: gateSettings(checks),
+    light: isLight(field),
+  };
 }
 
 /**
- * The seven frame gates (design 6.3): block at cutroom's thresholds, except where a gate line sets the
- * gate off (left out), info, or another threshold.
+ * The eight frame gates (design 6.3): block at cutroom's thresholds, except where a gate line sets the
+ * gate off (left out), info, or another threshold. `black_area` is info unless the template's field is
+ * light (`light`), where pure black can only be a miss.
  */
-export function frameGates(m: FrameMeasures, settings: GateSettings = {}): Gate[] {
+export function frameGates(m: FrameMeasures, settings: GateSettings = {}, light = false): Gate[] {
   return FRAME_GATES.flatMap((name): Gate[] => {
-    const s = settings[name] ?? { mode: 'block', limits: LIMITS[name] };
+    const fallback: GateSetting =
+      name === 'black_area' && !light ? { mode: 'info' } : { mode: 'block', limits: LIMITS[name] };
+    const s = settings[name] ?? fallback;
     if (s.mode === 'off') return [];
     return [{ ...judge(name, m, s.mode === 'block' ? s.limits : LIMITS[name]), mode: s.mode }];
   });

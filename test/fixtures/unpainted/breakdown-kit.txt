@@ -1,0 +1,31 @@
+function makeKit(h) {
+  const look = h.look({ hero: '#3f46c8', hero2: '#5b7cf0', follow: '#ffc61a', other: '#158a78', strong: '#c8321f', ink: '#1d1a4a', paper: '#fffaf0' });
+  const bg = (ctx, lt, name) => {
+    if (name === 'lung_tissue_cutaway') {
+      // above the stage: a lung-air section with rounded alveolar cells
+      h.rooms(0, 620, lt, { fill: '#fff6df', edge: '#ffb7a8', size: 240 });
+      // the stage: pale, calm band where the hero stands
+      h.channel(620, 1440, lt, { fill: '#fff6df', wall: 'cells', colours: ['#ffb7a8', '#f58e80'], speed: 60 });
+      // below the captions: active tissue that keeps working
+      h.fibres(1440, 1920, lt, { fill: '#fbc5ba', lines: '#e58a86', pull: 90 });
+    } else if (name === 'blood_workspace') {
+      // above the stage: soft lung-air section
+      h.rooms(0, 620, lt, { fill: '#fff6df', edge: '#ffb7a8', size: 220 });
+      // the stage: a warm vessel running horizontally
+      h.channel(620, 1440, lt, { fill: '#fbc5ba', wall: 'pipe', speed: 90, colours: ['#e58a86', '#fbc5ba'] });
+      // below the captions: steady vessel current
+      h.channel(1440, 1920, lt, { fill: '#fbc5ba', wall: 'pipe', speed: 110, colours: ['#e58a86', '#fbc5ba'] });
+    } else if (name === 'active_tissue') {
+      // above the stage: coral tissue blocks with a capillary running through
+      h.tiles(0, 620, lt, { colours: ['#fbc5ba', '#e58a86'], w: 250, h: 200, core: true });
+      // the stage: warm interior, pale and calm
+      h.channel(620, 1440, lt, { fill: '#fbc5ba', wall: 'none', speed: 70 });
+      // below the captions: more cells and a capillary that keeps flowing
+      h.cells(1440, 'floor', lt, { colours: ['#e58a86', '#fbc5ba'], core: true });
+    } else {
+      // chart_field: one flat field top to bottom with faint paper grain
+      h.channel(0, 1920, lt, { fill: '#f3ead6', wall: 'none', speed: 20 });
+    }
+  };
+  return { ...look, bg };
+}

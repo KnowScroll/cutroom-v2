@@ -124,10 +124,13 @@ function person(x, y, hgt, o) {
 // ---- places: each fills the width of the frame between two heights and takes lt, so it moves by itself
 const CELL = ['#ffb7a8', '#f58e80'], key = (...a) => 'ink:' + a.join('|'), strip = (im, w, off, y) => { for (let x = -mod(off, w); x < W; x += w) ctx.drawImage(im, x, y); };
 const inBand = (y0, y1, f) => { ctx.save(); ctx.beginPath(); ctx.rect(0, y0, W, y1 - y0); ctx.clip(); f(); ctx.restore(); };
-// a wall seen from the side, one row of flat cells. side "floor": the open space is above y; "roof": below y
+// a wall seen from the side: one row of flat cells at y, and the solid wall behind it out to the frame's edge (o.fill, a palette name or colour, default the first
+// cell colour; o.fill: false for the row alone). side "floor": the open space is above y and the wall runs down to y 1920; "roof": the open space is below y and the
+// wall runs up to y 0. Run 20261214-060500 called h.cells(1440, 'floor') as "everything below the captions" and the row alone left y 1544 to 1920 unpainted
 function cells(y, side, lt, o) {
   o = opt(o); const C = hues(o.colours, CELL), core = o.core === false ? '' : col(o.core, '#d96a62'), off = num(lt, 0) * num(o.speed, 0);
   const im = cache(key('cells', C, core), 400, 112, g => { for (let i = -1; i < 3; i++) { const x = i * 200 + 100, p = new Path2D(); p.moveTo(x - 102, 34); p.bezierCurveTo(x - 70, 4, x + 70, 4, x + 102, 34); p.lineTo(x + 102, 84); p.bezierCurveTo(x + 60, 100, x - 60, 100, x - 102, 84); p.closePath(); g.fillStyle = C[mod(i, 2) % C.length]; g.fill(p); line(p, 6, INK); if (core) { g.fillStyle = core; g.fill(oval(x, 52, 34, 14)); } } });
+  if (o.fill !== false) { ctx.fillStyle = col(o.fill, C[0]); if (side === 'roof') ctx.fillRect(0, -H, W, H + y - 52); else ctx.fillRect(0, y + 52, W, H); } // under the row, which draws its own outline over the top
   if (side === 'roof') { ctx.save(); ctx.translate(0, y); ctx.scale(1, -1); strip(im, 400, off, -8); ctx.restore(); } else strip(im, 400, off, y - 8);
 }
 // many small real things going by between two heights. o.draw(i): draws one at (0, 0), about 300 px wide; left out: round flat cells
@@ -148,7 +151,8 @@ function channel(y0, y1, lt, o) {
     for (const y of [y0 - 52, y1]) { ctx.fillStyle = c; ctx.fillRect(-20, y, W + 40, 52); ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillRect(-20, y + 8, W + 40, 10); line(box(-20, y, W + 40, 52, 0)); for (let x = 90; x < W; x += 300) { const f = box(x, y - 10, 60, 72, 10); ctx.fillStyle = mix(c, INK, 0.14); ctx.fill(f); line(f, 6); } }
     return;
   }
-  const w = { speed: num(o.wallSpeed, 0), colours: o.colours, core: o.core }; cells(y0, 'roof', lt, w); cells(y1, 'floor', lt, w);
+  const w = { speed: num(o.wallSpeed, 0), colours: o.colours, core: o.core, fill: false }; // a channel is one band: the walls must not paint over the places beside it
+  cells(y0, 'roof', lt, w); cells(y1, 'floor', lt, w);
 }
 // long bundles lying across the frame that pull past each other: muscle, wood, cable, rope
 function fibres(y0, y1, lt, o) {
