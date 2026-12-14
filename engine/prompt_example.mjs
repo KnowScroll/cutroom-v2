@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { roleErrors } from './plan_checks.mjs';
 
 // cutroom-v2 #141: a step's prompt made to agree with the template. Run 20261213-183155: plan.txt shows a complete example JSON without
@@ -117,7 +120,8 @@ const SHEET = [['You are the lead character designer...', 'You are the lead desi
 // "## example" in a template (cutroom-v2 #172): the plan's example JSON in the template's own words, {style, asset, shot}. The model copies
 // the example and skips the prose, so a template that has one shows its own palette, font, backgrounds, asset and shot idea instead of the
 // generic lines of plan.txt. The section is read here only: it is in no guide, so no step gets it as prose.
-const FONTS = ['Barlow', 'Selawik', 'Anton', 'Gelasio', 'Hind', 'Cascadia Mono'];
+// the fonts the stage has (the one list: its @font-face lines)
+const FONTS = [...fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'stage_asset.html'), 'utf8').matchAll(/@font-face\{font-family:"([^"]+)"/g)].map(m => m[1]);
 export function templateExample(name, text) {
   if (!String(text || '').trim()) return null;
   const bad = why => { throw new Error(`template "${name}": ## example ${why}`); };
@@ -125,34 +129,39 @@ export function templateExample(name, text) {
   const obj = v => v && typeof v === 'object' && !Array.isArray(v);
   if (!obj(o)) bad('must be one JSON object {"style", "asset", "shot"}');
   const need = (part, keys) => { if (!obj(o[part])) bad(`has no "${part}" object`); for (const k of keys) if (o[part][k] == null) bad(`has no "${part}.${k}"`); };
-  need('style', ['name', 'description', 'palette', 'font', 'backgrounds']); need('asset', ['id', 'kind', 'description', 'w', 'h', 'animated', 'params', 'states']); need('shot', ['idea', 'background', 'uses', 'demo', 'carry', 'sfx']);
+  // "asset" is one object, or a list of two (a 3D template: the host, then the subject); a 3D example has no "carry" and its assets "look3d", "size", "parts"
+  const list = [].concat(o.asset ?? []); if (!list.length || list.length > 2 || !list.every(obj)) bad('has no "asset" object (or a list of two)');
+  need('style', ['name', 'description', 'palette', 'font', 'backgrounds']); need('shot', ['idea', 'background', 'uses', 'demo', 'sfx']);
+  list.forEach((a, i) => { const at = Array.isArray(o.asset) ? `asset[${i}]` : 'asset'; for (const k of ['id', 'kind', 'description', 'animated', 'params', 'states']) if (a[k] == null) bad(`has no "${at}.${k}"`); if (!(a.size || (a.w != null && a.h != null))) bad(`has no "${at}.w" and "${at}.h" (or "${at}.size")`); for (const k of ['params', 'states']) if (!Array.isArray(a[k])) bad(`"${at}.${k}" must be a list`); });
   if (!obj(o.style.palette)) bad('"style.palette" must be an object of named colours');
   if (!Array.isArray(o.style.backgrounds)) bad('"style.backgrounds" must be a list');
-  for (const k of ['params', 'states']) if (!Array.isArray(o.asset[k])) bad(`"asset.${k}" must be a list`);
-  for (const k of ['uses', 'carry', 'sfx']) if (!Array.isArray(o.shot[k])) bad(`"shot.${k}" must be a list`);
+  for (const k of ['uses', 'carry', 'sfx']) if (o.shot[k] != null && !Array.isArray(o.shot[k])) bad(`"shot.${k}" must be a list`);
+  if (o.shot.carry == null) delete o.shot.carry;
   if (!obj(o.shot.demo)) bad('"shot.demo" must be {"how", "start", "end"}');
   return o;
 }
 // what the template's own plan checks (asset_reel.mjs checkProduction) say about a plan made of its example alone
 export function exampleErrors(ex, ck = {}) {
-  const E = [], { style, asset, shot } = ex, num = v => typeof v === 'number' && Number.isFinite(v), words = t => String(t).trim().split(/\s+/).length, within = (t, lo, hi) => words(t) >= lo && words(t) <= hi;
+  const E = [], { style, shot } = ex, assets = [].concat(ex.asset), ids = assets.map(a => a.id), num = v => typeof v === 'number' && Number.isFinite(v), words = t => String(t).trim().split(/\s+/).length, within = (t, lo, hi) => words(t) >= lo && words(t) <= hi;
   const names = (style.backgrounds || []).map(b => b?.name);
   if (!FONTS.includes(style.font)) E.push(`font "${style.font}" is none of ${FONTS.join(', ')}`);
-  if (Object.keys(style.palette).length > 10 || !Object.values(style.palette).every(c => /^#[0-9a-f]{6}$/i.test(c))) E.push('palette: at most 10 colours, each #rrggbb');
+  if (Object.keys(style.palette).length > 16 || !Object.values(style.palette).every(c => /^#[0-9a-f]{6}$/i.test(c))) E.push('palette: at most 16 colours, each #rrggbb');
   if (names.length < 2 || names.length > 5 || names.some(n => !n)) E.push('style needs 2 to 5 backgrounds, each with a name');
+  for (const asset of assets) {
   if (!/^[a-z][a-z0-9_]*$/.test(asset.id)) E.push(`asset id "${asset.id}" is not snake_case`);
-  if (!['character', 'vehicle', 'prop', 'icon', 'ui', 'scenery'].includes(asset.kind)) E.push(`asset kind "${asset.kind}" is not one of the plan's kinds`);
-  if (!(asset.w > 0 && asset.h > 0)) E.push('the asset needs w and h');
-  if (!within(asset.description, 40, 90)) E.push(`asset description is ${words(asset.description)} words, 40 to 90 asked`);
+  if (!['character', 'vehicle', 'prop', 'object', 'icon', 'ui', 'scenery'].includes(asset.kind)) E.push(`asset kind "${asset.kind}" is not one of the plan's kinds`);
+  if (!asset.size && !(asset.w > 0 && asset.h > 0)) E.push(`asset ${asset.id} needs w and h`);
+  if (!within(asset.description, 40, asset.size ? 110 : 90)) E.push(`asset description is ${words(asset.description)} words, 40 to ${asset.size ? 110 : 90} asked`);
   if (typeof asset.animated !== 'boolean') E.push('asset "animated" is true or false');
   if (!asset.states.length || asset.states.length > 3) E.push('asset has 1 to 3 states');
   const pn = new Set(asset.params.map(p => p?.name)); if (asset.params.some(p => !p?.name || !p.type || !p.description)) E.push('each param has name, type and description');
   for (const st of asset.states) for (const k of Object.keys(st)) if (!pn.has(k)) E.push(`a state sets "${k}", which is no param of the asset`);
+  }
   if (!within(shot.idea, 60, 110)) E.push(`shot idea is ${words(shot.idea)} words, 60 to 110 asked`);
   if (!names.includes(shot.background)) E.push(`shot background "${shot.background}" is none of ${names.join(', ')}`);
-  if (!shot.uses.length || shot.uses.some(u => u !== asset.id)) E.push(`shot uses must be the example's asset "${asset.id}"`);
+  if (!shot.uses.length || shot.uses.some(u => !ids.includes(u))) E.push(`shot uses must be the example's assets (${ids.join(', ')})`);
   if (!['how', 'start', 'end'].every(k => typeof shot.demo[k] === 'string' && shot.demo[k].trim())) E.push('shot demo needs how, start and end');
-  for (const c of shot.carry) { if (c?.label != null) { if (!num(c.x) || !num(c.y)) E.push('a carried label needs x and y'); } else if (c?.thing !== asset.id || !num(c.x) || !num(c.y) || !(c.scale > 0)) E.push(`carry needs thing "${asset.id}", x, y and scale`); }
+  for (const c of shot.carry || []) { if (c?.label != null) { if (!num(c.x) || !num(c.y)) E.push('a carried label needs x and y'); } else if (!ids.includes(c?.thing) || !num(c.x) || !num(c.y) || !(c.scale > 0)) E.push(`carry needs thing (${ids.join(', ')}), x, y and scale`); }
   for (const f of shot.sfx) if (!SFX.includes(f?.kind) || !['start', 'end'].includes(f.at) || !num(f.line) || !num(f.offset)) E.push('each sfx has line, at, offset and a kind of the plan');
   const rolesNeeded = ck.journey === 'strip' || ck.charts === 'explained'; if (rolesNeeded) E.push(...roleErrors(style.palette));
   return E;
@@ -168,15 +177,33 @@ function fillLines(text, rows) {
   for (const [indent, key, value] of rows) {
     const head = `${' '.repeat(indent)}"${key}":`, at = lines.map((l, i) => (l.startsWith(head) ? i : -1)).filter(i => i >= 0);
     if (at.length !== 1) throw new Error(`prompt_example: the example line ${head.trim()} is ${at.length ? `on ${at.length} lines` : 'no longer a line'} of plan.txt`);
+    if (value === undefined) { lines.splice(at[0], 1); continue; }
     const old = lines[at[0]], note = / {3}\(.*\)\s*$/.exec(old)?.[0] ?? '', body = note ? old.slice(0, -note.length) : old;
     lines[at[0]] = `${head} ${value?.raw ?? show(value)}${body.trimEnd().endsWith(',') ? ',' : ''}${note}`;
   }
   return lines.join('\n');
 }
-const exampleRows = ({ style, asset, shot }) => [
-  [4, 'name', style.name], [4, 'description', style.description], [4, 'palette', style.palette], [4, 'font', style.font], [4, 'backgrounds', style.backgrounds],
-  [6, 'id', asset.id], [6, 'kind', asset.kind], [6, 'description', asset.description], [6, 'w', { raw: `${show(asset.w)}, "h": ${show(asset.h)}` }], [6, 'animated', asset.animated], [6, 'params', asset.params], [6, 'states', asset.states],
-  [6, 'idea', shot.idea], [6, 'background', shot.background], [6, 'uses', shot.uses], [6, 'demo', shot.demo], [6, 'carry', shot.carry], [6, 'sfx', shot.sfx]];
+// the keys of an example part that plan.txt has no line for (look3d, size, parts, flags, ...) follow its last line, as lines of their own
+function addAfter(text, indent, key, part, known) {
+  const more = Object.keys(part).filter(k => !known.includes(k)); if (!more.length) return text;
+  const lines = text.split('\n'), head = `${' '.repeat(indent)}"${key}":`, at = lines.findIndex(l => l.startsWith(head));
+  const note = / {3}\(.*\)\s*$/.exec(lines[at])?.[0] ?? '', body = note ? lines[at].slice(0, -note.length) : lines[at];
+  lines[at] = `${body.trimEnd().endsWith(',') ? body : `${body},`}${note}`;
+  lines.splice(at + 1, 0, ...more.map((k, i) => `${' '.repeat(indent)}${JSON.stringify(k)}: ${show(part[k])}${i < more.length - 1 ? ',' : ''}`));
+  return lines.join('\n');
+}
+const STYLE = ['name', 'description', 'palette', 'font', 'backgrounds'], ASSET = ['id', 'kind', 'description', 'w', 'h', 'animated', 'params', 'states'], SHOTKEYS = ['idea', 'background', 'uses', 'demo', 'carry', 'sfx'];
+const styleRows = ({ style }) => [[4, 'name', style.name], [4, 'description', style.description], [4, 'palette', style.palette], [4, 'font', style.font], [4, 'backgrounds', style.backgrounds]];
+const shotRows = ({ shot }) => [[6, 'idea', shot.idea], [6, 'background', shot.background], [6, 'uses', shot.uses], [6, 'demo', shot.demo], [6, 'carry', shot.carry], [6, 'sfx', shot.sfx]];
+// an asset's lines in the block of plan.txt
+const assetBlock = (block, a) => addAfter(fillLines(block, [[6, 'id', a.id], [6, 'kind', a.kind], [6, 'description', a.description], [6, 'w', a.w == null ? undefined : { raw: `${show(a.w)}, "h": ${show(a.h)}` }], [6, 'animated', a.animated], [6, 'params', a.params], [6, 'states', a.states]]), 6, 'states', a, ASSET);
+// the plan.txt text with the template's example in place of the generic lines
+function fillExample(text, ex) {
+  const found = /\n {4}\{\n {6}"id":[\s\S]*?\n {4}\}/.exec(text); if (!found) throw new Error('prompt_example: the asset of the example is no longer in plan.txt');
+  const block = found[0].slice(1), filled = [].concat(ex.asset).map(a => assetBlock(block, a)).join(',\n');
+  const t = fillLines(fillLines(text.slice(0, found.index + 1) + filled + text.slice(found.index + found[0].length), styleRows(ex)), shotRows(ex));
+  return addAfter(addAfter(t, 4, 'backgrounds', ex.style, STYLE), 6, 'sfx', ex.shot, SHOTKEYS);
+}
 
 // the beats a "story: one why" template names: the question and the answer are its first and last required beats, its steps the beats of
 // "steps: ..." (show when it says none), and "why" and "so" after a step only exist where the template has those beats. breakdown-explainer
@@ -197,7 +224,7 @@ const WHYSTEPS = n => [['- The middle is made of steps. A step is a "show" shot.
 export function promptFor(step, text, on) {
   const any = on && (on.onewhy || on.journey || on.charts || on.view || on.ink || on.example); if (!any) return text;
   const swap = (pairs, more = '') => swapText(`${step}.txt`, text, pairs) + (more ? `\n\n${more}` : '');
-  if (step === 'plan') { const t = swap(PLAN(on)); return on.example ? fillLines(t, exampleRows(on.example)) : t; }
+  if (step === 'plan') { const t = swap(PLAN(on)); return on.example ? fillExample(t, on.example) : t; }
   if (on.onewhy) {
     const n = beatNames(on.names), P = { spine: SPINE(on, n), script: SCRIPT, facts: FACTS, viewer: VIEWER, factcheck: FACTCHECK, ...(n ? { spinewhy: WHYSTEPS(n), scriptwhy: n.beats.length && !n.beats.includes('picture') ? [['- A chart shot (beat "picture")...', null]] : [] } : {}) }[step];
     if (P?.length) return swap(P);
