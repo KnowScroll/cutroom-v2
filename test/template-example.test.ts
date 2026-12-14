@@ -84,7 +84,7 @@ await test("the plan prompt shows the template's own example, with its short not
     '"tag_giraffe": "#eba002"',
     '"id": "giraffe"',
     '"w": 800, "h": 800',
-    'VIEW: alone',
+    'VIEW: inside',
     '"sfx": []',
   ])
     assert.ok(text.includes(s), s);

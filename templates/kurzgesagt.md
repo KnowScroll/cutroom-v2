@@ -70,10 +70,10 @@ Where this differs from the rules above, this wins.
     "states": [{"glow": 1}, {"glow": 0.7}]
   },
   "shot": {
-    "idea": "VIEW: alone\nTHINGS: giraffe R 260 at (540, 1000)\nTAGS: giraffe 'Giraffe'\nOn the word 'giraffe' (line 0) the giraffe pops in place, scale 0 to 1 with a spring, and its name tag pops 0.3 s after it lands. On the cue word 'tall' in the second sentence (line 1) its dotted measuring line draws itself under it in 0.4 s. There is no number tag, because the number is the question. Its halo breathes. Everything holds still and readable to the cut.",
-    "background": "space",
+    "idea": "VIEW: inside\nTHINGS: giraffe R 260 at (540, 1000)\nTAGS: giraffe 'Giraffe'\nNUMBERS: giraffe '2 m'\nThe giraffe is there from the cut, with its name tag. On the word 'heart' (line 0) a row of small bright dots starts to rise from its chest along its neck. On the word 'metres' (line 1) a dotted measuring line draws itself up the neck in 0.4 s and its number tag pops. On the cue word 'squeezes' in the second half of the shot (line 2) the dots turn mint and speed up as they reach the head, and the whole picture pulses once.",
+    "background": "space_close",
     "uses": ["giraffe"],
-    "demo": {"how": "the giraffe pops in alone and big and a measuring line draws under it with no number, so the viewer wants the number", "start": "empty star field", "end": "the giraffe at the stage centre, R 260, with its name tag and its measuring line"},
+    "demo": {"how": "dots rise from the heart up the neck, a line measures the climb, and the dots turn mint as they reach the head", "start": "the giraffe alone with its name tag, as in the shot before", "end": "the dots at the head, mint, with the number tag 2 m beside the neck"},
     "carry": [{"thing": "giraffe", "x": 540, "y": 1000, "scale": 0.96, "look": {"glow": 1}}],
     "sfx": []
   }
