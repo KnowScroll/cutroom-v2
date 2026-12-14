@@ -44,3 +44,9 @@ epoch 2: pyramid-mc-e2 (same brief, Kokoro voice am_liam: ElevenLabs out of cred
 - Engine: new h.cache(key, w, hgt, draw) (the hill is now cached through it): h.rr / h.poly draw on the offscreen canvas while it runs (a raw OffscreenCanvas would have sent their paths to the frame instead). The SPEED rule now uses it.
 - Lines: decent order (foundation, core, chambers, upper core, casing, capstone) with real numbers (146 m, 2.3 million, 230 m, 51 degrees 50 minutes); "twenty-five-sixty BC" reads badly -> left to the planner's number-to-words rule.
 - Voice: Kokoro am_liam pitch spread 3.91 st (LOW, gate 4), as expected for Kokoro.
+
+## calmer pace, one why (2026-12-14, #167): text only, no run
+- Was: 7 to 9 shots, 3 to 5 parts, a number on every build shot, 2 or 3 stat cards, no length or pace lines. Now: one question, one why, 2 or 3 parts plus the finishing block, 6 to 8 shots, 70 to 80 s, about 150 words at 2.1 words a second with real pauses; a panel only for a number the line says.
+- The beat "stats" is gone and "answer" (required) took its place: the hook's picture again with the answer in plain words.
+- The drop, the slam, the blocks, the colours and the checks on drawing are unchanged; the cascade is stated as the template's one new thing at a time.
+- One example script (why an igloo does not fall in), counted: 7 shots.
