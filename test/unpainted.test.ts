@@ -77,7 +77,7 @@ await test('the same kit with the row of cells alone (fill: false) is refused wi
     errors[0] ?? '',
     /background "active_tissue" leaves part of the frame unpainted at lt 0\.5: nothing is drawn from y 15\d\d to y 1920, x 0 to 1080 \(2\d% of the frame\)/,
   );
-  assert.match(errors[0] ?? '', /h\.cells draws only one row of cells/);
+  assert.match(errors[0] ?? '', /h\.cells\(y, "floor"\) carries its wall down to y 1920/);
 });
 
 await test('a dark look, a seam, a plain screen and a clear canvas under a full paint are not unpainted', async () => {
@@ -199,6 +199,109 @@ await test('h.cells fills the wall out to the frame edge; fill: false and a chan
   assert.equal(await alphaAt("h.cells(1440, 'floor', 1, { fill: false })", 540, 1900), 0);
   assert.equal(await alphaAt("h.channel(600, 1400, 1, { wall: 'cells' })", 540, 1700), 0);
   assert.equal(await alphaAt("h.channel(600, 1400, 1, { wall: 'cells' })", 540, 100), 0);
+});
+
+await test('only a name that clearly means a plain card is left unchecked, never white_blood_cells, end_plate or black_hole', async () => {
+  const half = 'ctx.fillStyle = "#336"; ctx.fillRect(0, 0, h.W, 960);';
+  for (const name of [
+    'white_blood_cells',
+    'end_plate',
+    'black_hole',
+    'plain_meadow',
+    'title_hall',
+  ]) {
+    assert.equal((await kitErrors(plain, plainKit(half), [name])).length, 1, name);
+  }
+  for (const name of [
+    'black',
+    'black_card',
+    'title_card',
+    'end_screen',
+    'white_field',
+    'blank_slide',
+    'void',
+  ]) {
+    assert.deepEqual(await kitErrors(plain, plainKit(half), [name]), [], name);
+  }
+});
+
+const rgbAt = (code: string, x: number, y: number) =>
+  ink.page.evaluate(
+    `(() => { ctx.reset(); const h = HK; ${code}; return Array.from(ctx.getImageData(${String(x)}, ${String(y)}, 1, 1).data); })()`,
+  ) as Promise<number[]>;
+
+await test('h.cells beneath fibres or tiles hides nothing of them and leaves no hole; a height given as a string works', async () => {
+  const fibres = "h.fibres(1440, 1920, 1, { fill: '#2a6f97' });";
+  const tiles = "h.tiles(0, 620, 1, { colours: ['#336699', '#6699cc'], w: 250, h: 200 });";
+  for (const [x, y] of [
+    [540, 1800],
+    [100, 1900],
+    [900, 1600],
+  ] as const) {
+    const alone = await rgbAt(fibres, x, y);
+    assert.deepEqual(
+      await rgbAt(`${fibres} h.cells(1440, 'floor', 1);`, x, y),
+      alone,
+      `floor ${String(x)},${String(y)}`,
+    );
+    assert.equal(alone[3], 255);
+  }
+  for (const [x, y] of [
+    [540, 100],
+    [100, 300],
+    [900, 480],
+  ] as const) {
+    const alone = await rgbAt(tiles, x, y);
+    assert.deepEqual(
+      await rgbAt(`${tiles} h.cells(620, 'roof', 1);`, x, y),
+      alone,
+      `roof ${String(x)},${String(y)}`,
+    );
+    assert.equal(alone[3], 255);
+  }
+  // nothing there before: the wall fills it, down to the edge and up to the edge
+  assert.equal((await rgbAt("h.cells(1440, 'floor', 1);", 540, 1900))[3], 255);
+  assert.equal((await rgbAt("h.cells(620, 'roof', 1);", 540, 10))[3], 255);
+  assert.equal((await rgbAt("h.cells('1440', 'floor', 1);", 540, 1900))[3], 255);
+});
+
+const holeShot = async (field: string | null, kitBg: string, code: string, background = 'room') => {
+  const r = await validateShot(plain, {
+    code,
+    background,
+    kit: plainKit(kitBg),
+    ck: { hero: null },
+    ...(field === null ? {} : { field }),
+  });
+  return { gaps: r.errors.filter((e) => /nothing is drawn/.test(e)), kit: r.kitHoles ?? [] };
+};
+
+await test("a hole that is the kit's is reported as the kit's and is not the shot's error; the shot's own hole says what works", async () => {
+  const moves = 'ctx.fillStyle = "#336"; ctx.fillRect(0, 0, h.W, lt < 0.05 ? h.H : 1200);';
+  const call = "function draw(ctx, lt, sh, h, kit) { kit.bg(ctx, lt, 'room'); }";
+  const kitHole = await holeShot(FIELD, moves, call);
+  assert.deepEqual(kitHole.gaps, []);
+  assert.equal(kitHole.kit.length, 1, kitHole.kit.join('\n'));
+  assert.match(
+    kitHole.kit[0] ?? '',
+    /the kit's background "room" itself leaves from y 1200 to y 1920/,
+  );
+  const full = 'ctx.fillStyle = "#336"; ctx.fillRect(0, 0, h.W, h.H);';
+  const pan = await holeShot(
+    FIELD,
+    full,
+    "function draw(ctx, lt, sh, h, kit) { ctx.translate(60, 0); kit.bg(ctx, lt, 'room'); }",
+  );
+  assert.equal(pan.gaps.length, 1);
+  assert.deepEqual(pan.kit, []);
+  assert.match(pan.gaps[0] ?? '', /your camera move/);
+  assert.match(pan.gaps[0] ?? '', /Keep the edge out of the frame/);
+  const never = await holeShot(
+    FIELD,
+    full,
+    'function draw(ctx, lt, sh, h, kit) { ctx.fillStyle = "#fff"; ctx.fillRect(100, 100, 300, 300); }',
+  );
+  assert.match(never.gaps[0] ?? '', /Call kit\.bg\(ctx, lt, name\) first/);
 });
 
 await plain.close();

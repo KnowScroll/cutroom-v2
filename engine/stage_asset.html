@@ -1150,8 +1150,9 @@ function render(t, opts = {}) {
   const sh = shots[i], lt = t - sh.start; CUR = { sh, lt }; ANCH = {}; AUTO = {};
   // fresh canvas state every frame: an unbalanced ctx.restore() in M3's code once leaked its zoom into the next frame and compounded (x8 over a shot)
   if (ctx.reset) ctx.reset(); else ctx.setTransform(1, 0, 0, 1, 0, 0);
-  // what lies under everything: the template's field colour ("field" in its checks, tl.field) or black. A bare render (opts.bare, for the unpainted checks) leaves it clear, so a place nothing paints can be seen
-  ctx.save(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; if (!opts.bare) { ctx.fillStyle = FIELD.test(TL.field || '') ? TL.field : '#000'; ctx.fillRect(0, 0, W, H); }
+  // what lies under everything: black, or with the template's field colour ("field" in its checks, tl.field) the canvas stays clear while the shot draws and the field goes
+  // under the finished drawing (destination-over: the same pixels as drawing on it first, and a helper can fill beneath what is there). A bare render (opts.bare, for the unpainted checks) leaves it clear
+  ctx.save(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; if (!opts.bare && !FIELD.test(TL.field || '')) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); }
   // the host's slow push-in over each shot, only when the template asks (TL.zoom: the share it zooms in over a shot, 0.03 = 3%;
   // a template's "host zoom: 0.03" check line): a move that shows nothing new. Never in low-poly reels (it would resample their 4 x 4 pixels)
   const z = opts.still || !(+TL.zoom > 0) || (TL.d3 && TL.d3.mode === 'lowpoly') ? 1 : 1 + +TL.zoom * lt / sh.dur;
@@ -1161,6 +1162,7 @@ function render(t, opts = {}) {
   // a crash must end the shot too: a stale IN_SHOT counted the next frame's black fill as the cover check's "solid rectangle over 100%"
   if (fn) { try { fn(ctx, lt, sh, HK, KIT); } catch (e) { DEFER = null; if (STRICT) { IN_SHOT = false; ctx.restore(); throw e; } } }
   IN_SHOT = false; const unbalanced = SAVES; ctx.restore(); flushDots();
+  if (!opts.bare && FIELD.test(TL.field || '')) { ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = TL.field; ctx.fillRect(0, 0, W, H); ctx.restore(); }
   if (DEFER) { const jobs = DEFER; DEFER = null; pixelate(PIXEL); replayText(jobs); }
   if (STRICT && unbalanced) throw new Error(`draw() calls ctx.save() ${Math.abs(unbalanced)} time(s) ${unbalanced > 0 ? 'more' : 'less'} than ctx.restore() in this frame, so the canvas state leaks into the next frame and the zoom builds up: every ctx.save() needs exactly one ctx.restore() after it (count them, including inside if blocks, loops and early returns)`); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.setLineDash([]); ctx.shadowBlur = 0;
   if (opts.bare) return; // the picture alone: no bubbles, post, captions or strip
@@ -1227,7 +1229,8 @@ function unpainted() {
   return out.sort((a, b) => b.share - a.share);
 }
 const gapAt = g => `from y ${g.y0} to y ${g.y1}, x ${g.x0} to ${g.x1} (${Math.round(g.share * 100)}% of the frame)`;
-const PLAIN_BG = /^(black|blank|white|plain|void|title|end)(_|$)/i;
+// only a name that clearly means a plain card or field ("black", "title_card", "end_screen"), never "white_blood_cells", "end_plate" or "black_hole"
+const PLAIN_BG = /^(black|blank|white|plain|void|title|end)(_(card|screen|slide|field|bg|background))?$/i;
 // both checks run only for a template that declares its field colour ("field: #f3ead6" in its checks): a look that paints dark glows over the black stage leaves it showing on purpose (run 20261126-225022's beam stage)
 
 // with the ink helpers on (engine/ink.js) a drawing whose calls show nothing is sent back with their lines, and a still or bare place is
@@ -1251,7 +1254,7 @@ window.validateKit = (code, style, ck = {}) => { // ck.bgDetail: minimum detail(
     for (const t of [0.5, 4, 9]) {
       let gaps = []; try { ctx.reset(); ctx.save(); kit.bg(ctx, t, b.name); ctx.restore(); gaps = unpainted(); } catch { }
       if (!gaps.length) continue;
-      errors.push(`background "${b.name}" leaves part of the frame unpainted at lt ${t}: nothing is drawn ${gaps.slice(0, 2).map(gapAt).join(' and ')}, so the stage's own colour shows there. Paint the whole 1080 x 1920 frame (y 0 to 1920): ${ink ? 'give each place its own band with h.channel, h.fibres, h.rooms or h.tiles from one y to the next (h.cells draws only one row of cells, as the edge of a wall, never everything below it), or fill the field colour with ctx.fillRect(0, 0, h.W, h.H) first and draw the places over it' : 'fill the field colour with ctx.fillRect(0, 0, h.W, h.H) first, then draw the layers over it'}`);
+      errors.push(`background "${b.name}" leaves part of the frame unpainted at lt ${t}: nothing is drawn ${gaps.slice(0, 2).map(gapAt).join(' and ')}, so the stage's own colour shows there. Paint the whole 1080 x 1920 frame (y 0 to 1920): ${ink ? 'give each place its own band with h.channel, h.fibres, h.rooms or h.tiles from one y to the next (h.cells(y, "floor") carries its wall down to y 1920 and h.cells(y, "roof") up to y 0, unless fill: false; h.channel draws only its own band), or fill the field colour with ctx.fillRect(0, 0, h.W, h.H) first and draw the places over it' : 'fill the field colour with ctx.fillRect(0, 0, h.W, h.H) first, then draw the layers over it'}`);
       break;
     }
   }
@@ -1352,7 +1355,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
   try { fn = compileShot(code); } catch (e) { return { ok: false, errors: [`SyntaxError: ${e.message}${dupHint(code, e.message)}`] }; }
   // shot.start 0 is the reel's opening; ck.uses: the assets its storyboard shows; ck.scenery: assets that are a place things stand in
   const opening = shot.start === 0, uses = Array.isArray(ck.uses) ? ck.uses : [], scenery = new Set(ck.scenery || []), sh = { ...shot, start: 0 }, saved = TL; TL = { ...tl, total: sh.dur, shots: [sh] }; SHOTS = { 0: fn }; STRICT = true; CUES = new Map(); MAPS = false;
-  const errors = [], warn = [], frames = [], shotsnaps = []; let maxMs = 0, span = 0; const texts = new Map(), clash = new Map(), seenIds = new Set();
+  const errors = [], warn = [], kitHoles = [], frames = [], shotsnaps = []; let maxMs = 0, span = 0; const texts = new Map(), clash = new Map(), seenIds = new Set();
   try {
     const times = [0.25, sh.dur * 0.3, sh.dur * 0.55, sh.dur * 0.8, sh.dur - 0.15].map(x => clamp(x, 0.05, sh.dur - 0.05));
     if (tl.d3) { for (const tw of times) { TRACK = { texts: [], assets: [] }; try { render(tw, { still: true }); } catch { } } TRACK = null; } // 3D: first use builds rooms, textures and shaders; not timed
@@ -1563,10 +1566,16 @@ window.validateShot = (code, shot, tl, ck = {}) => {
         }
       }
       [0.2, 0.55, 0.92].forEach(f => { render(clamp(sh.dur * f, 0.05, sh.dur - 0.05), { still: true }); frames.push(grab(270, 480)); });
-      // the whole frame must be painted: a shot that never calls kit.bg, or moves the camera so that an edge shows, leaves the stage's colour there (not checked in 3D reels or on a plain screen)
+      // the whole frame must be painted: a shot that never calls kit.bg, or moves the camera so that an edge shows, leaves the stage's colour there (not checked in 3D reels or on a plain screen).
+      // A hole the bare background has at that same moment is the kit's, not the shot's: no error, but returned in kitHoles so that it is seen
       if (FIELD.test(tl.field || '') && !tl.d3 && !PLAIN_BG.test(String(sh.background || ''))) { const keep = TRACK; TRACK = null;
-        for (const f of [0.2, 0.55, 0.92]) { const t = clamp(sh.dur * f, 0.05, sh.dur - 0.05); let gaps = []; try { render(t, { still: true, bare: true }); gaps = unpainted(); } catch { }
-          if (gaps.length) { errors.push(`at ${t.toFixed(1)} s nothing is drawn ${gaps.slice(0, 2).map(gapAt).join(' and ')}, so the stage's own colour shows there: call kit.bg(ctx, lt, '<background name>') first in every frame; if the camera moves (ctx.translate, ctx.scale, a rotation), draw the background after resetting it (ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); kit.bg(...); ctx.restore()), or scale up only about the frame centre so that no edge comes into view`); break; } }
+        for (const f of [0.2, 0.55, 0.92]) { const t = clamp(sh.dur * f, 0.05, sh.dur - 0.05); let gaps = [], viaKit = false, own = []; try { render(t, { still: true, bare: true }); viaKit = BG_DONE; gaps = unpainted(); } catch { }
+          if (!gaps.length) continue;
+          let kg = []; try { if (KIT && KIT.bg && sh.background) { ctx.reset(); ctx.save(); KIT.bg(ctx, t, sh.background); ctx.restore(); kg = unpainted(); } } catch { }
+          const inside = (g, k) => Math.max(0, Math.min(g.x1, k.x1) - Math.max(g.x0, k.x0)) * Math.max(0, Math.min(g.y1, k.y1) - Math.max(g.y0, k.y0)) >= 0.8 * (g.x1 - g.x0) * (g.y1 - g.y0);
+          own = gaps.filter(g => !kg.some(k => inside(g, k)));
+          if (kg.length && gaps.length > own.length && !kitHoles.length) kitHoles.push(`at ${t.toFixed(1)} s the kit's background "${sh.background}" itself leaves ${kg.slice(0, 2).map(gapAt).join(' and ')} unpainted (not this shot's fault: the kit has to paint it)`);
+          if (own.length) { errors.push(`at ${t.toFixed(1)} s nothing is drawn ${own.slice(0, 2).map(gapAt).join(' and ')}, so the stage's own colour shows there: ${viaKit ? "your camera move (ctx.translate, ctx.scale or a rotation) takes the picture off the edge. Keep the edge out of the frame (scale up only about the frame centre, or move less than the picture has to spare), or draw the background first with the transform reset (ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); kit.bg(ctx, lt, name); ctx.restore()) and move the camera after it" : "the shot never paints the place. Call kit.bg(ctx, lt, name) first in every frame, before anything else"}`); break; } }
         TRACK = keep; }
       if (shotsnaps.every(s => spread(s) < 8)) errors.push('the frame is nearly blank: paint the background with kit.bg and place assets');
       { const w = window.inkWatch(() => render(times[2], { still: true }), e => at(e, code)); errors.push(...w.errors); } const a = snap(); render(times[2], { still: true }); if (diff(a, snap()) > 0.01) errors.push('not deterministic: use lt and h.rng(seed) only');
@@ -1706,7 +1715,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       if (maxMs > 180) errors.push(`too slow: ${maxMs.toFixed(0)} ms per frame`);
     }
   } finally { STRICT = false; TRACK = null; TL = saved; CUES = null; CUE_SHIFT = null; }
-  return { ok: !errors.length, errors, stats: { frameDetail: frameDetail.map(v => +v.toFixed(2)), acts: heroAt.map(a => a && a.act), shown: [...shown], lp: lpSeen }, maxMs: +maxMs.toFixed(1), preview: frames.length ? sheet(frames, 270, 480) : null };
+  return { ok: !errors.length, errors, kitHoles, stats: { frameDetail: frameDetail.map(v => +v.toFixed(2)), acts: heroAt.map(a => a && a.act), shown: [...shown], lp: lpSeen }, maxMs: +maxMs.toFixed(1), preview: frames.length ? sheet(frames, 270, 480) : null };
 };
 </script>
 <script src="ink.js"></script>

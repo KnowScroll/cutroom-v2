@@ -414,6 +414,26 @@ await test('a blocking frame FAIL prevents approval: the review is re-asked and 
   assert.equal(run.approved, true);
 });
 
+// #156: the wiring from a template's `field:` line to the gate (frameSetup -> frames.light -> frameGates): a black reel blocks only where the look is light
+await test("a template's light field makes a black reel FAIL black_area (block); without one it is information", async () => {
+  const gateOf = async (name: string, checks: string) => {
+    const originals = path.join(root, `templates-black-${name}`);
+    await mkdir(originals);
+    await writeFile(path.join(originals, '_base.md'), '# base\n\n## story\nBASE STORY\n');
+    await writeFile(path.join(originals, 'alpha.md'), `${ALPHA}\n## checks\n${checks}\n`);
+    const { run } = await job([intake, review(true)], { FAKE_ENGINE_BLACK_FRAMES: '1' }, 'heygen', {
+      originals,
+    });
+    return run.cuts[0]?.gates.find((g) => g.name === 'black_area');
+  };
+  const light = await gateOf('light', 'captions: words\nfield: #f3ead6');
+  assert.deepEqual([light?.mode, light?.pass], ['block', false]);
+  const dark = await gateOf('dark', 'captions: words\nfield: #0b1030');
+  assert.deepEqual([dark?.mode, dark?.pass], ['info', false]);
+  const none = await gateOf('none', 'captions: words');
+  assert.deepEqual([none?.mode, none?.pass], ['info', false]);
+});
+
 await test('a blocking frame FAIL with an approving review is never approved', async () => {
   const { run, dir } = await job([intake, review(true)], { FAKE_ENGINE_FLAT_FRAMES: '1' });
   assert.equal(run.cuts.length, 1);

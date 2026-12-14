@@ -88,6 +88,7 @@ A bright cartoon stick-figure "what if / why" explainer, 30 to 45 s: a question 
 - Motion shows something new: a character acting (a new face, pose or move when a line gives one), effects on a hit; the drift and background life are optional.
 
 ## checks
+gate black_area: 0.05, 2
 shots: 8-9
 beats: hook, picture, problem, mechanism, effect, turn, proof, payoff
 required beats: hook, picture, problem, mechanism, turn, payoff

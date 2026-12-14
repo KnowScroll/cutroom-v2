@@ -151,6 +151,7 @@ A history story told by countries as flag-balls on a real map. Every country in 
 - Motion with a purpose: the balls are alive (bob, blink, glance) and act on their lines; the map holds still unless the shot moves to show something new; waves drift and flags wave.
 
 ## checks
+gate black_area: 0.05, 2
 shots: 5-12
 beats: hook, setup, flashback, word, cost, pressure, ally, odds, order, event, outcome, moment, aftermath, payoff
 required beats: hook, payoff

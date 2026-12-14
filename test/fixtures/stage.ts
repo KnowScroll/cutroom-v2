@@ -110,7 +110,11 @@ export interface Shot {
   journey?: string[] | undefined; // the Reel's stops (the stage draws them as a strip)
 }
 
-const Result = z.object({ ok: z.boolean(), errors: z.array(z.string()) });
+const Result = z.object({
+  ok: z.boolean(),
+  errors: z.array(z.string()),
+  kitHoles: z.array(z.string()).optional(),
+});
 export type Result = z.infer<typeof Result>;
 
 export async function validateShot(stage: Stage, shot: Shot): Promise<Result> {

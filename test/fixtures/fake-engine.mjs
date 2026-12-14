@@ -21,6 +21,7 @@
 //   FAKE_ENGINE_CALL_COST=<usd>     the cost the service reported for the calls.json call (cost_usd)
 //   --until stills                  stop after the stills (no music, no reel), as the engine does
 //   FAKE_ENGINE_FLAT_FRAMES=<cuts>  a reel of one flat colour (fails frame gates); otherwise a moving picture that passes
+//   FAKE_ENGINE_BLACK_FRAMES=<cuts>  a reel of pure black (fails black_area where it blocks)
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -234,16 +235,31 @@ if (inCut('FAKE_ENGINE_FAILING_SHOT')) {
 fs.mkdirSync(dir, { recursive: true });
 // a moving Mandelbrot zoom passes every frame gate at cutroom's thresholds; a flat colour fails frame0, blank, balance,
 // flat and alive
-const picture = inCut('FAKE_ENGINE_FLAT_FRAMES')
-  ? 'color=c=0x204060:s=1080x1920:r=30'
-  : 'mandelbrot=s=270x480:r=30,scale=1080:1920';
+const picture = inCut('FAKE_ENGINE_BLACK_FRAMES')
+  ? 'color=c=black:s=1080x1920:r=30'
+  : inCut('FAKE_ENGINE_FLAT_FRAMES')
+    ? 'color=c=0x204060:s=1080x1920:r=30'
+    : 'mandelbrot=s=270x480:r=30,scale=1080:1920';
+// a black reel runs 4 s: black_area needs more than 2 one-second samples to fail
+const reelS = inCut('FAKE_ENGINE_BLACK_FRAMES') ? '4' : '1';
 const mp4 = spawnSync(
   'ffmpeg',
   [
     ...['-y', '-loglevel', 'error'],
     ...['-f', 'lavfi', '-i', picture],
-    ...['-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100:d=1'],
-    ...['-t', '1', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac'],
+    ...['-f', 'lavfi', '-i', `sine=frequency=440:sample_rate=44100:d=${reelS}`],
+    ...[
+      '-t',
+      reelS,
+      '-c:v',
+      'libx264',
+      '-preset',
+      'ultrafast',
+      '-pix_fmt',
+      'yuv420p',
+      '-c:a',
+      'aac',
+    ],
     ...['-shortest', path.join(dir, 'reel.mp4')],
   ],
   { encoding: 'utf8' },
@@ -255,12 +271,12 @@ if (mp4.status !== 0) {
 
 const lines = [{ who: 'narrator', text: 'How big is it?', start: 0.1, end: 0.4, words: [] }];
 const timeline = {
-  total: 1,
+  total: Number(reelS),
   shots: [
     { start: 0, dur: 0.5, background: 'space_close', cue: 'big', lines },
     {
       start: 0.5,
-      dur: 0.5,
+      dur: Number(reelS) - 0.5,
       background: 'space_close',
       cue: 'sun',
       lines: [{ ...lines[0], text: 'Very big.' }],

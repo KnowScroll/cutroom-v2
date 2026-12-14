@@ -288,3 +288,13 @@ await test("a template's light field makes black_area block, and its gate line s
     /gate black_area takes off, info or 2 number/,
   );
 });
+
+await test('the black limit is luma 3: 2 of 255 is black, 3 is not', async (t) => {
+  const share = async (c: string) =>
+    (await measureFrames(await video(t, `color=c=${c}:s=270x480:r=10:d=6`), CUTROOM_BAND))
+      .blackShare;
+  assert.ok((await share('0x000000')).every((x) => x === 1));
+  assert.ok((await share('0x020202')).every((x) => x === 1));
+  assert.ok((await share('0x030303')).every((x) => x === 0));
+  assert.ok((await share('0x0b1030')).every((x) => x === 0));
+});
