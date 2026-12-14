@@ -80,7 +80,7 @@ export function chartClaims(chart) {
   const mv = dotMove(c), cand = obj(c.simple) && obj(c.simple.candidate) ? c.simple.candidate : null, d0 = directionOf(lines[0]);
   if (cand && (d0 === 'up' || d0 === 'down')) {
     out.push({ kind: 'means', text: `On the chart, the line goes ${d0 === 'up' ? `up toward ${yhi}` : `down toward ${ylo}`} as ${X} goes from ${lo} toward ${hi}. The sentence "${cand.means}" says the same about the line as that does.` });
-    [[cand.marks[0], 'low', lo, d0 === 'up' ? ylo : yhi], [cand.marks[1], 'high', hi, d0 === 'up' ? yhi : ylo]].forEach(([m, end, xw, yw]) => out.push({ kind: 'mark', text: `On the chart, the label "${m}" is put at the ${end} end of ${X} (${xw}), where ${Y} is at ${yw}. The label fits that end.` }));
+    [[cand.marks[0], 'low', lo, 0.05], [cand.marks[1], 'high', hi, 0.95]].forEach(([m, end, xw, u]) => out.push({ kind: 'mark', text: `On the chart, the label "${m}" is put at the ${end} end of ${X} (the end called ${xw}), where the line reads ${heightWord(lines[0], u, ylo, yhi)} on ${Y}. The label says what is the case at that end, so it fits that end.` }));
   }
   if (mv) out.push({ kind: 'dot', text: `On the chart, the dot (${mv.dot}) starts at ${mv.from}, where ${mv.Y} is ${mv.start}, and ends at ${mv.to}, where ${mv.Y} is ${mv.end}. What the shot shows last is the dot at ${mv.to}, with ${mv.Y} ${mv.end}.` });
   return out;
@@ -136,7 +136,7 @@ export function judgeInput(chart, { lines = [], facts = [], shot = [] } = {}) {
 
 // the chart a notes round or a template round keeps: {shot, key, chart} saved when it was judged right; it is kept only while the
 // shot's own lines and the facts are the ones it was judged against
-export const chartKey = (shotLines, facts) => { let h = 5381; for (const ch of norm([...shotLines, '|', ...facts].join(' '))) h = ((h << 5) + h + ch.charCodeAt(0)) | 0; return String(h >>> 0); };
+export const chartKey = (shotLines, facts) => { let h = 5381; for (const ch of norm(['chart-v2', ...shotLines, '|', ...facts].join(' '))) h = ((h << 5) + h + ch.charCodeAt(0)) | 0; return String(h >>> 0); };
 export function keptChart(saved, shots, facts) {
   if (!obj(saved) || !obj(saved.chart) || !Number.isInteger(saved.shot)) return null;
   const s = shots[saved.shot]; if (!s) return null;
@@ -159,6 +159,7 @@ export function applyChartNote(chart, note) {
   // a line's shape (the named shapes only) is corrected by its place in the list; the points of a line given a shape are dropped
   if (Array.isArray(note.lines)) note.lines.forEach((l, i) => { if (obj(l) && CHART_SHAPES.includes(l.shape) && obj(c.lines?.[i])) { c.lines = c.lines.map(x => ({ ...x })); c.lines[i].shape = l.shape; delete c.lines[i].points; } });
   if (text(note.dot)) c.dot = text(note.dot);
+  if (obj(c.simple)) return simpleChart(c, false); // a corrected line leaves no old marks or sentence behind
   return c;
 }
 
@@ -173,14 +174,18 @@ export function simpleTexts(chart) {
 }
 // The code form needs no judge but the line: marks "LITTLE <X>" with the low word under it and "LOTS OF <X>" with the high word, and no sentence. With
 // the model's words as a candidate the judge is asked about them too (the text claims); only the ones judged true are used (useTexts)
+// what the upright axis reads where the line stands at u, in the axis's own words (low under 0.3, high over 0.7, else IN BETWEEN)
+const heightWord = (line, u, ylo, yhi) => { const v = levelAt(line, u); return v == null ? '' : v < 0.3 ? ylo : v > 0.7 ? yhi : 'IN BETWEEN'; };
+// one end of the bottom axis and what the line reads there: "START: HOT"; the word once where both are the same ("FULL")
+const endLabel = (end, h) => (!h || h.toUpperCase() === end.toUpperCase() ? end : `${end}: ${h}`).toUpperCase();
 export function simpleChart(chart, withTexts = true) {
   const c = obj(chart) ? chart : {}, X = text(c.x?.name), Y = text(c.y?.name), lines = Array.isArray(c.lines) ? c.lines : [];
   if (!X || !Y || lines.length !== 1) return null;
   const d = directionOf(lines[0]); if (d !== 'up' && d !== 'down') return null;
-  const lo = text(c.x?.low) || 'LOW', hi = text(c.x?.high) || 'HIGH', ylo = text(c.y?.low) || 'LOW', yhi = text(c.y?.high) || 'HIGH', from = d === 'up' ? ylo : yhi, to = d === 'up' ? yhi : ylo;
+  const lo = text(c.x?.low) || 'LOW', hi = text(c.x?.high) || 'HIGH', ylo = text(c.y?.low) || 'LOW', yhi = text(c.y?.high) || 'HIGH';
   const l = pointsOf(lines[0]).length > 1 ? { points: pointsOf(lines[0]) } : { shape: lines[0].shape, ...(num(lines[0].mid) != null ? { mid: +lines[0].mid } : {}) }, cand = withTexts ? simpleTexts(c) : null;
   return { x: { name: X, low: lo, high: hi }, y: { name: Y, low: ylo, high: yhi }, lines: [l],
-    simple: { marks: [{ at: 0.16, label: `LITTLE ${X}: ${from}`.toUpperCase() }, { at: 0.86, label: `LOTS OF ${X}: ${to}`.toUpperCase() }], says: '', ...(cand ? { candidate: cand } : {}) } };
+    simple: { marks: [{ at: 0.05, label: endLabel(lo, heightWord(l, 0.05, ylo, yhi)) }, { at: 0.95, label: endLabel(hi, heightWord(l, 0.95, ylo, yhi)) }], says: '', ...(cand ? { candidate: cand } : {}) } };
 }
 // the simple chart with the words the judge called true put in (the sentence; the two marks only together) and the candidate taken off
 export function useTexts(simple, checks) {

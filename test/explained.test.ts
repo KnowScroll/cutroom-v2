@@ -443,6 +443,59 @@ await test("stage: a simple chart is a still picture: the shot's own timing, lin
   });
 });
 
+await test('stage: the marks of a simple chart keep every word, lie clear of the line and of each other, and a long axis name gets its own rows (#176)', async () => {
+  await withStage(async (stage) => {
+    const chartOf = (x: string[], y: string[], line: object, marks: string[], x0 = 'X', y0 = 'Y') =>
+      ({ x: { name: x0, low: x[0], high: x[1] }, y: { name: y0, low: y[0], high: y[1] }, lines: [line], simple: { marks: [{ at: 0.05, label: marks[0] }, { at: 0.95, label: marks[1] }], says: '' } }) as unknown as Chart; // prettier-ignore
+    const probe = `const c = h.chart(60, 330, 960, 560, lt - 0.1); const pts = Array.from({ length: 161 }, (_, i) => c.at(i / 160));
+      const bs = c.marks; if (!bs || bs.length !== 2) throw new Error('no marks');
+      for (const b of bs) for (const [px, py] of pts) if (px > b.lx - 6 && px < b.lx + b.bw + 6 && py > b.ly - 6 && py < b.ly + b.bh + 6) throw new Error('a mark label lies on the line');
+      if (bs[0].lx < bs[1].lx + bs[1].bw && bs[1].lx < bs[0].lx + bs[0].bw && bs[0].ly < bs[1].ly + bs[1].bh && bs[1].ly < bs[0].ly + bs[0].bh) throw new Error('the marks touch');
+      const said = bs.map((b) => b.lines.join(' ')).join(' ').split(' ').sort().join(' '); if (said !== window.WANT) throw new Error('words lost: ' + said + ' / ' + window.WANT);
+      h.asset('hero', 540, 1500, 0.7);`;
+    const cases: [Chart, string][] = [
+      [
+        chartOf(['START', 'LATER'], ['COLD', 'HOT'], { shape: 'dies-away' }, [
+          'START: HOT',
+          'LATER: COLD',
+        ]),
+        'COLD HOT LATER START',
+      ],
+      [
+        chartOf(['RIGHT AWAY', 'MUCH LATER'], ['ALL EMPTY', 'ALL FILLED'], { shape: 'fall' }, [
+          'JUST CAUGHT: STILL COMPLETELY FILLED',
+          'MUCH LATER: ALMOST COMPLETELY EMPTY',
+        ]),
+        'ALMOST CAUGHT COMPLETELY COMPLETELY EMPTY FILLED JUST LATER MUCH STILL',
+      ],
+      [
+        chartOf(['LOW', 'HIGH'], ['EMPTY', 'FULL'], { shape: 's-curve', mid: 0.5 }, [
+          'LITTLE OXYGEN: NEARLY EMPTY',
+          'LOTS OF OXYGEN: NEARLY FULL',
+        ]),
+        'EMPTY FULL LITTLE LOTS NEARLY NEARLY OF OXYGEN OXYGEN',
+      ],
+    ];
+    for (const [chart, want] of cases) {
+      const r = await validateShot(
+        stage,
+        shot(probe.replace('window.WANT', JSON.stringify(want)), { chart, dur: 3 }),
+      );
+      assert.deepEqual(r.errors, [], want);
+    }
+    // a bottom axis name too long for the row between its end words goes on its own row, and the card grows by it
+    const long = chartOf(
+      ['VERY LITTLE', 'VERY MUCH'],
+      ['EMPTY', 'FULL'],
+      { shape: 'rise' },
+      ['A', 'B'],
+      'OXYGEN AROUND THE CELL IN THE MUSCLE',
+    );
+    const grown = `const c = h.chart(60, 330, 960, 560, lt - 0.1); if (c.box.y1 < 330 + 560 + 60 + 50) throw new Error('the card did not grow: ' + c.box.y1); h.asset('hero', 540, 1500, 0.7);`;
+    assert.deepEqual((await validateShot(stage, shot(grown, { chart: long, dur: 3 }))).errors, []);
+  });
+});
+
 await test('stage: a chart with no timing is drawn completely by the engine: axes, curve, then the dot and its one move', async () => {
   await withStage(async (stage) => {
     const auto = `h.chart(60, 330, 960, 560, lt - 0.1); ${BELOW}`;
@@ -664,6 +717,8 @@ await test('one shot’s own hero size: a chart, a close view and a puzzle each 
   };
   assert.deepEqual(of({ beat: 'show', view: 'wide' }), ['0.5 - 0.85', '900 - 1060']);
   assert.deepEqual(of({ chart: CHART, view: 'wide' }), ['0.35 - 0.6', '1080 - 1200']);
+  // #176: a simple chart's card is taller (it ends at y 1026 to 1130), so the hero stands lower: 1200 to 1310
+  assert.deepEqual(of({ chart: { ...CHART, simple: { marks: [], says: '' } }, view: 'wide' }), ['0.35 - 0.6', '1200 - 1310']); // prettier-ignore
   assert.deepEqual(of({ view: 'close' }), ['0.9 - 1.9', undefined]);
   assert.deepEqual(of({ beat: 'puzzle', view: 'wide' }), ['0.33 - 0.42', '900 - 1060']);
   const plain = { 'hero width': '0.5 - 0.8', 'hero centre y': '850 - 1000' };

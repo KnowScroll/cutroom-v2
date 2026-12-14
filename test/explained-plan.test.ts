@@ -563,7 +563,7 @@ const assertSimple = (c: Chart | undefined, words?: { marks: string[]; says: str
   assert.equal(s.x?.places, undefined);
   assert.deepEqual(
     s.simple.marks.map((m) => m.label),
-    words?.marks ?? ['LITTLE OXYGEN PRESSURE: EMPTY', 'LOTS OF OXYGEN PRESSURE: FULL'],
+    words?.marks ?? ['LOW: EMPTY', 'HIGH: FULL'],
   );
   assert.equal(s.simple.says, words?.says ?? ''); // never a "goes from ... to ..." sentence
   assert.equal((s.simple as { candidate?: unknown }).candidate, undefined);
@@ -605,7 +605,7 @@ await test('chart #176: a dot that ends the wrong way (run 20261214-173809, shot
   };
   assert.deepEqual(
     c.simple.marks.map((m) => m.label),
-    ['LITTLE OXYGEN PRESSURE: FULL', 'LOTS OF OXYGEN PRESSURE: EMPTY'], // turned over: the model's words were about the other way
+    ['LOW: FULL', 'HIGH: EMPTY'], // turned over: the model's words were about the other way
     turned.log,
   );
   assert.equal(c.simple.says, '');
@@ -654,7 +654,7 @@ await test("chart #176: the simple chart shows the model's sentence and marks on
   });
   // a false mark: both marks are the plain ones, the sentence stays
   assertSimple(chartOf((await run('true', 'true', 'true', 'false')).saved), {
-    marks: ['LITTLE OXYGEN PRESSURE: EMPTY', 'LOTS OF OXYGEN PRESSURE: FULL'],
+    marks: ['LOW: EMPTY', 'HIGH: FULL'],
     says: 'The more oxygen around, the fuller the haemoglobin gets.',
   });
   // nothing said about them: the plain form

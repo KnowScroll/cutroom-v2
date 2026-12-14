@@ -424,6 +424,8 @@ export function heroCarryOut(carry, id) {
 export const shotChecks = (ck = {}, s = {}) => ({ ...ck,
   ...(s.beat === 'puzzle' && ck['puzzle hero width'] ? { 'hero width': ck['puzzle hero width'] } : {}),
   ...(s.chart ? { 'hero width': ck['chart hero width'] || ck['hero width'], 'hero centre y': ck['chart hero centre y'] || ck['hero centre y'] } : {}),
+  // #176: a simple chart's card is taller (748 px with a two-line sentence, 800 with three: it ends at y 1026 to 1130), so the hero stands lower
+  ...(s.chart?.simple && (ck['chart hero centre y'] || ck['hero centre y']) ? { 'hero centre y': '1200 - 1310' } : {}),
   ...(s.view === 'close' && ck['close hero width'] ? { 'hero width': ck['close hero width'], 'hero centre y': undefined } : {}) });
 // a prompt without the bare line graph (h.graph), for a template whose charts are declared and drawn by h.chart
 export const withoutGraph = text => text.replace(/A number that changes over time is a line graph drawn with h\.graph[^;\n]*; a journey/g, 'A journey').split('\n').filter(l => !/^- h\.graph\(/.test(l)).join('\n');
@@ -454,7 +456,8 @@ export function mustStay({ s, i, prev, notes, hero, scenery = [], ck = {}, carry
     uses.length && `every asset the storyboard shows here, visible (not under 30% opacity, scale above 0): ${uses.join(', ')}`,
     +ck['acting beat'] > 0 && heroActs && `the hero's acting: about one new expression, pose or move for every ${ck['acting beat']} s of the shot`,
     who.length && `each speaking character anchored while talking (who: '<id>' on h.asset, or h.anchor): ${who.join(', ')}`,
-    ck.charts === 'explained' && s.chart && 'the declared chart whole, drawn with h.chart (all its names, ends, places and its dot), built in order: one axis as the voice says it, the other axis, the curve, then the dot moves once; nothing drawn on the card',
+    ck.charts === 'explained' && s.chart?.simple && 'the simple chart, a still picture drawn whole by h.chart(60, 330, 960, 560, lt - 0.1) with no options (nothing on it moves, no dot); the hero below its card (read c.box.y1)',
+    ck.charts === 'explained' && s.chart && !s.chart.simple && 'the declared chart whole, drawn with h.chart (all its names, ends, places and its dot), built in order: one axis as the voice says it, the other axis, the curve, then the dot moves once; nothing drawn on the card',
     strip && 'nothing but the background above y 320: the engine draws the journey strip there',
     boards && s.beat === 'question' && 'the question on h.board, from the first frame',
     boards && s.beat === 'answer' && 'the answer on h.board, as the voice says it',

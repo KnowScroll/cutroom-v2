@@ -387,11 +387,17 @@ async function chartContradictions(shots, f) {
 // #176: a chart the judge refused (a false place, dot or movement, or an answer nobody could read twice) becomes its simple form, made by code from the same
 // axes and line: still, no dot, two marks and one sentence. The line alone is judged as one question; if that is false and the quote says so, the line is
 // turned over and asked again once; when the line cannot be confirmed either way there is no graph, since a wrong simple graph would still teach something false
-const SIMPLE_NOTE = 'it is a still picture the engine draws whole (the axes, the line, two marks and perhaps one sentence under it). Call h.chart(60, 330, 960, 560, lt - 0.1) and pass no options: nothing on it moves, there is no dot, and moved stays 0. Its card is taller than 560 px (up to 700): read its bottom from c.box.y1 and keep everything else below that.';
+// the errors that are about the chart itself (not where the hero or a label stands next to it)
+const CHART_ERROR = /^(the plan declares a chart|the chart (has|never)|line \d+ of the chart)|moving dot|h\.chart/i;
+// plan.json takes the chart a shot now has (the checkpoint written at the plan step has the one the model declared)
+function saveChart(i, chart, idea) { const saved = ckLoad('plan.json'); if (!saved) return; const p = JSON.parse(saved); if (p.shots?.[i]) { p.shots[i].chart = chart; if (idea) p.shots[i].idea = idea; ckSave('plan.json', p); } }
+// the storyboard of a shot whose chart became the simple one: the moving-dot staging is replaced, not added to
+const simpleIdea = () => `A simple still chart, and below it the thing itself doing what the lines say. The chart: ${SIMPLE_NOTE}`;
+const SIMPLE_NOTE = 'it is a still picture the engine draws whole (the axes, the line, two marks and perhaps one sentence under it). Call h.chart(60, 330, 960, 560, lt - 0.1) and pass no options: nothing on it moves, there is no dot, and moved stays 0. Its card is taller than 560 px: 620 px with no sentence, 748 with a two-line sentence and 800 with three, so it ends at y 950 to 1130. Read its bottom from c.box.y1. The hero stands below it with its centre at y 1200 to 1310 (the hero band of this shot).';
 async function simplify(s, i, why, shots, f) {
   const n = i + 1, src = chartSrc(shots, f, i), was = String(why).slice(0, 100), plain = reason => { plainShot(s); return `shot ${n}'s chart was refused (${was}) and ${reason}, so the thing itself is shown`; };
   const simple = simpleChart(s.chart); if (!simple) return plain('its line has no one clear way to build a simple chart on');
-  const keep = (chart, how) => { s.chart = chart; s.idea = `${s.idea || ''} The chart is a still picture drawn whole by h.chart: two marks on the line and perhaps one sentence. Its card is taller than the box given (read c.box.y1). Nothing on it moves and it has no dot.`; return `shot ${n}'s chart was refused (${was}), so a simple chart is shown instead: ${how}`; };
+  const keep = (chart, how) => { s.chart = chart; s.idea = simpleIdea(); return `shot ${n}'s chart was refused (${was}), so a simple chart is shown instead: ${how}`; };
   // one call judges the line and, as separate claims, the model's own sentence and marks; a false text claim only means that text is not used
   const first = await judgeChart(simple, src), line = first.filter(q => q.kind === 'curve');
   if (!first.unreadable && line.some(q => q.verdict === 'true') && !line.some(q => q.verdict === 'false')) {
@@ -775,11 +781,12 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
     // what must stay when the shot is drawn again simpler (make, try 3); 3D and low-poly reels get a short list (plan_checks mustStay)
     const keep = mustStay({ s, i, prev: plan.shots[i - 1], notes, hero: sc.hero, scenery: sc.scenery, ck: own, strip, carryNote, carried, speakers: sh.lines.map(l => l.who), mine, d3: D3MODE() });
     const draw = extra => make(`shot${i + 1}${notes ? '-rev' : ''}`, `${EXPLAIN('charts') ? withoutGraph(prompt('shot')) : prompt(D3MODE() ? 'shot3d' : 'shot')}${PHOTOMODE() ? `\n\n${prompt('shotphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('shotexplain')}` : ''}\n\n${guide('look', 'motion', 'shots')}`, user + extra, validate, craft, s.code, keep);
-    let r = await draw('');
-    // #176: a chart the shot's own attempts could not get past the chart checks is drawn again as its simple form (a still picture made by code), never shipped failing
-    if (EXPLAIN('charts') && s.chart && !s.chart.simple && r.errors?.some(e => /\bchart\b|h\.chart|moving dot/i.test(e))) {
+    const r = await draw('');
+    // #176: a chart the shot's own attempts could not get past the chart checks is drawn again as its simple form (a still picture made by code), never shipped failing.
+    // Everything that depends on the chart (the hero's band, the storyboard, the request) is made again by drawing the shot again; plan.json takes the simple chart after it
+    if (EXPLAIN('charts') && s.chart && !s.chart.simple && r.errors?.some(e => CHART_ERROR.test(e))) {
       const simple = simpleChart(s.chart);
-      if (simple) { log(`shot${i + 1}: no attempt passed the chart checks (${r.errors.slice(0, 2).join('; ').slice(0, 160)}), so the chart is replaced by its simple form and the shot is drawn again`); s.chart = sh.chart = simple; r = await draw('\n\nThe chart of this shot was replaced by a simple one: ' + SIMPLE_NOTE); }
+      if (simple) { log(`shot${i + 1}: no attempt passed the chart checks (${r.errors.slice(0, 2).join('; ').slice(0, 160)}), so the chart is replaced by its simple form and the shot is drawn again`); s.chart = sh.chart = simple; s.idea = simpleIdea(); await makeShot(plan, stage, tl, i, notes, recheck); saveChart(i, simple, s.idea); return; }
     }
     if (r.code) s.code = r.code; else shotErrors[i] = r.errors;
   } finally { await page.close(); }
@@ -859,7 +866,7 @@ async function applyChartNotes(plan, notes) {
     const bad = chartErrors([{ idea: s.idea, chart: mini.shots[0].chart }], { lines: f.said, facts: f.facts, max: 1 }).filter(e => !/ uses the words? /.test(e));
     if (bad.length) { log(`director chart note for shot ${k} ignored: ${bad[0]}`); continue; }
     // the corrected chart is taken only on a real "true" about exactly it: false and unknown both leave the old chart (and the shot) alone
-    const chart = mini.shots[0].chart, checks = await judgeChart(chart, { lines: f.said, facts: f.facts });
+    const chart = mini.shots[0].chart, checks = await judgeChart(chart, { lines: f.said, facts: f.facts, shot: (s.lines || []).map(l => l.text || l.t) });
     if (!RIGHT.has(JSON.stringify(chart))) { const no = checks.find(q => q.verdict === 'false'); log(`director chart note for shot ${k} ignored: ${no ? `the facts contradict it (${no.sentence.slice(0, 100)})` : 'no judge said it is right'}, the old chart stays`); continue; }
     s.chart = chart; applied[k] = chart;
     rememberChart(plan.shots, plan.shots, { facts: f.facts }, +k - 1);
@@ -903,7 +910,7 @@ async function applyNotes(plan, stage, notes, dir) {
   const tl = timeline(plan);
   await pool(Object.entries(notes.shots || {}).map(([k, n]) => () => (plan.shots[+k - 1] ? makeShot(plan, stage, tl, +k - 1, n, recheck.has(+k)).then(() => { if (plan.shots[+k - 1].code) ckSave(`shot_${k}.js`, plan.shots[+k - 1].code); }) : null)), 10);
   if (recarried.size) { const keep = JSON.parse(ckLoad('plan.json')); for (const j of recarried) if (keep.shots[j]) { if (plan.shots[j]?.carry?.length) keep.shots[j].carry = plan.shots[j].carry; else delete keep.shots[j].carry; } ckSave('plan.json', keep); }
-  if (Object.keys(charted).length) { const keep = JSON.parse(ckLoad('plan.json')); for (const [k, c] of Object.entries(charted)) keep.shots[+k - 1].chart = c; ckSave('plan.json', keep); }
+  if (Object.keys(charted).length) { const keep = JSON.parse(ckLoad('plan.json')); for (const [k, c] of Object.entries(charted)) keep.shots[+k - 1].chart = plan.shots[+k - 1].chart || c; ckSave('plan.json', keep); }
   // --until notes: the notes are applied and saved, nothing is rendered or mixed (tests, and a look before the video is made)
   if (flag('--until') === 'notes') { log('stopped after the notes were applied (--until notes)'); return timeline(plan); }
   fs.mkdirSync(dir, { recursive: true }); if (!NOASSETS) await (D3MODE() ? renderSheets3d(plan, stage, dir) : renderSheets(plan, stage, dir));

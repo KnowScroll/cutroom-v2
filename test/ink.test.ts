@@ -288,4 +288,18 @@ await test("ink: the contrast check leaves fades, outlines, shadows and the engi
   );
 });
 
+await test('ink: pale text over a hand-made dark copy of itself (same words, 5 px off) is not refused, and the same words in the paper colour still are', async () => {
+  const T = "ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = kit.font(60, 900);";
+  assert.deepEqual(
+    await look(
+      `${T} ctx.fillStyle = '#111111'; ctx.fillText('DROP COPY', 545, 805); ctx.fillStyle = '#fffaf0'; ctx.fillText('DROP COPY', 540, 800);`,
+    ),
+    [],
+  );
+  assert.equal(
+    (await look(`${T} ctx.fillStyle = '#fffaf0'; ctx.fillText('DROP COPY', 540, 800);`)).length,
+    1,
+  );
+});
+
 await fresh.close();

@@ -128,3 +128,18 @@ await test('3D and low-poly reels keep a short list: the cue word and the direct
   ]);
   assert.equal(mustStay({ ...base, s: { uses: [hero] }, d3: true }), null);
 });
+
+await test('#176: a simple chart is asked for as a still picture, never as a moving dot', () => {
+  const ex = { ...ck, charts: 'explained' };
+  const moving = lines({
+    ck: ex,
+    s: { ...shot, chart: { x: {}, y: {}, lines: [], dot: 'the disc' } },
+  }).join('\n');
+  assert.match(moving, /the declared chart whole/);
+  const still = lines({
+    ck: ex,
+    s: { ...shot, chart: { x: {}, y: {}, lines: [], simple: { marks: [], says: '' } } },
+  }).join('\n');
+  assert.match(still, /the simple chart, a still picture/);
+  assert.doesNotMatch(still, /the dot moves once/);
+});
