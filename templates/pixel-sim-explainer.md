@@ -32,11 +32,11 @@ Where this differs from the rules above, this wins.
 
 ## story
 - ONE question, and ONE why: the one cause of the event. Say both to yourself first, and keep only the facts that serve the why.
-  Good: "Why does popcorn explode?", because "a drop of water inside turns to steam and has no way out".
+  Good: "Why does your popcorn explode?", because "a drop of water inside turns to steam with no way out".
 - Lines: one narrator (speaker "narrator"; a clear British woman, calm). Two to four short sentences a shot, at most 14 words each, everyday words, one name per thing; every number and name in a spoken line is written as words (the voice reads them), at most one number in a sentence; digits appear only in the panels. Say the brief's subject in line 1.
 
 Example script: copy its pace and shape, with your own subject. 75 s, 7 shots, about 150 words:
-hook "Why does popcorn explode? It looks like a dry little seed. And yet it jumps right out of the pan." / mechanism "Look inside. The seed is not dry at all. It holds a tiny drop of water, shut in by a hard shell." / mechanism "Now the pan gets hot. So the water wants to turn into steam. But steam needs room, and the shell gives it none." / buildup "So the steam pushes on the shell. The hotter it gets, the harder it pushes. And still the shell holds." / climax "But at one hundred and eighty degrees, the shell cannot hold any more. It bursts." / scale "All the steam rushes out at once. It blows the soft inside up into a white foam. That foam is your popcorn." / loop "So popcorn explodes because of one drop of water. It turned into steam, and the shell would not let it out."
+hook "Why does your popcorn explode? It looks like a dry little seed. And yet it jumps right out of the pan." / mechanism "Look inside. The seed is not dry at all. It holds a tiny drop of water, shut in by a hard shell." / mechanism "Now the pan gets hot. So the water wants to turn into steam. But steam needs room, and the shell gives it none." / buildup "So the steam pushes on the shell. The hotter it gets, the harder it pushes. And still the shell holds." / climax "But at one hundred and eighty degrees, the shell cannot hold any more. It bursts." / scale "All the steam rushes out at once. It blows the soft inside up into a white foam. That foam is your popcorn." / loop "So your popcorn explodes because of one drop of water. It turned into steam, and the shell would not let it out."
 
 ## plan
 - Pace: 70 to 80 s, or what the request asks; 6 to 8 shots, about 150 words in all, about 20 a shot. A shorter reel has fewer steps, at the same calm voice. The engine leaves 0.5 s between lines and 1.3 s after the line with the cue word: choose a cue word in the second half of the shot and put the main change on it. Slower is not still: before it, something new is seen at least every 3 s, each on its word. The burst and the flash are the one fast moment.
@@ -69,6 +69,38 @@ hook "Why does popcorn explode? It looks like a dry little seed. And yet it jump
 - Each shot starts with the process moving or changing in its first 0.3 s, and goes on changing with the words.
 - The white flash covers the full frame: paint it with a radial gradient from white at the centre to near-white at the edges (a solid full-frame rectangle is rejected), drawn before the panels. The last shot's final second matches the hook's first frame (same title panel and text, subject and positions).
 
+## example
+{
+  "style": {
+    "name": "pixel lab",
+    "description": "Chunky pixel art, 180 pixels across, in flat colour steps with no outlines, the light from the top left. A near-black world where one bright thing and its small white particles do what they really do. Precise, tense and calm until the burst.",
+    "palette": {"bg": "#01020a", "panel": "#0d1321", "main_dark": "#913e20", "main": "#be6438", "main_light": "#e7a875", "metal_dark": "#016869", "metal": "#1d9999", "hot_red": "#9e1614", "hot": "#f19024", "hot_light": "#fbe2a7"},
+    "font": "Cascadia Mono",
+    "backgrounds": [
+      {"name": "micro", "description": "near-black blue with a faint grid of dim dots, the still air between the hand and the handle, drifting slowly"},
+      {"name": "macro", "description": "a dark hallway at night in flat violet bands, a door at the right, a strip of carpet along the floor, small stars in a window"}
+    ]
+  },
+  "asset": {
+    "id": "hand_and_handle",
+    "kind": "prop",
+    "description": "A fingertip and a door handle with a narrow gap of air between them, seen from the side, about 72 by 50 art pixels. The finger comes in from the left as a thick rounded bar in three brown steps with a light nail; the handle is a round teal knob on a short stem at the right, with a light crescent at its top left. In \"charging\" white dots crowd into the fingertip. In \"sparking\" a stepped hot line jumps the gap.",
+    "w": 480,
+    "h": 360,
+    "animated": true,
+    "params": [{"name": "state", "type": "string", "description": "calm, charging or sparking"}, {"name": "heat", "type": "number", "description": "0 to 1: how strongly the fingertip and the gap glow in the hot colours"}],
+    "states": [{"state": "calm", "heat": 0}, {"state": "charging", "heat": 0.5}, {"state": "sparking", "heat": 1}]
+  },
+  "shot": {
+    "idea": "Background micro. The finger and the handle, 'charging', at (540, 950), scale 1. Caption panel from the first frame: 'EVERY STEP ADDS MORE'. On 'step' (line 0) five white dots run along the finger into its tip, each with a short trail, and the counter panel appears: 'ON YOUR BODY', 0, 'VOLTS'. On 'crowd' (line 1) more arrive and push the first ones closer to the gap. On 'air' (line 1) the first dot tries the gap, stops and falls back. On the cue word 'thousand' (line 2) the counter snaps to 1,000, its border flashes, and the fingertip glows.",
+    "background": "micro",
+    "uses": ["hand_and_handle"],
+    "demo": {"how": "white dots crowd into the fingertip step by step and the counter climbs, while the air in the gap still holds them back", "start": "the fingertip with a few white dots, the handle, the dark gap between them", "end": "the fingertip full of dots and glowing, the gap still dark, the counter at 1,000 VOLTS"},
+    "carry": [{"thing": "hand_and_handle", "x": 540, "y": 950, "scale": 1, "look": {"state": "charging", "heat": 0.5}}],
+    "sfx": [{"line": 0, "at": "end", "offset": -0.4, "kind": "pop"}, {"line": 2, "at": "end", "offset": -0.5, "kind": "pop"}]
+  }
+}
+
 ## checks
 asset text: none
 pixel grid: 180
@@ -81,6 +113,8 @@ breath: 0.5
 land: 1.3
 beats: hook, mechanism, buildup, climax, scale, loop
 required beats: hook, mechanism, buildup, climax, scale, loop
+story: one why
+steps: mechanism, buildup
 gate balance: info
 gate alive: info
 

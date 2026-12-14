@@ -64,6 +64,38 @@ A short character-driven story in a cartoon comic-book look: one main character 
 - Never paint walls, floors or flat colour over kit.bg: the kit draws the whole room. A mood tint over the room must be a gradient or under 50% opacity.
 - Keep the bottom 450 px free of faces and important action: captions live there. The floor and furniture can run behind them.
 
+## example
+{
+  "style": {
+    "name": "warm ink comic",
+    "description": "Cartoon comic book: thick dark ink outlines, flat colours with one hard-edged cel shadow per surface, halftone dots in the shadows and on the walls. Every place is a real room full of outlined things, lit for its time of day. Warm, honest and a little funny.",
+    "palette": {"bg": "#34315f", "ink": "#1a1828", "accent": "#fad03e", "accent2": "#da4339", "skin": "#cc9874", "hair": "#4b2c21", "coat": "#079a94", "wall": "#ded0ac", "wall_shadow": "#c1a681", "floor": "#aa714a"},
+    "font": "Barlow",
+    "backgrounds": [
+      {"name": "hallway_evening", "description": "a narrow flat hallway in orange evening light: a wall of framed family photos, a coat rack with two coats, a shoe bench, an umbrella stand, a small lamp on a shelf that makes a pool of light, a patterned rug, a mirror, a half-open kitchen door; the lamp light breathes and a coat sleeve sways"},
+      {"name": "bakery_morning", "description": "a corner bakery in pale yellow morning light: a glass counter with loaves, shelves of rolls, a board with drawn cakes, a till, a scale, paper bags, a hanging lamp, a window to the street; steam rises from the bread"}
+    ]
+  },
+  "asset": {
+    "id": "ana",
+    "kind": "character",
+    "description": "Ana, a woman of about thirty: a big rounded oval head, one third of her height, on a soft bean body with thick tapered limbs, mitten hands and flat shoes. Brown hair in one bun with two loose clumps, large white eyes with dark pupils, thick eyebrows, a small mouth. A teal coat with two pockets over a cream jumper. Thick ink outline, one hard cel shadow on her right side, a small white highlight on hair and eyes.",
+    "w": 640,
+    "h": 900,
+    "animated": true,
+    "params": [{"name": "pose", "type": "string", "description": "one of her poses: holds_photo, looks_up"}, {"name": "expression", "type": "string", "description": "tired, irritated, anxious, neutral, happy or relieved"}, {"name": "eyes", "type": "number", "description": "0 closed to 1 wide open"}, {"name": "mouth", "type": "number", "description": "0 closed to 1 wide open, for speech"}, {"name": "facing", "type": "string", "description": "left or right"}],
+    "states": [{"pose": "holds_photo", "expression": "neutral", "eyes": 0.8, "mouth": 0, "facing": "right"}, {"pose": "looks_up", "expression": "anxious", "eyes": 1, "mouth": 0.3, "facing": "left"}]
+  },
+  "shot": {
+    "idea": "Hallway in the evening, wide. Ana stands at x 480, feet at y 1380, 60% of the frame high, holding a framed photo at her chest, neutral. On 'face' (line 0) she lifts the photo and looks at it. On 'whose' (line 1) she looks up at the wall of photos and back, anxious, and the camera punches in to 1.4 on her face. On the cue word 'fifty' (line 2), late in the shot, a yellow caption box pops in near the top, '1 IN 50 PEOPLE', and her shoulders drop. No sound word, no other person.",
+    "background": "hallway_evening",
+    "uses": ["ana"],
+    "demo": {"how": "she looks at a photo, then at the wall, and still finds no name for the face, so the viewer sees what the number means", "start": "the hallway, Ana whole, the photo at her chest", "end": "close on Ana's anxious face, the photo in her hands, the caption box '1 IN 50 PEOPLE' above her"},
+    "carry": [],
+    "sfx": [{"line": 1, "at": "start", "offset": 0.2, "kind": "whoosh"}, {"line": 2, "at": "end", "offset": -0.6, "kind": "pop"}]
+  }
+}
+
 ## checks
 field: #f3ead6
 asset text: none

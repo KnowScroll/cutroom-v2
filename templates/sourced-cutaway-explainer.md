@@ -60,6 +60,7 @@ hook "The salt on your table isn't always from the sea. A lot of it comes from s
   4. number: the payoff, the answer with its real number and unit from the reference (the big number over the finished cut-away with the flow running end to end, or, when the answer is about a place, the engine's real map of it, see ## look Maps, with the big number above it).
   5. callback: back at the surface, the hook's picture, now with the whole working cut-away under it: the bright flow travels the whole way and reaches the familiar thing on the cue word. The lines answer the question in plain words.
 - Evidence: 2 or 3 photos (the hook's familiar thing, then the real machines, structures or sites of the steps; Commons finds famous sites by their proper name alone, or common things by their 2-word common name) and at most 1 quote of the reference's own sentences (in a step or the number shot). Never a photo and a quote in the same shot, never photos in two shots in a row.
+- The JSON also has these two keys, beside "style", "assets" and "shots". This shows only their form; fill them for your own subject: "photos": [{"id": "farm_windmill", "shot": 3, "shows": "a real farm windmill on its steel tower", "search": "farm windmill", "also": ["Aermotor windmill"], "label": "a farm windmill"}, ...] and "quotes": [].
 - Every shot idea states: the camera move, what is drawn in the picture band, the label(s), the photo or quote (by id, where it sits, on which word), the flow, and the small print for h.note (honesty notes plus "Wikipedia: [article]" when the shot uses a reference fact).
 - Every name, number, step and order comes from the REFERENCE. Numbers on screen are digits with their unit; in lines they are words.
 - Music: feel Calming, Mysterious (the reference has NO music bed, only the voice and small sounds: keep the bed quiet and plain, a slow pulse, no drums or swells), 80 to 100 bpm; payoff_shot is the number shot (the scale lands there). Sound effects: a soft "pop" on the line where each photo, quote, label or big number appears (the reference has about one every 4 to 5 s), nothing else; never a whoosh, boom or thunder.
@@ -84,6 +85,40 @@ hook "The salt on your table isn't always from the sea. A lot of it comes from s
 - Continuity: kit.bg keeps the same layers, the shaft asset stands at the same x (about 420) and the surface line at y 760 whenever the surface is in view, from shot to shot, so the camera moves through one place. A step shot starts from the picture the shot before ended on and adds one thing.
 - Motion shows something new: a pipe growing, flow starting, a slow camera move (scale 1.00 to 1.04 over the shot) to the next part; the flow dots and the steam keep moving under it.
 - Text: labels 40 px bold uppercase; one big number 96 to 120 px. Measure text with ctx.measureText and keep it inside x 60 to 1020.
+
+## example
+{
+  "style": {
+    "name": "grey cut-away documentary",
+    "description": "A muted documentary illustration between two near-black bands: the ground sliced open in soft greys with fine streaks, thin dark edges, light from the top left. Only what the story moves is bright, in one warm amber. Plain, slow and exact.",
+    "palette": {"bg": "#090a0e", "ink": "#030305", "accent": "#d4b273", "accent2": "#5174a0", "text": "#f5f5f5", "rock_dark": "#2a2e34", "rock_light": "#5f636a", "steel": "#9fa5ac", "earth": "#65513e"},
+    "font": "Selawik",
+    "backgrounds": [
+      {"name": "surface", "description": "a dark dusk sky, a thin brown earth strip with the surface line at y 760, and streaked grey layers below it"},
+      {"name": "section", "description": "only the layers: wavy grey bands with fine horizontal streaks, one of them paler and grainy"},
+      {"name": "deep", "description": "the lowest layers, the bottom third slightly warmed toward amber"},
+      {"name": "close", "description": "a dark soft radial gradient for close-ups"}
+    ]
+  },
+  "asset": {
+    "id": "well",
+    "kind": "prop",
+    "description": "A narrow farm well, a long vertical double-line pipe about 160 px wide and 900 px tall: light grey outer walls, a dark core, a steel collar every 120 px, a low round wellhead on top and a short slotted foot. A thin steel rod hangs down the middle of the core and ends in a plunger, a flat disc as wide as the core. Soft light from the top left, hair-line darker edges, nothing behind it.",
+    "w": 160,
+    "h": 900,
+    "animated": true,
+    "params": [{"name": "depth", "type": "number", "description": "0 to 1: how much of the well is built, growing down from the wellhead"}, {"name": "flow", "type": "number", "description": "0 to 1: water rising in the core as amber dashes"}, {"name": "stroke", "type": "number", "description": "0 to 1: how far the rod and its plunger are lifted"}],
+    "states": [{"depth": 1, "flow": 1, "stroke": 1}, {"depth": 1, "flow": 0, "stroke": 0}, {"depth": 0.4, "flow": 0, "stroke": 0}]
+  },
+  "shot": {
+    "idea": "Background section. The well stands at x 420; the camera pushes in slowly toward its foot and comes back. On 'rod' (line 0) the steel rod brightens from top to bottom. On 'plunger' (line 0) the label 'PLUNGER' draws its leader line to the disc. On 'windmill' (line 1) the photo farm_windmill, 440 px wide, rises in at the top right and the rod starts to go up and down (stroke 0 to 1 and back). On the cue word 'water' (line 2), late in the shot, amber dashes climb the pipe, higher with every stroke. Small print: 'Cut-away view, illustration', 'Flow shown in amber', 'Wikipedia: Windpump'.",
+    "background": "section",
+    "uses": ["well"],
+    "demo": {"how": "the rod goes up and down, and with every stroke the amber water stands higher in the pipe", "start": "the empty well in the grey layers, as the shot before left it", "end": "amber water climbing the pipe above the labelled plunger, the photo of the windmill at the top right"},
+    "carry": [{"thing": "well", "x": 420, "y": 990, "scale": 1, "look": {"depth": 1, "flow": 1}}],
+    "sfx": [{"line": 0, "at": "end", "offset": -0.3, "kind": "pop"}, {"line": 1, "at": "start", "offset": 0.4, "kind": "pop"}]
+  }
+}
 
 ## checks
 asset text: none

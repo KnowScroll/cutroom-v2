@@ -67,11 +67,11 @@ Where this differs from the rules above, this wins.
 
 ## story
 - ONE question, and ONE why: the one reason that answers it. Say both to yourself first, and build only the parts that serve the why.
-  Good: "Why does an igloo not fall in?", because "every block leans on the next one".
+  Good: "Why does an igloo not fall in on you?", because "every block leans on the next one".
 - Lines: one narrator (speaker "narrator"; a friendly young American man, warm and unhurried). Two to four short sentences a shot, at most 14 words each, everyday words, one name per thing; numbers written as words. Say the subject's exact name in line 1. Each fact is said once.
 
 Example script: copy its pace and shape, with your own subject. 75 s, 7 shots, about 145 words:
-hook "Why does an igloo not fall in? Its roof is heavy snow, and there is nothing under it." / unit "It is all made of one thing. A block of hard, windblown snow, about as long as your arm." / base "First comes a ring of blocks, flat on the ground. Everything else will stand on it." / part (wall) "Then the wall climbs, round and round, in one long spiral. So every new block has another one to rest against." / part (roof) "But now the wall leans in. So each block wants to fall to the middle. Only, the blocks beside it are in the way." / finish "So one hole is left at the top, and the last block drops in. Now they all push on each other, and no block can move." / answer "So nothing has to hold the roof up. Every block is trying to fall. And every block is stopping the next one."
+hook "Why does an igloo not fall in on you? Its roof is heavy snow, and there is nothing under it." / unit "It is all made of one thing. A block of hard, windblown snow, about as long as your arm." / base "First comes a ring of blocks, flat on the ground. Everything else will stand on it." / part (wall) "Then the wall climbs, round and round, in one long spiral. So every new block has another one to rest against." / part (roof) "But now the wall leans in. So each block wants to fall to the middle. Only, the blocks beside it are in the way." / finish "So one hole is left at the top, and the last block drops in. Now they all push on each other, and no block can move." / answer "So the igloo does not fall in on you. Every block is trying to fall. And every block is stopping the next one."
 
 ## plan
 - First decide the build: the real subject as a block model with its REAL silhouette and proportions (a tower is tall and thin, a bridge long and flat, a dam a wall across a valley, a pyramid stepped), made of 2 or 3 named parts in the REAL order they are built or grew (from the ground up, inside before outside), plus the finishing block: ONE block that is really placed last (the top piece, the key piece, the last stone), which is a part of its own, the last part. Each part has its real material from the material table (stone is stone, timber is planks or log, glass is glass, steel is metal, bricks are brick, water is water; a part with no material of its own gets a wool of its own hue), and two parts that touch never share a material. If the real thing is all one material, give each part its own lighter or darker wool of that colour. Name the materials the build uses in style.description. style.font is "Cascadia Mono"; style.backgrounds are exactly two, named "hill" and "close". The lamp blocks are the blocks that light up when the build comes alive (its lights, a glowing core, screens, a beacon).
@@ -122,6 +122,38 @@ hook "Why does an igloo not fall in? Its roof is heavy snow, and there is nothin
 - Answer: the complete alive build as in the hook, the camera at 1.2 on the part the lines name, then pulling back to 1 over 1.2 s on the cue word.
 - A helper asset (if the plan has one) stands on the plateau beside or behind the build, smaller than it, never in front of the part being built.
 
+## example
+{
+  "style": {
+    "name": "block world",
+    "description": "One blocky world on a green hill, every cube face a 16 x 16 pixel texture, lit from the upper left, no outlines. The build uses metal for the legs, planks for the tank, darkplanks for the roof and a lamp for the top. Bright, friendly and solid.",
+    "palette": {"bg": "#5c94f0", "ink": "#302a25", "accent": "#fdc859", "accent2": "#66a246"},
+    "font": "Cascadia Mono",
+    "backgrounds": [
+      {"name": "hill", "description": "a grassy plateau with stepped grass terraces in front, two trees, small flowers and a far field in haze; flat white clouds drift and the grass tufts sway"},
+      {"name": "close", "description": "the same meadow from closer and lower, for one thing alone, with bigger tufts and the same drifting clouds"}
+    ]
+  },
+  "asset": {
+    "id": "build",
+    "kind": "prop",
+    "description": "A wooden water tank on legs. NX 7, NZ 5, NL 8. Part 0 the legs: metal, layers 0-1, four corner columns, a cross beam on layer 1. Part 1 the tank: planks, layers 2-5, a filled slab, then a ring 7 x 5 going round, layer by layer. Part 2 the roof: darkplanks, layer 6, filled 7 x 5. Part 3 the finishing block: one lamp block, layer 7, in the middle. Sign of working: blue water cubes pouring from the tank floor at the front.",
+    "w": 708,
+    "h": 928,
+    "animated": true,
+    "params": [{"name": "parts", "type": "number", "description": "0 to 4: the parts shown; the last one shown is being built"}, {"name": "since", "type": "number", "description": "seconds since the last part started dropping; left out: every part stands"}, {"name": "dur", "type": "number", "description": "seconds that part takes to land, default 2"}, {"name": "lit", "type": "number", "description": "0 to 1: the lamp on and the water pouring"}, {"name": "cut", "type": "number", "description": "0 to 1: the front half of the outer parts lifts away"}, {"name": "slam", "type": "boolean", "description": "the last part shown is the finishing block and drops in as the slam"}],
+    "states": [{"parts": 4, "lit": 1}, {"parts": 2, "since": 0.6, "dur": 1.5}, {"parts": 4, "cut": 1}]
+  },
+  "shot": {
+    "idea": "TITLE: 2. the tank\nPANEL: none\nBUILD: parts 2, lands on shut, lit 0, cut 0, slam no\nThe legs stand on the hill from the first frame. From the first word (line 0) the boards drop in one after another, the floor first, then round and round the wall. On 'tank' (line 0) the title drops in letter by letter. On 'water' (line 1) the view pushes in to 1.06 toward the last open corner and back. On the cue word 'shut', at the end of line 2, the last board lands there with a small bounce, and the wall is closed. Clouds drift, the tufts sway.",
+    "background": "hill",
+    "uses": ["build"],
+    "demo": {"how": "a wall of loose boards closes block by block while the line says how the gaps close", "start": "four metal legs alone on the hill", "end": "the closed wooden tank on its legs, the title above it"},
+    "carry": [{"thing": "build", "x": 540, "y": 756, "scale": 1, "look": {"lit": 0}}],
+    "sfx": [{"line": 0, "at": "start", "offset": 0.2, "kind": "knock"}]
+  }
+}
+
 ## checks
 gate black_area: 0.05, 2
 asset text: none
@@ -134,6 +166,8 @@ breath: 0.5
 land: 1.3
 beats: hook, unit, base, part, inside, finish, answer
 required beats: hook, unit, base, part, finish, answer
+story: one why
+steps: base, part
 hook: number or question
 hero size: 0.4 - 0.95
 background detail: 5
