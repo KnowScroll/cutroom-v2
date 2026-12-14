@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { roleErrors } from '../engine/plan_checks.mjs';
+import { roleErrors, withoutGraph } from '../engine/plan_checks.mjs';
 import { missingFields, planStart, repairPlan, storyWay } from '../engine/plan_repair.mjs';
 import { baseFor, promptFor, swapText } from '../engine/prompt_example.mjs';
 import { focusErrors, stepErrors, wantsPicture } from '../engine/writer.mjs';
@@ -57,6 +57,8 @@ await test('the plan example holds every field of the template, with a value and
   assert.match(text.slice(0, text.indexOf('"assets"')), /"journey": \["SWITCH", "DISC"\]/);
   const palette = /"palette": (\{[^}]*\})/.exec(text)?.[1] ?? '';
   assert.deepEqual(roleErrors(JSON.parse(palette) as Record<string, string>), []);
+  assert.match(text, /"states": \[ \{"seats": 0\}, \{"seats": 4\} \]/);
+  assert.doesNotMatch(text, /"param": value|"name": "param"/);
   assert.match(text, /"font": "Nunito"/);
   assert.doesNotMatch(text, /"accent"|pick ONE distinctive art style/);
 });
@@ -96,6 +98,18 @@ await test('nothing the kit, asset and shot steps read asks for what the look fo
       /drifting particles|vignette|contact shadow|blur trails|3 values/,
       k,
     );
+});
+
+await test('no shot is told to draw a route, and no example answers the topic this template is tried on', () => {
+  const shots = withoutGraph(baseFor('shots', BASE.shots ?? '', ON));
+  assert.match(shots, /A journey from one place to another is the strip along the top/);
+  assert.doesNotMatch(shots + promptFor('shot', prompt('shot'), ON), /h\.route/);
+  for (const f of ['scriptwhy', 'spinewhy', 'factswhy'])
+    assert.doesNotMatch(prompt(f), /oxygen|haemoglobin|blood|lung/i, f);
+  const story = read('templates/breakdown-explainer.md').split('## story')[1]?.split('\n## ')[0];
+  assert.doesNotMatch(story ?? '', /"[^"]*(drops? (its|their) oxygen|shape changes)/i);
+  // the chart stands on a quiet ground
+  assert.match(read('templates/breakdown-explainer.md'), /behind a chart: .*one flat field/);
 });
 
 const run = (f: string): unknown => JSON.parse(read(`test/fixtures/empty-fields-run/${f}.json`));

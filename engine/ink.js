@@ -8,7 +8,9 @@
 (() => {
 const T2 = Math.PI * 2, LINE = 7, INK = '#1d1a4a', PAPER = '#fffaf0';
 const ink = () => pal('ink', INK), paper = () => pal('paper', PAPER), col = (c, d) => pal(c, /^(#|rgb)/i.test(String(d)) ? d : pal(d, '#b9c7c6'));
-const num = (v, d) => (v == null || !Number.isFinite(+v) ? d : +v), opt = o => (o && typeof o === 'object' ? o : {}), mod = (a, n) => ((a % n) + n) % n;
+const num = (v, d) => (v == null || !Number.isFinite(+v) ? d : +v), within = (v, d, lo, hi) => clamp(num(v, d), lo, hi), opt = o => (o && typeof o === 'object' ? o : {}), mod = (a, n) => ((a % n) + n) % n;
+// sizes and counts come from a model: a band that ends above its start, a width of -40 or a million teeth must draw something plain and end
+const band = (y0, y1) => { const a = within(y0, 0, -H, 2 * H); return [a, Math.max(a + 1, within(y1, a + 1, -H, 2 * H))]; }, hues = (v, d) => (Array.isArray(v) && v.length ? v.slice(0, 12).map(c => col(c, d[0])) : d);
 const line = (path, w = LINE, c = ink()) => { ctx.lineWidth = w; ctx.strokeStyle = c; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(path); };
 const oval = (x, y, rx, ry = rx, a = 0) => { const p = new Path2D(); p.ellipse(x, y, Math.max(0.01, rx), Math.max(0.01, ry), a, 0, T2); return p; };
 const box = (x, y, w, hh, r) => { const p = new Path2D(); p.roundRect(x, y, Math.max(0.01, w), Math.max(0.01, hh), Math.max(0, Math.min(r, w / 2, hh / 2))); return p; };
@@ -19,7 +21,7 @@ function outline(pts, sharp) {
   const p = new Path2D(), n = pts.length, P = i => pts[mod(i, n)];
   if (sharp) {
     const m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; p.moveTo(...m(P(-1), P(0)));
-    for (let i = 0; i < n; i++) { const a = P(i - 1), b = P(i), c = P(i + 1), r = Math.min(sharp === true ? 14 : num(sharp, 14), Math.hypot(b[0] - a[0], b[1] - a[1]) / 3, Math.hypot(c[0] - b[0], c[1] - b[1]) / 3); p.arcTo(b[0], b[1], c[0], c[1], r); p.lineTo(...m(b, c)); }
+    for (let i = 0; i < n; i++) { const a = P(i - 1), b = P(i), c = P(i + 1), r = Math.min(sharp === true ? 14 : within(sharp, 14, 0, 400), Math.hypot(b[0] - a[0], b[1] - a[1]) / 3, Math.hypot(c[0] - b[0], c[1] - b[1]) / 3); p.arcTo(b[0], b[1], c[0], c[1], r); p.lineTo(...m(b, c)); }
   } else {
     p.moveTo(...P(0));
     for (let i = 0; i < n; i++) { const a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2); p.bezierCurveTo(b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6, c[0] - (d[0] - b[0]) / 6, c[1] - (d[1] - b[1]) / 6, c[0], c[1]); }
@@ -34,7 +36,7 @@ function solid(path, b, fill, o) {
   ctx.save();
   if (seats.length) { for (const [x, y, r] of seats) { const hole = new Path2D(); hole.rect(b.x0 - 4000, b.y0 - 4000, w + 8000, hh + 8000); hole.addPath(oval(x, y, r)); ctx.clip(hole, 'evenodd'); } }
   ctx.fillStyle = c; ctx.fill(path); ctx.save(); ctx.clip(path);
-  for (let i = 0, n = num(o.seams, 0); i < n; i++) {
+  for (let i = 0, n = within(o.seams, 0, 0, 12); i < n; i++) {
     const q = new Path2D();
     if (o.sharp) { const x = b.x0 + w * (i + 1) / (n + 1); q.moveTo(x, b.y0 + hh * 0.12); q.lineTo(x, b.y1 - hh * 0.12); } else q.ellipse(b.x0 + w * 0.46, b.y0 + hh * 0.46, w * (0.2 + 0.13 * i), hh * (0.2 + 0.13 * i), 0, 0.5, 1.9);
     line(q, 8, rgba(ink(), 0.4));
@@ -49,9 +51,9 @@ function body(pts, fill, o) {
   const P = pts.map(p => [+p[0], +p[1]]), xs = P.map(p => p[0]), ys = P.map(p => p[1]);
   return solid(outline(P, opt(o).sharp), { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }, fill, opt(o));
 }
-function ball(x, y, r, fill, o) { o = opt(o); const ry = num(o.ry, r); return solid(oval(x, y, r, ry, num(o.turn, 0)), { x0: x - r, x1: x + r, y0: y - ry, y1: y + ry }, fill, o); }
+function ball(x, y, r, fill, o) { o = opt(o); r = Math.max(0, r); const ry = Math.max(0, num(o.ry, r)); return solid(oval(x, y, r, ry, num(o.turn, 0)), { x0: x - r, x1: x + r, y0: y - ry, y1: y + ry }, fill, o); }
 function slab(x, y, w, hh, fill, o) {
-  o = { sharp: true, ...opt(o) }; const s = solid(box(x, y, w, hh, num(o.r, 28)), { x0: x, x1: x + w, y0: y, y1: y + hh }, fill, o);
+  o = { sharp: true, ...opt(o) }; w = Math.max(1, w); hh = Math.max(1, hh); const s = solid(box(x, y, w, hh, num(o.r, 28)), { x0: x, x1: x + w, y0: y, y1: y + hh }, fill, o);
   if (o.bolts) for (const [px, py] of [[x + 30, y + 30], [x + w - 30, y + 30], [x + 30, y + hh - 30], [x + w - 30, y + hh - 30]]) { ctx.fillStyle = mix(col(fill, 'hero'), ink(), 0.35); ctx.fill(oval(px, py, 10)); line(oval(px, py, 10), 4); }
   return s;
 }
@@ -70,7 +72,7 @@ function bit(x, y, s, o) {
 }
 // a toothed wheel, turned by a
 function gear(x, y, r, a, fill, o) {
-  const n = Math.round(num(opt(o).teeth, clamp(r / 14, 8, 18))), d = r * 0.16, p = new Path2D(), A = num(a, 0), c = col(fill, '#b9c7c6');
+  r = Math.max(0, r); const n = Math.round(within(opt(o).teeth, clamp(r / 14, 8, 18), 3, 60)), d = r * 0.16, p = new Path2D(), A = num(a, 0), c = col(fill, '#b9c7c6');
   for (let i = 0; i < n; i++) for (const [f, R] of [[0, r - d], [0.16, r - d], [0.26, r], [0.56, r], [0.66, r - d]]) p.lineTo(x + Math.cos(A + (i + f) / n * T2) * R, y + Math.sin(A + (i + f) / n * T2) * R);
   p.closePath(); ctx.fillStyle = c; ctx.fill(p); line(p);
   for (let i = 0; i < 5; i++) { const q = oval(x + Math.cos(A + i / 5 * T2) * r * 0.5, y + Math.sin(A + i / 5 * T2) * r * 0.5, r * 0.13); ctx.fillStyle = mix(c, ink(), 0.25); ctx.fill(q); line(q, 5); }
@@ -80,7 +82,7 @@ function gear(x, y, r, a, fill, o) {
 // a person from the side, facing right, feet at (x, y), hgt px tall, with no drawn face. Returns where the body's parts are
 const POSES = ['run', 'walk', 'stand', 'reach', 'hold', 'sit'];
 function person(x, y, hgt, o) {
-  o = opt(o); const pose = POSES.includes(o.pose) ? o.pose : 'stand', run = pose === 'run', moving = run || pose === 'walk', sit = pose === 'sit', amp = run ? 1 : 0.5, t = num(o.t, 0), s = num(hgt, 800) / 930, ph = t * (run ? 8.4 : 5.2) + 0.9;
+  o = opt(o); const pose = POSES.includes(o.pose) ? o.pose : 'stand', run = pose === 'run', moving = run || pose === 'walk', sit = pose === 'sit', amp = run ? 1 : 0.5, t = num(o.t, 0), s = within(hgt, 800, 20, 8000) / 930, ph = t * (run ? 8.4 : 5.2) + 0.9;
   const skin = o.skin || '#b5613d', far = mix(skin, ink(), 0.28), top = col(o.top, 'paper'), shorts = col(o.bottom, 'ink'), shoe = col(o.shoe, 'strong'), stripe = pal('strong', '#c8321f'), hot = String(o.hot || ''), heat = clamp(num(o.heat, 1));
   const bob = moving ? -14 * amp * Math.abs(Math.sin(ph)) : 2 * Math.sin(t * 2), hip = [-30, (sit ? 230 : 60) + bob], N = [run ? 66 : pose === 'walk' ? 6 : -14, hip[1] - 270], out = {};
   const paint = (p, c, w = 8) => { ctx.fillStyle = c; ctx.fill(p); line(p, w); }, glow = (p, yes) => { if (yes) paint(p, mix('#c9573c', '#ff5a36', heat), 7); };
@@ -124,13 +126,13 @@ const CELL = ['#ffb7a8', '#f58e80'], key = (...a) => 'ink:' + a.join('|'), strip
 const inBand = (y0, y1, f) => { ctx.save(); ctx.beginPath(); ctx.rect(0, y0, W, y1 - y0); ctx.clip(); f(); ctx.restore(); };
 // a wall seen from the side, one row of flat cells. side "floor": the open space is above y; "roof": below y
 function cells(y, side, lt, o) {
-  o = opt(o); const C = Array.isArray(o.colours) ? o.colours.map(c => col(c, CELL[0])) : CELL, core = o.core === false ? '' : col(o.core, '#d96a62'), off = num(lt, 0) * num(o.speed, 0);
+  o = opt(o); const C = hues(o.colours, CELL), core = o.core === false ? '' : col(o.core, '#d96a62'), off = num(lt, 0) * num(o.speed, 0);
   const im = cache(key('cells', C, core), 400, 112, g => { for (let i = -1; i < 3; i++) { const x = i * 200 + 100, p = new Path2D(); p.moveTo(x - 102, 34); p.bezierCurveTo(x - 70, 4, x + 70, 4, x + 102, 34); p.lineTo(x + 102, 84); p.bezierCurveTo(x + 60, 100, x - 60, 100, x - 102, 84); p.closePath(); g.fillStyle = C[mod(i, 2) % C.length]; g.fill(p); line(p, 6, INK); if (core) { g.fillStyle = core; g.fill(oval(x, 52, 34, 14)); } } });
   if (side === 'roof') { ctx.save(); ctx.translate(0, y); ctx.scale(1, -1); strip(im, 400, off, -8); ctx.restore(); } else strip(im, 400, off, y - 8);
 }
 // many small real things going by between two heights. o.draw(i): draws one at (0, 0), about 300 px wide; left out: round flat cells
 function crowd(y0, y1, lt, o) {
-  o = opt(o); lt = num(lt, 0); const r = rng(num(o.seed, 12)), n = clamp(num(o.n, 7), 0, 40), c = col(o.colour || o.color, '#ea7f78');
+  o = opt(o); [y0, y1] = band(y0, y1); lt = num(lt, 0); const r = rng(num(o.seed, 12)), n = clamp(num(o.n, 7), 0, 40), c = col(o.colour || o.color, '#ea7f78');
   const one = typeof o.draw === 'function' ? o.draw : () => { const p = oval(0, 0, 150, 84); ctx.fillStyle = c; ctx.fill(p); line(p, 6); ctx.fillStyle = mix(c, INK, 0.16); ctx.fill(oval(0, 4, 80, 38)); };
   inBand(y0, y1, () => {
     ctx.globalAlpha *= clamp(num(o.alpha, 0.6));
@@ -139,7 +141,7 @@ function crowd(y0, y1, lt, o) {
 }
 // a tube across the frame: its ground, things carried along in it, and its two walls ("cells", "pipe" or "none")
 function channel(y0, y1, lt, o) {
-  o = opt(o); lt = num(lt, 0); ctx.fillStyle = col(o.fill, '#fbc5ba'); ctx.fillRect(0, y0 - 32, W, y1 - y0 + 64); if (o.crowd !== false) crowd(y0, y1, lt, { speed: num(o.speed, 140), ...opt(o.crowd) });
+  o = opt(o); [y0, y1] = band(y0, y1); lt = num(lt, 0); ctx.fillStyle = col(o.fill, '#fbc5ba'); ctx.fillRect(0, y0 - 32, W, y1 - y0 + 64); if (o.crowd !== false) crowd(y0, y1, lt, { speed: num(o.speed, 140), ...opt(o.crowd) });
   if (o.wall === 'none') return;
   if (o.wall === 'pipe') {
     const c = col(o.wallColour, '#b9c7c6');
@@ -150,7 +152,7 @@ function channel(y0, y1, lt, o) {
 }
 // long bundles lying across the frame that pull past each other: muscle, wood, cable, rope
 function fibres(y0, y1, lt, o) {
-  o = opt(o); lt = num(lt, 0); const c = col(o.fill, '#f58a63'), l = col(o.lines, '#c94f36'), core = o.core === false ? '' : col(o.core, '#8d4a8f'), rows = Math.max(1, Math.round((y1 - y0) / 173)), hh = (y1 - y0) / rows;
+  o = opt(o); [y0, y1] = band(y0, y1); lt = num(lt, 0); const c = col(o.fill, '#f58a63'), l = col(o.lines, '#c94f36'), core = o.core === false ? '' : col(o.core, '#8d4a8f'), rows = Math.max(1, Math.round((y1 - y0) / 173)), hh = (y1 - y0) / rows;
   const im = cache(key('fibres', c, l, core, Math.round(hh)), 1480, Math.ceil(hh) + 8, g => {
     const p = box(0, 4, 1480, hh - 2, 60); g.fillStyle = c; g.fill(p); g.save(); g.clip(p);
     for (let i = 0; i < 32; i++) { const q = new Path2D(); q.moveTo(i * 48, 0); q.quadraticCurveTo(i * 48 + 18, hh / 2, i * 48, hh); line(q, i & 1 ? 7 : 15, rgba(l, 0.75)); }
@@ -163,7 +165,7 @@ function fibres(y0, y1, lt, o) {
 }
 // big round rooms side by side, gently breathing: air sacs, foam, a sponge, bubbles in dough
 function rooms(y0, y1, lt, o) {
-  o = opt(o); lt = num(lt, 0); const f = col(o.fill, PAPER), e = col(o.edge, '#ffb7a8'), hh = Math.ceil(y1 - y0) + 120, size = clamp(num(o.size, 240), 90, 500), sx = size * 1.5, nx = Math.max(2, Math.ceil(1300 / sx)), wide = nx * sx;
+  o = opt(o); [y0, y1] = band(y0, y1); lt = num(lt, 0); const f = col(o.fill, PAPER), e = col(o.edge, '#ffb7a8'), hh = Math.ceil(y1 - y0) + 120, size = clamp(num(o.size, 240), 90, 500), sx = size * 1.5, nx = Math.max(2, Math.ceil(1300 / sx)), wide = nx * sx;
   const im = cache(key('rooms', f, e, hh, size, num(o.seed, 5)), wide, hh, g => {
     g.fillStyle = mix(e, PAPER, 0.5); g.fillRect(0, 0, wide, hh); const r = rng(num(o.seed, 5)), q = [];
     for (let j = 0; j * size * 1.25 < hh + size; j++) for (let i = 0; i < nx; i++) q.push([(i + (j & 1 ? 0.5 : 0) + 0.24 * (r() - 0.5)) * sx, (j + 0.25 * (r() - 0.5)) * size * 1.25, size * (0.92 + 0.26 * r()), r() * 6]);
@@ -173,14 +175,14 @@ function rooms(y0, y1, lt, o) {
 }
 // rows of blocks: tissue (core on), bricks, kitchen tiles, crates
 function tiles(y0, y1, lt, o) {
-  o = opt(o); const w = num(o.w, 200), hh = num(o.h, 150), C = Array.isArray(o.colours) ? o.colours.map(c => col(c, '#f8c4b4')) : ['#f8c4b4', '#f2ad9f'], core = o.core ? col(o.core === true ? '' : o.core, '#d4706e') : '', rows = clamp(Math.ceil((y1 - y0) / hh), 1, 60), gap = col(o.gap, mix(C[0], INK, 0.2)), r = num(o.r, core ? 56 : 10);
+  o = opt(o); [y0, y1] = band(y0, y1); const w = Math.round(within(o.w, 200, 24, W * 2)), hh = Math.round(within(o.h, 150, 24, H * 2)), C = hues(o.colours, ['#f8c4b4', '#f2ad9f']), core = o.core ? col(o.core === true ? '' : o.core, '#d4706e') : '', rows = clamp(Math.ceil((y1 - y0) / hh), 1, 100), gap = col(o.gap, mix(C[0], INK, 0.2)), r = num(o.r, core ? 56 : 10);
   const im = cache(key('tiles', w, hh, C, core, rows, gap, r, !!o.soft), w * 2, rows * hh, g => { g.fillStyle = gap; g.fillRect(0, 0, w * 2, rows * hh); for (let j = 0; j < rows; j++) for (let i = -1; i < 3; i++) { const x = i * w + (j & 1 ? w / 2 : 0), p = box(x + 6, j * hh + 6, w - 12, hh - 12, r); g.fillStyle = C[mod(i + j, 2) % C.length]; g.fill(p); line(p, 5, o.soft ? rgba(INK, 0.35) : INK); if (core) { g.fillStyle = core; g.fill(oval(x + w / 2 + 8, j * hh + hh / 2, w * 0.15, hh * 0.16)); } } });
   inBand(y0, y1, () => strip(im, w * 2, num(lt, 0) * num(o.speed, 0), y0));
 }
 // a thick pipe through the points, with something flowing inside it
 function pipe(pts, lt, o) {
   o = opt(o); if (!Array.isArray(pts) || pts.length < 2) throw new Error('h.pipe(points, lt, o): points is a list of 2 or more [x, y]');
-  const r = num(o.r, 46), c = col(o.fill, '#b9c7c6'), p = new Path2D(); pts.forEach((q, i) => { if (!i) p.moveTo(...q); else if (i < pts.length - 1) p.arcTo(...q, ...pts[i + 1], r * 1.5); else p.lineTo(...q); });
+  const r = within(o.r, 46, 2, 500), c = col(o.fill, '#b9c7c6'), p = new Path2D(); pts.forEach((q, i) => { if (!i) p.moveTo(...q); else if (i < pts.length - 1) p.arcTo(...q, ...pts[i + 1], r * 1.5); else p.lineTo(...q); });
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; for (const [w, k] of [[r * 2 + LINE * 2, ink()], [r * 2, c], [r * 1.15, mix(c, INK, 0.28)]]) { ctx.lineWidth = w; ctx.strokeStyle = k; ctx.stroke(p); }
   if (o.flow !== false) { ctx.setLineDash([r * 1.1, r * 1.3]); ctx.lineDashOffset = -num(lt, 0) * num(o.speed, 160); ctx.lineWidth = r * 0.62; ctx.strokeStyle = col(o.flow, 'follow'); ctx.stroke(p); } ctx.restore();
 }
@@ -227,12 +229,12 @@ function machine(lt, o) {
 const bow = (a, b, u, hgt) => { const e = easeInOut(u), dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, k = num(hgt, 90) * Math.sin(e * Math.PI); return [lerp(a[0], b[0], e) - dy / l * k, lerp(a[1], b[1], e) + dx / l * k]; };
 function arrow(a, b, o) {
   if (![a, b].every(q => Array.isArray(q) && q.length > 1)) throw new Error('h.arrow([x1, y1], [x2, y2], o): two points');
-  o = opt(o); const w = num(o.w, 13), m = bow(a, b, 0.5, num(o.bow, 0) * 2), t = Math.atan2(b[1] - m[1], b[0] - m[0]), c = col(o.colour || o.color, 'ink'), p = new Path2D(), e = [b[0] - Math.cos(t) * w * 2, b[1] - Math.sin(t) * w * 2], n = [-Math.sin(t) * w * 1.9, Math.cos(t) * w * 1.9];
+  o = opt(o); const w = within(o.w, 13, 1, 200), m = bow(a, b, 0.5, num(o.bow, 0) * 2), t = Math.atan2(b[1] - m[1], b[0] - m[0]), c = col(o.colour || o.color, 'ink'), p = new Path2D(), e = [b[0] - Math.cos(t) * w * 2, b[1] - Math.sin(t) * w * 2], n = [-Math.sin(t) * w * 1.9, Math.cos(t) * w * 1.9];
   p.moveTo(a[0], a[1]); p.quadraticCurveTo(m[0], m[1], e[0], e[1]); line(p, w, c); ctx.fillStyle = c; ctx.fill(outline([b, [e[0] + n[0], e[1] + n[1]], [e[0] - n[0], e[1] - n[1]]], 3));
 }
 // a round window that opens beside a part and shows its inside: draw(R) draws around (0, 0), clipped to the ring
 function inset(x, y, r, to, k, draw) {
-  const R = num(r, 220) * easeBack(clamp(num(k, 10) / 0.55)); if (R < 4) return null; const ring = oval(x, y, R); ctx.save();
+  const R = within(r, 220, 0, H) * easeBack(clamp(num(k, 10) / 0.55)); if (R < 4) return null; const ring = oval(x, y, R); ctx.save();
   if (Array.isArray(to)) { const a = Math.atan2(to[1] - y, to[0] - x); for (const [w, c] of [[16, ink()], [8, paper()]]) for (const s of [-1.25, 1.25]) { const p = new Path2D(); p.moveTo(to[0], to[1]); p.lineTo(x + Math.cos(a + s) * R * 0.97, y + Math.sin(a + s) * R * 0.97); line(p, w, c); } }
   ctx.save(); ctx.clip(ring); ctx.fillStyle = paper(); ctx.fill(ring); ctx.translate(x, y); if (typeof draw === 'function') draw(R); ctx.restore(); line(ring, 26); line(ring, 12, paper()); ctx.restore(); return { x, y, x0: x - R, x1: x + R, y0: y - R, y1: y + R };
 }
@@ -244,34 +246,41 @@ function look(palette) {
   return { palette: P, font, panel, title, post: () => {} };
 }
 
-// ---- drawing that shows nothing: the canvas skips a call with NaN in it, and a fill() of an empty path, without a word. While a kit, an
-// asset or a shot is checked, each such call is noted once with the line it is on. DOTS: small discs on the frame with no outline ("confetti")
-let WATCH = null, HELPING = 0; const PARTS = new WeakMap(), DOTS = { n: 0, small: false, full: false }, bad = v => v === undefined || typeof v === 'function' || (typeof v === 'number' && !Number.isFinite(v));
+// ---- drawing that shows nothing: the canvas skips a call with NaN in it, and a fill() of a path that was thrown away, without a word. While
+// a kit, an asset or a shot is checked, each such call is noted once with the line it is on. A fill() or stroke() of a path that never had a
+// shape is no mistake (no seat is filled yet, a line is at its start): it is noted only when beginPath() dropped a shape nothing had used. DOTS: small discs on the frame with no outline ("confetti")
+let WATCH = null, HELPING = 0, PATHS = new WeakMap(); const pathOf = c => { let q = PATHS.get(c); if (!q) PATHS.set(c, q = { n: 0, shape: false, used: false, lost: false }); return q; }, DOTS = { n: 0, small: false, full: false }, bad = v => v === undefined || typeof v === 'function' || (typeof v === 'number' && !Number.isFinite(v));
 const show = v => (typeof v === 'number' ? String(Math.round(v * 10) / 10) : typeof v === 'function' ? 'a function' : v === undefined ? 'undefined' : typeof v === 'string' ? `'${v}'` : '[...]');
 const note = msg => { const e = new Error(msg), at = (String(e.stack).match(/<anonymous>:\d+:\d+/g) || [''])[0]; if (!WATCH.has(at + msg.slice(0, 14))) WATCH.set(at + msg.slice(0, 14), { m: msg, e }); };
-const WRAP = { beginPath: 0, moveTo: 1, lineTo: 1, arc: 1, arcTo: 1, ellipse: 1, rect: 1, roundRect: 1, quadraticCurveTo: 1, bezierCurveTo: 1, fillRect: 2, fill: 3, stroke: 3 };
+const WRAP = { beginPath: 0, moveTo: 1, lineTo: 1, arc: 1, arcTo: 1, ellipse: 1, rect: 1, roundRect: 1, quadraticCurveTo: 1, bezierCurveTo: 1, fillRect: 2, fill: 3, stroke: 3, clip: 4, isPointInPath: 4, isPointInStroke: 4 };
+// how many values a call cannot do without: arc's and ellipse's last one and roundRect's radius may be left out
+const MUST = { arc: 5, ellipse: 7, roundRect: 4 }, badAt = (k, a) => a.some((v, i) => bad(v) && (i < (MUST[k] ?? 9) || (k === 'roundRect' && v !== undefined)));
 function watchCanvas() {
   // the stage already replaced some methods of its own canvas (roundRect, fillRect), so those are wrapped there too
   for (const C of [CanvasRenderingContext2D.prototype, OffscreenCanvasRenderingContext2D.prototype, CTX0]) for (const [k, kind] of Object.entries(WRAP)) {
     if (!Object.hasOwn(C, k)) continue; const f0 = C[k]; C[k] = function (...a) {
       if (WATCH) {
-        if (kind === 0) { PARTS.set(this, 0); DOTS.small = DOTS.full = false; }
+        const q = pathOf(this);
+        if (kind === 0) { q.lost = !q.used && (q.shape || q.lost); q.n = 0; q.shape = q.used = false; DOTS.small = DOTS.full = false; }
         else if (kind < 3) {
-          if (a.some(bad)) note(`ctx.${k}(${a.map(show).join(', ')}): a value is not a number, so the canvas draws nothing here (h.rng(seed) gives a function: const r = h.rng(5); then r() is a number)`);
-          else if (kind === 1) { const n = (PARTS.get(this) || 0) + 1; PARTS.set(this, n); DOTS.small = !HELPING && this === CTX0 && n === 1 && k === 'arc' && a[2] * Math.abs(this.getTransform().a) < 17; }
-        } else if (!(a[0] instanceof Path2D)) { if (!PARTS.get(this)) note(`ctx.${k}() has no shape to draw, so nothing shows here: ctx.beginPath() came again after the shape was made (h.rr and h.poly begin their own path). Make the shape, then fill() and stroke() it with no beginPath() in between`); else if (DOTS.small && k === 'fill') { DOTS.n++; DOTS.full = true; DOTS.small = false; } else if (DOTS.full) { DOTS.n--; DOTS.full = false; } } // an outlined one is a thing, not a dot
+          if (badAt(k, a)) note(`ctx.${k}(${a.map(show).join(', ')}): a value is not a number, so the canvas draws nothing here (h.rng(seed) gives a function: const r = h.rng(5); then r() is a number)`);
+          else if (kind === 1) { q.n++; if (k !== 'moveTo') q.shape = true; DOTS.small = !HELPING && this === CTX0 && q.n === 1 && k === 'arc' && a[2] * Math.abs(this.getTransform().a) < 17; }
+        } else if (!(a[0] instanceof Path2D)) {
+          const none = !q.shape && q.lost; q.used = true; if (kind === 4) return f0.apply(this, a);
+          if (none) note(`ctx.${k}() has no shape to draw, so nothing shows here: ctx.beginPath() came again after the shape was made (h.rr and h.poly begin their own path). Make the shape, then fill() and stroke() it with no beginPath() in between`); else if (DOTS.small && k === 'fill') { DOTS.n++; DOTS.full = true; DOTS.small = false; } else if (DOTS.full) { DOTS.n--; DOTS.full = false; } // an outlined one is a thing, not a dot
+        }
       }
       return f0.apply(this, a);
     };
   }
 }
 // run f with the watch on: {errors: one line each, with at(e) adding the place in the code, dots: how many small loose discs it drew}
-window.inkWatch = (f, at = () => '') => { if (!window.INK_ON) { f(); return { errors: [], dots: 0 }; } const had = WATCH; WATCH = new Map(); DOTS.n = 0; DOTS.small = DOTS.full = false; try { f(); return { errors: [...WATCH.values()].slice(0, 5).map(q => q.m + at(q.e)), dots: DOTS.n }; } finally { WATCH = had; } };
+window.inkWatch = (f, at = () => '') => { if (!window.INK_ON) { f(); return { errors: [], dots: 0 }; } const had = WATCH; WATCH = new Map(); PATHS = new WeakMap(); DOTS.n = 0; DOTS.small = DOTS.full = false; try { f(); return { errors: [...WATCH.values()].slice(0, 5).map(q => q.m + at(q.e)), dots: DOTS.n }; } finally { WATCH = had; } };
 
 const isCtx = v => v instanceof CanvasRenderingContext2D || v instanceof OffscreenCanvasRenderingContext2D;
 const NEEDS = { ball: 3, slab: 4, bit: 2, gear: 3, person: 3, cells: 1, crowd: 2, channel: 2, fibres: 2, rooms: 2, tiles: 2, inset: 3, rr: 4 }; // how many numbers come first
 // a ctx given first (h.rr(ctx, x, ...), seen in run 20261213-183155) is dropped: the helpers know which canvas they draw on
-const wrap2 = (k, f) => (...a) => { if (isCtx(a[0])) a = a.slice(1); if (WATCH && a.slice(0, NEEDS[k] || 0).concat(Array(Math.max(0, (NEEDS[k] || 0) - a.length))).some(v => !Number.isFinite(v))) note(`h.${k}(${a.map(show).join(', ')}): its first ${NEEDS[k]} value${NEEDS[k] > 1 ? 's are numbers' : ' is a number'}, so it draws nothing here`); HELPING++; try { return f(...a); } finally { HELPING--; } };
+const wrap2 = (k, f) => (...a) => { if (isCtx(a[0])) a = a.slice(1); if (WATCH && Array.from({ length: NEEDS[k] || 0 }, (_, i) => a[i]).some(v => !Number.isFinite(v))) note(`h.${k}(${a.map(show).join(', ')}): its first ${NEEDS[k]} value${NEEDS[k] > 1 ? 's are numbers' : ' is a number'}, so it draws nothing here`); HELPING++; try { return f(...a); } finally { HELPING--; } };
 window.useInk = () => {
   if (window.INK_ON) return; window.INK_ON = true; watchCanvas();
   for (const [k, f] of Object.entries({ body, ball, slab, bit, gear, person, cells, crowd, channel, fibres, rooms, tiles, pipe, outdoors, indoors, machine, arrow, inset, rr: HK.rr, poly: HK.poly })) HK[k] = wrap2(k, f);

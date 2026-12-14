@@ -26,6 +26,9 @@ const PLAN = on => [
     ['"font": "Barlow"...', '    "font": "Nunito",'],
     ['"description": "2 to 4 sentences: the art style...', '    "description": "light, flat cutaway drawn in ink: pale places, strong flat colours, rounded shapes, one even 7 px ink outline; then one sentence on this topic",'],
     ['"kind": "character" | "vehicle"...', '      "kind": "prop",   ("prop": a thing or a part, a molecule, a machine; "character": only a person or an animal; "vehicle"; "scenery": what the hero sits in)'],
+    // "param" is a word for a name here, and run 20261213-183155 copied it: {"param": "state", "value": "unbound"}
+    ['"params": [ {"name": "param"...', '      "params": [ {"name": "seats", "type": "number", "description": "how many of its four seats are filled, 0 to 4"} ],'],
+    ['"states": [ { "param": value...', '      "states": [ {"seats": 0}, {"seats": 4} ]   (1 to 3 sets of params to preview it with: each has the param\'s own name and a real value, never the words "param" or "value")'],
     ['- Art direction: pick ONE distinctive...', '- Art direction: the template gives the art style, the palette and the font. Describe this topic in them; never choose another style.'],
     ['(tools, icons, particles, arrows, labels)', '(the traveller, arrows, tags)'],
   ] : []),
@@ -115,7 +118,7 @@ export function promptFor(step, text, on) {
   const swap = (pairs, more = '') => swapText(`${step}.txt`, text, pairs) + (more ? `\n\n${more}` : '');
   if (step === 'plan') return swap(PLAN(on));
   if (on.onewhy) { const P = { spine: SPINE(on), script: SCRIPT, facts: FACTS, viewer: VIEWER, factcheck: FACTCHECK }[step]; if (P) return swap(P); }
-  if (on.ink) { const P = { kit: [KIT, PLACES], draw: [DRAW, BODIES], shot: [SHOT], sheet: [SHEET] }[step]; if (P) return swap(...P); }
+  if (on.ink) { const P = { kit: [KIT, PLACES], draw: [DRAW, BODIES], shot: [[...SHOT, ...(on.journey ? [['- h.route(pts, k, o)...', null]] : [])]], sheet: [SHEET] }[step]; if (P) return swap(...P); }
   return text;
 }
 
@@ -127,4 +130,6 @@ const BASE = {
     ["ctx.fillStyle = 'rgba(0,0,0,0.3)'...", null], ['const g = ctx.createLinearGradient...', null], ['ctx.fillStyle = g; h.rr(-140...', null], ["ctx.fillStyle = h.rgba('#ffffff'...", null], ['ctx.strokeStyle = kit.palette.ink...', null]],
   shots: [['- Glows and highlights hug...', null], ['- Everything you draw yourself...', '- Everything you draw yourself follows the same craft as the assets: palette colours, flat fills, the 7 px ink outline.'], ['- Every label: set the font...', null]],
 };
-export const baseFor = (key, text, on) => (on?.ink && text && BASE[key] ? swapText(`_base.md ${key}`, text, BASE[key]) : text);
+// "journey: strip": the way from place to place is the strip the engine draws, so no shot draws a route of its own
+const WAY = [['- A number that changes over time is a line graph drawn with h.graph...', '- A number that changes over time is a line graph drawn with h.graph, its count following the tip; a journey from one place to another is the strip along the top, which the engine draws. Never draw a graph, a route or a map by hand.']];
+export const baseFor = (key, text, on) => { const P = [...(on?.ink ? BASE[key] || [] : []), ...(on?.journey && key === 'shots' ? WAY : [])]; return text && P.length ? swapText(`_base.md ${key}`, text, P) : text; };

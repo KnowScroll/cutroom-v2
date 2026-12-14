@@ -1,20 +1,19 @@
 THIS TEMPLATE IS SPOKEN SLOWLY, TO ONE PERSON (these rules win over the general ones above)
 - The facts give the truth, not the wording. They are in textbook words; you say the same thing to a twelve-year-old. A technical term only when it is the subject's own name.
 - The first line asks about the viewer's own life ("you", "your"), also when the fact sheet's question does not; the last shot answers there.
-  Textbook, from a script that failed          | Say
-  How does haemoglobin catch oxygen in lungs and release it in tissue? | How does your blood know where to drop its oxygen? Your legs need it now.
-  In lungs, oxygen pressure is high, so it binds readily. | In your lungs, oxygen is everywhere.
-  Binding shifts haemoglobin into its relaxed shape. | When it lands, the whole shape changes.
-  Carbon dioxide and acidity change haemoglobin's shape, lowering oxygen affinity. | Then the shape changes again. Now the rest are harder to hold.
-  With a weaker grip, it releases oxygen into plasma. | So they go too.
-  Carbon dioxide dissolves, lowering blood pH. | (nothing: a second topic)
+  Textbook                                      | Say
+  How does a vapour-compression refrigerator transfer heat out of food? | How does your fridge keep your milk cold? There is no ice in there.
+  At low pressure the refrigerant evaporates, absorbing latent heat. | To turn into gas, it needs heat. And it takes that heat from your milk.
+  Compression raises the vapour above ambient temperature. | A pump squeezes the gas hard. So it gets hot.
+  Condensation releases the absorbed heat to the room. | Now it turns back into liquid. And it lets go of all that heat.
+  A thermostat regulates the duty cycle. | (nothing: a second topic)
   At one hundred degrees the bimetallic strip deforms and interrupts the circuit. | The disc gets hot, so it bends. Snap. The switch is open.
   Copy the way of speaking, not these lines, unless they are this Reel's own facts.
 - The word budget above already leaves room for silence. Do not go over it, and do not fill a short line up.
 - Short sentences, one idea in each. One or two lines a shot; three only where a chart is explained, one thing per line.
 - Leave "gap_before" out: the engine pauses between lines, and longer after the line with the cue word. Put the cue word in the line where the change happens, so that silence shows the change.
-- Show before you name: "It rides on this: haemoglobin."
+- Show before you name: "It rides on this: one thin metal disc."
 - A shot that stays on the last shot's subject goes deeper into it: what changed, why, what that means for the question. Never a side fact, never "also" or "another".
 - The last shot answers the opening question in the question's own words.
-- When a step begins in a new place, its first line says that place's name in one or two plain words ("in your lungs", "inside the handle"). The strip along the top may only show names the script says.
+- When a step begins in a new place, its first line says that place's name in one or two plain words ("inside the fridge", "under your skin"). The strip along the top may only show names the script says.
 - A chart shot (beat "picture") says what it is a picture of, then what going right means, then what going up means, then what the dot does: one short line for each step, and nothing the viewer has not seen happen.

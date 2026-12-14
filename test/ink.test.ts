@@ -136,6 +136,60 @@ await test('replay: what the canvas skips without a word comes back with its lin
   assert.match(asset.errors.join('\n'), /no shape to draw/);
 });
 
+await test('code that draws right is never noted: nothing filled yet, a line at its start, a box without a radius', async () => {
+  const fine = [
+    // no seat is filled yet
+    "for (const n of [0, 3]) { ctx.beginPath(); for (let i = 0; i < n; i++) ctx.arc(200 + i * 90, 900, 40, 0, 7); ctx.fillStyle = '#ffc61a'; ctx.fill(); ctx.stroke(); }",
+    // a line that draws itself, at its start
+    'ctx.beginPath(); for (let i = 0; i < Math.round(lt * 0); i++) ctx.lineTo(i * 9, 700); ctx.stroke();',
+    // the far side of a grid: some lines have no point on this side
+    'for (let g = 0; g < 4; g++) { ctx.beginPath(); for (let i = 0; i < 9; i++) if (g < 2) ctx.lineTo(i * 90, 600 + g * 50); ctx.stroke(); }',
+    // a box with square corners, a shape only drawn when it is wanted, a clip, optional last values
+    'h.rr(100, 600, 300, 200); ctx.fill(); ctx.beginPath(); ctx.roundRect(100, 600, 300, 200, undefined); ctx.fill();',
+    'h.rr(100, 600, 300, 200, 9); if (lt > 99) ctx.fill(); ctx.beginPath(); ctx.arc(500, 700, 90, 0, 7, undefined); ctx.fill(); ctx.stroke();',
+    'ctx.save(); ctx.beginPath(); ctx.rect(0, 600, 900, 300); ctx.clip(); ctx.beginPath(); ctx.fill(); ctx.restore();',
+  ];
+  for (const code of fine) assert.equal(await kitErrors(`h.machine(lt);\n${code}`), '', code);
+});
+
+await test('a helper given nonsense ends, and one given too little says so', async () => {
+  for (const [code, says] of [
+    [
+      "h.ball(540, 900); h.slab(1, 2, 3, undefined, 'hero')",
+      /h\.ball\(540, 900\): its first 3 values are numbers/,
+    ],
+    ['h.tiles(0)', /h\.tiles\(0\): its first 2 values are numbers/],
+  ] as const)
+    assert.match(await kitErrors(`h.machine(lt);\n${code};`), says);
+  const wild = [
+    'h.tiles(0, 1900, 1, { w: -40, h: -10, r: -5 })',
+    'h.tiles(0, 1900, 1, { w: 0.001, h: 0.001, colours: [] })',
+    'h.tiles(900, 100, 1, { w: 1e12, h: 1e12 })',
+    'h.rooms(900, -1e9, 1, { size: -4 })',
+    'h.rooms(0, 1e15, 1, { size: 0.01 })',
+    'h.fibres(900, 100, 1)',
+    'h.fibres(0, 1e15, 1)',
+    'h.crowd(900, 100, 1, { n: 1e9, size: -3 })',
+    'h.channel(900, 100, 1, { wall: "pipe", colours: [] })',
+    "h.gear(540, 900, -200, 0, 'hero', { teeth: 1e9 })",
+    "h.gear(540, 900, 200, 0, 'hero', { teeth: -3 })",
+    "h.ball(540, 900, -5, 'hero', { seams: 1e9, ry: -9 })",
+    "h.slab(540, 900, -5, -5, 'hero', { r: -9, seams: 1e9, bolts: true })",
+    "h.body([[0, 0], [9, 9], [0, 9]], 'hero', { seams: 1e9, sharp: -50 })",
+    'h.pipe([[0, 0], [90, 0], [90, 90]], 1, { r: -20 })',
+    'h.person(540, 900, -800, { pose: "fly" })',
+    'h.inset(540, 900, -100, [0, 0], 2, () => {})',
+    'h.arrow([0, 0], [0, 0], { w: -9 })',
+    'h.cells(900, "floor", 1, { colours: [], speed: 1e12 })',
+  ];
+  const ms = (await ink.page.evaluate(
+    `(() => { const h = HK, out = {}; ${wild.map((c, i) => `{ ctx.reset(); const t = performance.now(); ${c}; ctx.getImageData(0, 0, 1, 1); out[${String(i)}] = performance.now() - t; }`).join('\n')} return out; })()`,
+  )) as Record<string, number>;
+  wild.forEach((c, i) => {
+    assert.ok((ms[i] ?? 1e9) < 3000, `${c} took ${String(ms[i])} ms`);
+  });
+});
+
 await test('without "drawing: ink" nothing changes: no new helper, no new check, the old messages', async () => {
   const own = (await plain.page.evaluate(
     "['body', 'bit', 'person', 'channel', 'look', 'bow'].filter(k => k in HK)",

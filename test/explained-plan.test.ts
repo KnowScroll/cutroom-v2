@@ -220,12 +220,24 @@ const FAN: Row[] = [
   ['so', 'Push after push, that is a stream.', 'blade', 3, 'middle'],
   ['answer', 'So a fan makes a breeze by pushing air.', 'room', 0, 'wide'],
 ];
+// no step says why (spinewhy.txt allows it): the views are the ones the request settles, with the first "so" as the close one. The settled
+// block had no close view before, and a model that copied it was refused four times
+const NOWHY: Row[] = [
+  ['question', 'How does your fan make a breeze?', 'room', 0, 'wide'],
+  ['puzzle', 'The wire only carries a current. Nothing in it blows.', 'room', 0, 'wide'],
+  ['show', 'At the switch, two strips of metal touch.', 'switch', 1, 'middle'],
+  ['so', 'So the current can run on.', 'switch', 1, 'close'],
+  ['show', 'In the motor, it makes the coils pull.', 'motor', 2, 'middle'],
+  ['so', 'So the shaft turns the blade.', 'motor', 2, 'middle'],
+  ['answer', 'So your fan makes a breeze by pushing air.', 'room', 0, 'wide'],
+];
 // seconds, shots, journey, the hero, the brief's subject
 const LENGTHS: [number, Row[], string[], string, string][] = [
   [30, KETTLE, [], 'disc', 'kettle'],
   [45, KETTLE, [], 'disc', 'kettle'],
   [75, BLOOD, ['LUNGS', 'MUSCLE'], 'haemoglobin', 'haemoglobin'],
   [90, FAN, ['SWITCH', 'MOTOR', 'BLADE'], 'blade', 'fan'],
+  [60, NOWHY, ['SWITCH', 'MOTOR'], 'blade', 'fan'],
 ];
 for (const [seconds, rows, journey, hero, subject] of LENGTHS)
   await test(`a plan that follows the template passes at ${String(seconds)} s`, async () => {
@@ -279,6 +291,14 @@ for (const [seconds, rows, journey, hero, subject] of LENGTHS)
     );
     assert.equal(requests.length, 1, log);
     assert.deepEqual(saved.journey, journey);
+    assert.ok(saved.shots.some((s) => s.view === 'close'));
+    if (rows === NOWHY)
+      rows.forEach(([, , , , view], i) => {
+        assert.match(
+          requests[0] ?? '',
+          new RegExp(`shot ${String(i + 1)}: [^;]{0,20}\\\\"view\\\\": \\\\"${view}\\\\"`),
+        );
+      });
   });
 
 // the paid run that died here (20261213-180619): its recorded script through the real plan step, with the storyboards its log describes

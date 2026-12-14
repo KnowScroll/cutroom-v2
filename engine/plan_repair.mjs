@@ -2,7 +2,7 @@
 // died, because one shot stood on another stop's background and the model gave the same answer again. A check may end a paid run only for
 // something code cannot repair and that would make the Reel unusable. Only templates with "journey: strip", "charts: explained" or
 // "close hero width" in their checks come here (asset_reel.mjs productionPlan). Every change is said in one line for the log.
-import { carryLabelErrors, chartErrors, journeyErrors, roleErrors, shotChecks } from './plan_checks.mjs';
+import { carriedHeroErrors, carryLabelErrors, chartErrors, journeyErrors, roleErrors, shotChecks, viewErrors } from './plan_checks.mjs';
 
 const obj = v => !!v && typeof v === 'object' && !Array.isArray(v), text = v => (typeof v === 'string' ? v.trim() : '');
 const shotsOf = p => (Array.isArray(p?.shots) && p.shots.length > 1 && p.shots.every(obj) ? p.shots : null);
@@ -17,6 +17,7 @@ const HEX = /^#[0-9a-f]{6}$/i, apart = (a, b) => [1, 3, 5].reduce((t, i) => t + 
 // the other palette): the one nearest to the colours the plan does give
 const wholePalette = c => { const near = P => ['hero', 'hero2', 'follow', 'accent', 'accent2'].filter(k => HEX.test(String(c[k] || ''))).reduce((t, k) => t + Math.min(...(P[k] ? [P[k]] : [P.hero, P.hero2, P.follow]).map(v => apart(c[k], v))), 0); return near(COLD_COLOURS) < near(ROLE_COLOURS) ? COLD_COLOURS : ROLE_COLOURS; };
 function repairPalette(p) {
+  if (obj(p?.style) && !obj(p.style.palette)) { p.style.palette = { ...ROLE_COLOURS }; return ['style had no palette, now the template\'s first one']; }
   const c = p?.style?.palette; if (!obj(c) || !roleErrors(c).length) return [];
   const whole = wholePalette(c), main = ['hero', 'hero2', 'follow'];
   if (main.some(k => !HEX.test(String(c[k] || '')))) { const had = main.filter(k => c[k]).map(k => `${k} ${c[k]}`).join(', '); for (const k of Object.keys(ROLE_COLOURS)) if (main.includes(k) || !HEX.test(String(c[k] || ''))) c[k] = whole[k]; return [...(roleErrors(c).length ? (Object.assign(c, whole), []) : []), `style.palette: the hero's and the traveller's colours were not all there (${had || 'none of them'}), now the template's ${whole === COLD_COLOURS ? 'second' : 'first'} palette: hero ${c.hero}, hero2 ${c.hero2}, follow ${c.follow}`]; }
@@ -44,6 +45,22 @@ export function storyWay(story) {
   return !J.length ? null : J.length < 2 || J.length > 4 ? { journey: [], stops: story.map(() => 0) } : { journey: J, stops };
 }
 const viewOf = beat => (beat === 'why' ? 'close' : ['show', 'so', 'meet'].includes(beat) ? 'middle' : 'wide');
+// views that hold (viewErrors): what is given is kept; a missing one comes from the beat; a chart is never close; a Reel of five shots or
+// more has one close view: the "why" shot, else a "so", else a "show", else any shot without a chart (a spine may have no "why", and a "why"
+// may be the chart); never three alike in a row. The plan request, the request for missing fields and the repair all read them here
+const VIEWS = ['wide', 'middle', 'close'];
+function holdViews(given, beats, { chart = [], hero = null, say = () => {} } = {}) {
+  const v = [...given], n = v.length, has = i => !hero || hero[i], set = (i, to, why) => { say(i, v[i], to, why); v[i] = to; };
+  v.forEach((q, i) => { if (!VIEWS.includes(q)) set(i, viewOf(beats[i]), 'one of wide, middle, close'); if (chart[i] && v[i] === 'close') set(i, 'wide', 'it has a chart'); });
+  if (n > 4 && !v.includes('close')) {
+    const rank = i => { const b = ['why', 'so', 'show'].indexOf(beats[i]); return (has(i) ? 0 : 10) + (b >= 0 ? b : i && i < n - 1 ? 3 : 4); }, can = v.map((_, i) => i).filter(i => !chart[i]).sort((a, b) => rank(a) - rank(b) || a - b);
+    if (can.length) set(can[0], 'close', `no shot was close, and this "${beats[can[0]] || 'shot'}" carries the moment`);
+  }
+  for (let i = 2; i < n; i++) if ([i, i - 1, i - 2].every(has) && v[i] === v[i - 1] && v[i] === v[i - 2]) { const j = chart[i - 1] ? i : i - 1; set(j, v[j] === 'middle' ? 'wide' : 'middle', 'three alike in a row'); }
+  return v;
+}
+const beatsOf = story => story.map(s => String(s.beat || '').toLowerCase());
+const storyViews = story => { const b = beatsOf(story); return holdViews(b.map(() => null), b, { chart: b.map(q => q === 'picture') }); };
 // each step shot's stop read from the plan itself: its background's name and words, then its idea, then its lines
 function planWay(p, story) {
   const J = (Array.isArray(p.journey) ? p.journey : []).map(t => text(obj(t) ? t.name ?? t.label : t)).filter(Boolean); if (J.length < 2) return null;
@@ -62,7 +79,7 @@ export function missingFields(p, story, { journey = false, view = false, charts 
   const E = [], none = k => shots.every(s => s[k] == null), way = storyWay(story) || planWay(p, story), list = f => shots.map((s, i) => `shot ${i + 1}: ${f(s, i)}`).join('; ');
   const noStop = journey && none('stop') && (p.journey == null || p.journey.length > 0);
   if (noStop || (journey && p.journey == null)) E.push(`${p.journey == null ? 'the top level has no "journey"' : 'no shot has a "stop"'}. Add them as in the example JSON${way ? `. At the top level: "journey": ${JSON.stringify(way.journey)}. In the shots: ${list((s, i) => `"stop": ${way.stops[i]}`)}` : ': "journey" lists the places of the steps in order ([] when there are none), and every shot has "stop", the number of its place (0 in the question, the puzzle, the picture and the answer)'}`);
-  if (view && none('view')) E.push(`no shot has a "view". Add to the shots: ${list((s, i) => `"view": "${viewOf(String(story[i].beat || '').toLowerCase())}"`)}`);
+  if (view && none('view')) { const v = storyViews(story); E.push(`no shot has a "view". Add to the shots: ${list((s, i) => `"view": "${v[i]}"`)}`); }
   const pic = story.findIndex(s => String(s.beat || '').toLowerCase() === 'picture'); if (charts && pic >= 0 && !shots[pic].chart) E.push(`shot ${pic + 1} is the "picture" beat and has no "chart": add one as in the example JSON, with names the script says`);
   const c = p.style?.palette; if (journey && obj(c) && !c.hero) E.push(`style.palette has no "hero": use these names with these values: ${JSON.stringify(wholePalette(c))}`);
   return E;
@@ -76,13 +93,42 @@ function fillWay(p, story) {
 // what the script already settles, for the plan request: the model completes it and does not have to find it out
 export function planStart(story, { journey = false, view = false, charts = false } = {}) {
   if (!journey && !view && !charts) return '';
-  const way = journey && storyWay(story), beat = s => String(s.beat || '').toLowerCase();
-  return `\n\nALREADY SETTLED BY THE SCRIPT: copy these fields into your JSON, then fill in the rest.${way ? `\n"journey": ${JSON.stringify(way.journey)}` : ''}\n${story.map((s, i) => `shot ${i + 1}: ${[way && `"stop": ${way.stops[i]}`, view && `"view": "${viewOf(beat(s))}"`, charts && (beat(s) === 'picture' ? '"chart": {this shot needs one, as in the example JSON}' : '"chart": null')].filter(Boolean).join(', ')}`).join('\n')}`;
+  const way = journey && storyWay(story), views = view && storyViews(story), beat = s => String(s.beat || '').toLowerCase();
+  return `\n\nALREADY SETTLED BY THE SCRIPT: copy these fields into your JSON, then fill in the rest.${way ? `\n"journey": ${JSON.stringify(way.journey)}` : ''}\n${story.map((s, i) => `shot ${i + 1}: ${[way && `"stop": ${way.stops[i]}`, views && `"view": "${views[i]}"`, charts && (beat(s) === 'picture' ? '"chart": {this shot needs one, as in the example JSON}' : '"chart": null')].filter(Boolean).join(', ')}`).join('\n')}`;
 }
 
-// a molecule or a kettle called a "character" is given body poses and judged by its face (run 20261213-183155): a thing is a "prop"
-const LIVING = /\b(person|people|man|woman|boy|girl|child|runner|walker|athlete|swimmer|cyclist|driver|doctor|nurse|patient|cook|baker|worker|farmer|figure|human|viewer|animal|dog|cat|bird|fish|horse|insect|bee)\b/i;
-const repairKinds = p => (Array.isArray(p.assets) ? p.assets : []).filter(a => a?.kind === 'character' && !LIVING.test(`${String(a.id).replace(/_/g, ' ')} ${String(a.description || '').split(/[.:]/)[0]}`)).map(a => { a.kind = 'prop'; return `asset "${a.id}" was a "character" but is no person or animal, now a "prop"`; });
+// a molecule or a kettle called a "character" is given body poses and judged by its face (run 20261213-183155). The plan's word holds unless
+// we are sure: what the id or the first words of the description call it is a thing ("blood_cell", "A large haemoglobin molecule built from"),
+// and nothing gives it a face or limbs. A spider, a surgeon or "two runners" is on no list here and stays what the plan says
+const THING = /^(molecule|protein|enzyme|atom|ion|cell|membrane|vessel|haemoglobin|hemoglobin|kettle|fridge|refrigerator|oven|machine|engine|motor|pump|valve|gear|switch|circuit|battery|wire|pipe|tube|tank|spring|disc|disk|lever|lock|key|pin|blade|lens|magnet|chip|wheel|planet|rock|cloud)(s|es)?$/i, BODY = /\b(faces?|eyes|mouth|smil\w*|arms|legs|hands)\b/i;
+const calls = t => { const w = t.split(/[.:;,(]| (?:with|that|which|of|in|on|at|from|built|made|holding|seen|standing|and|for|by|to) /)[0].trim().split(/\s+/); return THING.test(w[w.length - 1]); };
+const repairKinds = p => (Array.isArray(p.assets) ? p.assets : []).filter(a => a?.kind === 'character' && (calls(String(a.id).replace(/[_-]+/g, ' ')) || calls(String(a.description || ''))) && !String(a.description || '').split(/[.;]/).some(t => BODY.test(t) && !/\b(no|not|never|without)\b/i.test(t)))
+  .map(a => { a.kind = 'prop'; return `asset "${a.id}" was a "character" but is a thing, now a "prop"`; });
+
+// small slips of the form, where only one reading is possible (each one ended or spoiled a paid run, or could have)
+const keyOf = t => text(t).toLowerCase().replace(/[^a-z0-9]+/g, '');
+function repairForm(p) {
+  const log = [], shots = shotsOf(p), assets = Array.isArray(p.assets) ? p.assets : [], bgs = Array.isArray(p.style?.backgrounds) ? p.style.backgrounds : [];
+  // {"param": "state", "value": "unbound", "oxygen_bound": 0}: the example's own words copied as names, so the previews never showed the
+  // state (run 20261213-183155). Also in what a carried thing looks like
+  const named = (q, a) => { if (!obj(q) || !text(q.param) || !('value' in q) || (a?.params || []).some(n => ['param', 'value'].includes(n?.name))) return q; const { param, value, ...rest } = q; return { [text(param)]: value, ...rest }; };
+  for (const a of assets) if (Array.isArray(a?.states)) {
+    const was = JSON.stringify(a.states); a.states = a.states.map(q => (Array.isArray(q) ? Object.assign({}, ...q.map(n => named(n, a))) : named(q, a)));
+    if (JSON.stringify(a.states) !== was) log.push(`asset "${a.id}": its states were written as "param" and "value", now ${JSON.stringify(a.states)}`);
+  }
+  for (const s of shots) if (Array.isArray(s.carry)) s.carry.forEach(c => { if (obj(c?.look)) c.look = named(c.look, assets.find(a => a?.id === c.thing)); });
+  // the subject's asset is the hero, and the hero comes first
+  const at = assets.findIndex(a => a?.id && a.id === p.subject?.asset); if (at > 0) { assets.unshift(...assets.splice(at, 1)); log.push(`the subject's asset "${assets[0].id}" was number ${at + 1} in "assets", now first`); }
+  bgs.forEach(b => { if (obj(b) && !text(b.name) && text(b.id)) b.name = b.id; });
+  const same = (v, names) => { if (names.includes(v)) return null; const hit = names.filter(n => keyOf(n) && keyOf(n) === keyOf(v)); return hit.length === 1 ? hit[0] : null; };
+  shots.forEach((s, i) => {
+    const b = same(s.background, bgs.map(q => q?.name)); if (b) { log.push(`shot ${i + 1}'s background "${s.background}" is "${b}"`); s.background = b; }
+    if (Array.isArray(s.uses)) s.uses = s.uses.map(u => same(u, assets.map(a => a?.id)) ?? u);
+  });
+  // nothing is carried out of the last shot
+  const last = shots[shots.length - 1]; if (last.carry != null) { if (last.carry.length) log.push(`shot ${shots.length} (the last) carried something out, now nothing`); delete last.carry; }
+  return log;
+}
 
 // the way: each shot's stop, and each stop's background
 function repairJourney(p, beats) {
@@ -92,7 +138,8 @@ function repairJourney(p, beats) {
   // a stop as its number, or as its name
   const read = v => { if (Number.isInteger(v)) return v >= 0 && v <= J.length ? v : null; const t = text(v); if (!t) return null; if (/^\d+$/.test(t)) return +t <= J.length ? +t : null; const i = J.findIndex(j => key(j) === key(t)); return i < 0 ? null : i + 1; };
   let stops = shots.map(s => read(s.stop));
-  const done = () => { p.journey = J; shots.forEach((s, i) => { s.stop = stops[i]; }); return log; };
+  // a shot put on another background keeps the old one's name in "moved": its idea may still speak of that place (asset_reel makeShot says so)
+  const was = shots.map(s => s.background), done = () => { p.journey = J; shots.forEach((s, i) => { s.stop = stops[i]; delete s.moved; if (text(was[i]) && was[i] !== s.background) s.moved = was[i]; }); return log; };
   if (!J.some(Boolean)) { J = []; stops = shots.map(() => 0); return done(); }
   // a stop named twice is one stop
   const one = J.map(t => J.findIndex(u => key(u) === key(t)) + 1);
@@ -135,36 +182,32 @@ function repairJourney(p, beats) {
 }
 
 // how near each shot stands
-const VIEWS = ['wide', 'middle', 'close'];
 function repairViews(p, beats) {
-  const shots = shotsOf(p), log = [], hero = p.assets?.[0]?.id, has = s => !hero || !Array.isArray(s.uses) || s.uses.includes(hero);
-  const set = (i, v, why) => { log.push(`shot ${i + 1}'s view was ${shots[i].view ? `"${shots[i].view}"` : 'missing'}, now "${v}" (${why})`); shots[i].view = v; };
-  shots.forEach((s, i) => {
-    const v = text(s.view).toLowerCase(); if (VIEWS.includes(v)) s.view = v;
-    else set(i, viewOf(beats[i]), 'one of wide, middle, close');
-    if (s.chart && s.view === 'close') set(i, 'wide', 'it has a chart');
-  });
-  if (shots.length > 4 && !shots.some(s => s.view === 'close')) { const i = shots.findIndex((s, j) => beats[j] === 'why' && !s.chart && has(s)); if (i >= 0) set(i, 'close', 'no shot was close, and this one says why'); }
-  for (let i = 2; i < shots.length; i++) {
-    const three = [shots[i - 2], shots[i - 1], shots[i]]; if (!three.every(has) || !three.every(s => s.view === three[0].view)) continue;
-    const j = shots[i - 1].chart ? i : i - 1; set(j, shots[j].view === 'middle' ? 'wide' : 'middle', 'three alike in a row');
-  }
+  const shots = shotsOf(p), log = [], hero = p.assets?.[0]?.id;
+  const v = holdViews(shots.map(s => text(s.view).toLowerCase()), beats, { chart: shots.map(s => !!s.chart), hero: shots.map(s => !hero || !Array.isArray(s.uses) || s.uses.includes(hero)),
+    say: (i, from, to, why) => log.push(`shot ${i + 1}'s view was ${from ? `"${from}"` : 'missing'}, now "${to}" (${why})`) });
+  shots.forEach((s, i) => { s.view = v[i]; });
   return log;
 }
 
 // what stays on screen over a cut: nothing that the two shots cannot both show
 function repairCarry(p, { beats, lines, checks, labels, small }) {
   const shots = shotsOf(p), log = [], hero = p.assets?.[0];
+  const num = v => typeof v === 'number' && Number.isFinite(v), ids = (p.assets || []).map(a => a?.id);
   const size = i => shotChecks(checks, { ...shots[i], beat: beats[i] })['hero width'];
   shots.forEach((s, i) => {
-    const next = shots[i + 1]; if (!Array.isArray(s.carry) || !s.carry.length || !next) return;
+    const next = shots[i + 1]; if (s.carry != null && !Array.isArray(s.carry)) { log.push(`shot ${i + 1}'s "carry" was no list: dropped`); s.carry = []; } if (!Array.isArray(s.carry) || !s.carry.length || !next) return;
     const drop = why => log.push(`shot ${i + 1} carried ${s.carry.map(c => `"${c?.label ?? c?.thing}"`).join(', ')} into shot ${i + 2}, now nothing (${why})`);
     if (s.view && next.view && s.view !== next.view) { drop(`its view is "${s.view}", the next one's "${next.view}"`); s.carry = []; return; }
     s.carry = s.carry.filter(c => {
+      // carrying is a nicety: an entry nobody can place is left out, never a reason to send the whole plan back
+      if (!obj(c) || !num(c.x) || !num(c.y) || (c.label == null ? !ids.includes(c.thing) || !num(c.scale) || c.scale <= 0 || (c.look != null && !obj(c.look)) : !String(c.label).trim())) { log.push(`shot ${i + 1} carried ${JSON.stringify(c)}, which has no known thing, place or size: dropped`); return false; }
+      if (c.alpha != null && !(num(c.alpha) && c.alpha > 0 && c.alpha <= 1)) delete c.alpha;
       if (c?.label != null) { if (!labels || !carryLabelErrors([{ lines: lines[i], carry: [c] }, {}]).length) return true; log.push(`shot ${i + 1} carried the label "${c.label}", which its lines never say: dropped`); return false; }
       if (!hero || c?.thing !== hero.id) return true;
       if (size(i) !== size(i + 1)) { log.push(`shot ${i + 1} carried "${hero.id}" into shot ${i + 2}, which shows it at another size (${size(i)} and ${size(i + 1)} of the frame): dropped`); return false; }
       const lo = small && rangeOf(size(i))?.[0], w = +c.scale * hero.w; if (lo && w > 0 && w < lo * 1080) { log.push(`shot ${i + 1} carried "${hero.id}" only ${Math.round(w)} px wide (at least ${Math.round(lo * 1080)}): dropped`); return false; }
+      if (small && carriedHeroErrors({ assets: [hero], shots: [{ chart: s.chart, carry: [c] }, { chart: next.chart }] }, rangeOf(checks['hero width'])).length) { log.push(`shot ${i + 1} carried "${hero.id}" smaller than the hero is ever shown: dropped`); return false; }
       return true;
     });
   });
@@ -190,14 +233,15 @@ function repairCharts(p) {
 // themselves. Returns what was changed, one line each
 export function repairPlan(p, story, { journey = false, charts = false, view = false, labels = false, checks = {}, ink = false } = {}) {
   if (!shotsOf(p) || p.shots.length !== story.length) return [];
-  const beats = story.map(s => String(s.beat || '').toLowerCase()), lines = story.map(s => s.lines || []);
-  return [...(ink ? repairKinds(p) : []), ...(journey || charts ? repairPalette(p) : []), ...(charts ? repairCharts(p) : []), ...(journey ? [...fillWay(p, story), ...repairJourney(p, beats)] : []), ...(view ? repairViews(p, beats) : []),
+  const beats = beatsOf(story), lines = story.map(s => s.lines || []);
+  return [...repairForm(p), ...(ink ? repairKinds(p) : []), ...(journey || charts ? repairPalette(p) : []), ...(charts ? repairCharts(p) : []), ...(journey ? [...fillWay(p, story), ...repairJourney(p, beats)] : []), ...(view ? repairViews(p, beats) : []),
     ...(journey || view ? repairCarry(p, { beats, lines, checks, labels, small: journey }) : [])];
 }
 
-// the last word on a plan whose only problems are the way or a chart, after they were asked for once: a way that does not hold goes
-// without its strip; a chart whose words the Reel does not say keeps them; a chart that cannot be drawn, or one too many, is taken out
-export function settlePlan(p, { journey = false, charts = false, said = [], facts = [], max = 2 } = {}) {
+// the last word on a plan whose only problems are the way, a chart or a view, after they were asked for once: a way that does not hold goes
+// without its strip; a chart whose words the Reel does not say keeps them; a chart that cannot be drawn, or one too many, is taken out;
+// the views are set to ones that hold, and nothing is carried over a cut between two sizes. story, checks, labels: as for repairPlan
+export function settlePlan(p, { journey = false, charts = false, said = [], facts = [], max = 2, view = false, story = [], checks = {}, labels = false } = {}) {
   const log = [], shots = shotsOf(p); if (!shots) return log;
   if (journey) { const E = journeyErrors(p, said); if (E.length) { log.push(`the way does not hold (${E[0]}), so this Reel has no strip`); p.journey = []; shots.forEach(s => { s.stop = 0; }); } }
   if (charts) {
@@ -207,6 +251,10 @@ export function settlePlan(p, { journey = false, charts = false, said = [], fact
       const E = chartErrors([s], { lines: said, facts, max: 1 }); if (s.chart && n >= max) { plain(s, i, 'one chart too many'); return; }
       if (E.some(e => !/ uses the words? /.test(e))) plain(s, i, `its chart cannot be drawn (${E.find(e => !/ uses the words? /.test(e))})`); else if (s.chart) n++;
     });
+  }
+  if (view && story.length === shots.length) {
+    const beats = beatsOf(story); log.push(...repairViews(p, beats), ...repairCarry(p, { beats, lines: story.map(s => s.lines || []), checks, labels, small: journey }));
+    for (const e of viewErrors(p)) log.push(`kept as it is: ${e}`);
   }
   return log;
 }

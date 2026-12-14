@@ -1139,6 +1139,25 @@ await test('one why: the spine and script steps are told so, with fewer steps in
   assert.doesNotMatch(other.user, /steps? \(/);
 });
 
+await test("one why: the script request names each shot's place, and the sheet is completed by the same rules it was made by", async () => {
+  const noAnswer = { ...VIEWER, answers_request: 'no: it never says why', want: 'why' };
+  const placed = {
+    ...SPINE,
+    why: 'atoms are small',
+    shots: SPINE.shots.map((s, i) => ({ ...s, place: i === 1 ? 'GRAIN' : '' })),
+  };
+  const answers = { ...passed(), spine: placed, viewer: noAnswer, 'facts-answer': SHEET, 'spine-revise': placed }; // prettier-ignore
+  const { calls } = await runWriter(answers, BRIEF, { story: 'one why' });
+  const asked = calls.find((c) => c.step === 'script#1')?.messages[0]?.content ?? '';
+  assert.equal(asked.match(/"place": "GRAIN"/g)?.length, 1, asked);
+  assert.match(calls.find((c) => c.step === 'facts-answer#1')?.system ?? '', /PROMPT factswhy/);
+  const other = await runWriter(answers);
+  const plainAsked = other.calls.find((c) => c.step === 'script#1')?.messages[0]?.content ?? '';
+  assert.doesNotMatch(plainAsked, /"place"/);
+  const system = other.calls.find((c) => c.step === 'facts-answer#1')?.system ?? '';
+  assert.doesNotMatch(system, /factswhy/);
+});
+
 await test('one why: an answer with only soft problems costs one more request, not four', async () => {
   const run = async (checks: Record<string, string>) => {
     const steps: string[] = [];

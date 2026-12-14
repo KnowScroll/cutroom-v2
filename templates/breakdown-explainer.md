@@ -15,12 +15,12 @@ Answers one "how does it...?" question by following one thing through a real pla
   Good: "The key lifts five pins." / "Each pin is cut in two, and now the cuts line up." / "So the barrel can turn."
   Bad: "The first oxygen binds. The curve is an S. In tissue, pressure drops." (three facts, no cause)
 - If two shots can swap places, rewrite them: every step follows from the last by "so" or "but". If two steps mirror each other, say so.
-- One hero and one traveller (the disc and the steam, the pins and the key, haemoglobin and the oxygen), never a tour of parts.
-- Everyday words, one name per thing: "seats", not "binding sites". No unit the viewer cannot feel.
+- One hero and one traveller (the disc and the steam, the pins and the key, the liquid and the heat), never a tour of parts.
+- Everyday words, one name per thing: "it bends", not "it deforms". No unit the viewer cannot feel.
 - End by answering the question in its own words, back in the opening picture. Never "And that is how a kettle works."
 
-Approved reference: copy its pace and shape, not its subject. 75 s, 10 shots, 158 words, two steps that mirror each other, journey LUNGS, MUSCLE:
-question "How does your blood know where to drop its oxygen? Your legs need it now." / puzzle "It rides on this: haemoglobin, with four seats. In your lungs, it must hold on. In your legs, it must let go. How can one thing do both?" / show "In your lungs, oxygen is everywhere. But the first is hard to grab." / why "When it lands, the whole shape changes. Now the others are easier to fill." / so "So the next three slip in. Each one helps the next." / show "But in a working muscle, oxygen is scarce. So one slips off." / why "Then the shape changes again. Now the rest are harder to hold." / so "So they go too. Same trick, in reverse." / picture "As a picture: right is more oxygen around. Up is more seats filled. In the lungs, full. In the muscle, they empty fast." / answer "So your blood doesn't know where to drop its oxygen. It drops it wherever oxygen runs low. Right where you need it."
+Reference: copy its pace and shape, not its subject. 75 s, 10 shots, about 150 words, two steps that mirror each other, journey INSIDE, BEHIND:
+question "How does your fridge keep your milk cold? There is no ice in there." / puzzle "It rides on this: one liquid, going round in a pipe. Inside the fridge, it must take heat in. Behind the fridge, it must let heat go. How can one thing do both?" / show "Inside the fridge, the pipe gives it room. So it boils, even in the cold." / why "To turn into gas, it needs heat. And it takes that heat from your milk." / so "So your milk gets colder. The gas carries its heat away." / show "But behind the fridge, a pump squeezes the gas. So it gets hot." / why "Now it turns back into liquid. And it lets go of all that heat." / so "So the heat ends up in your kitchen. Same trick, in reverse." / picture "As a picture: right is time. Up is how warm the milk is. While the pump runs, it falls. When the pump rests, it creeps back up." / answer "So your fridge doesn't make cold. It carries the heat out of your milk. Right into your kitchen."
 
 The same shape for a machine in 45 s (one step, so no journey):
 question "How does your kettle know when to stop? Nobody tells it." / puzzle "It has no clock and no brain. Yet it always stops at the boil." / show "When water boils, steam rushes down a small channel. It hits a metal disc." / why "The disc is two metals in one. In the heat, one grows more. So the disc bends." / so "Snap. It knocks the switch open." / answer "So your kettle doesn't know the water is boiling. It feels its own steam."
@@ -34,7 +34,7 @@ question "How does your kettle know when to stop? Nobody tells it." / puzzle "It
   4. show, why, so (recipes step and close): one step. Then the next.
   5. picture (recipe chart): one summary, only when the point is HOW FAST something changes (a bend, a limit, a tipping point) and the viewer has already watched the change happen. Otherwise the thing itself doing it is the picture.
   6. answer (recipe answer): the opening picture again, now understood.
-- Journey: the places where the steps happen (SWITCH, MOTOR, BLADE; OPEN, REPAIR, CLOSE; LUNGS, MUSCLE). All shots of one step share a stop. With one step, or no real places, write "journey": [].
+- Journey: the places where the steps happen (SWITCH, MOTOR, BLADE; OPEN, REPAIR, CLOSE; INSIDE, BEHIND). All shots of one step share a stop. With one step, or no real places, write "journey": [].
 - View sizes of the hero: "wide" 540 to 620 px, "middle" 620 to 900 px, "close" 1000 to 2050 px, usually the "why" shot. Centre it at x 540, y 900 to 1060. Only the puzzle and chart recipes have a smaller one; to show where it is, change the place behind it.
 - Background: describe what a viewer would really see in that place, one thing above and one below the stage (coiled pipes above, a shelf of milk below), so it is recognised without its label. The engine has ready places: a tube or vessel, round rooms (lungs, foam), long fibres (muscle, rope), rows of blocks or cells, the inside of a machine, outdoors, a kitchen: say which one, in which colours. No grid, and nothing drifting that is not really there.
 - Assets: 2 or 3. The hero FIRST: one object, large and square (about 720 by 700), with params for each state it goes through ("bend": 0 to 1, "seats": 0 to 4 filled). Then the thing in the opening picture (the kettle, the runner). Then at most one thing the hero rides or sits in (kind "scenery"). The kit draws the traveller, small and simple.
@@ -61,7 +61,7 @@ Where this differs from the rules above, this wins.
   cold: #d3e6da, parts #a9cbb4
   wood, brick, muscle: #f58a63, lines #c94f36
   blood, warm flow: #fbc5ba, parts #e58a86
-  behind a chart: #f3ead6, no place at all; a broad wave of #cfa365 rolls below the captions
+  behind a chart: #f3ead6, no place at all: one flat field from top to bottom with a slight paper grain, no hills, no wave, no pattern
 - Text is ink on paper or paper on ink, never on the picture itself. A line or arrow without an outline is ink, at least 8 px wide. Background things have thinner lines (4 to 5 px) or 50 to 60% opacity.
 - Below the captions (y 1560 down) the place goes on with real things in it (grass, more cells, the next gear), nothing the viewer needs.
 - Font: Nunito, weight 800 for names and 900 for boards.
@@ -127,7 +127,7 @@ traps: the hero sliding off frame; the old place still behind it
 ### recipe: chart
 use for: how fast it changes, once, after the viewer has seen it happen
 boxes: chart 60 330 1020 890 | hero 317 933 763 1367 | travellers 60 930 1020 1390
-beats: 0 a plain ground that is no place (stop 0), the hero below, the empty card: h.chart(60, 330, 960, 560, lt - 0.1, {...}) | as the voice says what right means: the bottom axis | as it says what up means: the upright axis | 0.6 later the curve draws itself | on the first place's name the dot appears there, the hero in that state | cue the dot moves ONCE, over 1.5 s, to the second place, and the hero changes with it, from the same number
+beats: 0 one flat pale field (stop 0): no hills, no wave, nothing on it but the card and the hero, the hero below, the empty card: h.chart(60, 330, 960, 560, lt - 0.1, {...}) | as the voice says what right means: the bottom axis | as it says what up means: the upright axis | 0.6 later the curve draws itself | on the first place's name the dot appears there, the hero in that state | cue the dot moves ONCE, over 1.5 s, to the second place, and the hero changes with it, from the same number
 traps: the ground of one stop while the dot is at another; both axes at once; a dot that moves while the hero does nothing; a tag or a board
 
 ### recipe: answer

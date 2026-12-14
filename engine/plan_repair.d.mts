@@ -26,8 +26,8 @@ export function repairPlan(
   story: StoryShot[],
   on?: RepairOn,
 ): string[];
-/** Take the strip or a chart out of a storyboard that still does not hold; returns what was changed. */
+/** Take the strip or a chart out of a storyboard that still does not hold, and set its views; returns what was changed. */
 export function settlePlan(
   p: unknown,
-  on?: { journey?: boolean; charts?: boolean; said?: string[]; facts?: string[]; max?: number },
+  on?: RepairOn & { story?: StoryShot[]; said?: string[]; facts?: string[]; max?: number },
 ): string[];
