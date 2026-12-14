@@ -351,18 +351,21 @@ export function repeatErrors(shots) {
 }
 
 // "story: one why": the spine as steps. A step is a "show" shot with the "why" and "so" shots right after it; n: the most steps, facts: the most
-// sheet facts the whole story may use. More steps than n is refused; the rest is asked for and never ends a run
+// sheet facts the whole story may use. More steps than n is refused; the rest is asked for and never ends a run.
+// own: {steps, beats} for a template whose steps have other names ("steps: step" under "## checks"): its step beats count as steps, and the
+// "why" and "so" checks apply only if its "beats" has them (#172)
 export const stepsFor = (seconds, most = 3) => Math.max(1, Math.min(most, Math.floor((seconds - 25) / 15)));
-export function stepErrors(sp, n, facts = 0) {
-  const E = [], beats = (sp?.shots || []).map(s => String(s.beat || '').toLowerCase()), shows = beats.map((b, i) => (b === 'show' ? i : -1)).filter(i => i >= 0);
+export function stepErrors(sp, n, facts = 0, own = {}) {
+  const kinds = own.steps?.length ? own.steps : ['show'], after = ['why', 'so'].filter(b => !own.beats?.length || own.beats.includes(b)), name = kinds.map(b => `"${b}"`).join(' or ');
+  const E = [], beats = (sp?.shots || []).map(s => String(s.beat || '').toLowerCase()), shows = beats.map((b, i) => (kinds.includes(b) ? i : -1)).filter(i => i >= 0);
   const why = String(sp?.why || '').trim(), two = /\b(and|while|whereas|also|as well as)\b|;/i.exec(why);
   if (!why) E.push(soft('say the one reason that answers the question in "why" (one plain sentence); every step serves it'));
   else if (two) E.push(soft(`"why" holds two reasons joined by "${two[0]}" ("${why}"): keep the one that answers the question, in one short plain sentence, and drop every shot that only serves the other`));
-  if (shows.length > n) E.push(soft(`${shows.length} steps (shots ${shows.map(i => i + 1).join(', ')} are "show"), at most ${n}: keep the step${n > 1 ? 's' : ''} the one why cannot do without, drop the other ideas, however interesting, and give the time to what stays`));
-  beats.forEach((b, i) => { if ((b === 'why' || b === 'so') && !['show', 'why', 'so'].includes(beats[i - 1])) E.push(soft(`shot ${i + 1} ("${b}") follows no "show" shot: first show the thing happen, then say why, then what it means for the question`)); });
-  for (const i of shows) if (!['why', 'so'].includes(beats[i + 1])) E.push(soft(`the step in shot ${i + 1} is shown and then left: stay with it for a "why" or a "so" shot (same place, same thing, closer or slower) before anything new`));
+  if (shows.length > n) E.push(soft(`${shows.length} steps (shots ${shows.map(i => i + 1).join(', ')} are ${name}), at most ${n}: keep the step${n > 1 ? 's' : ''} the one why cannot do without, drop the other ideas, however interesting, and give the time to what stays`));
+  if (after.length) beats.forEach((b, i) => { if (after.includes(b) && ![...kinds, ...after].includes(beats[i - 1])) E.push(soft(`shot ${i + 1} ("${b}") follows no "${kinds[0]}" shot: first show the thing happen, then say why, then what it means for the question`)); });
+  if (after.length) for (const i of shows) if (!after.includes(beats[i + 1])) E.push(soft(`the step in shot ${i + 1} is shown and then left: stay with it for a "why" or a "so" shot (same place, same thing, closer or slower) before anything new`));
   (sp?.shots || []).forEach((s, i) => { if (i && !/^\W*(so|but|because)\b/i.test(String(s.link || ''))) E.push(soft(`shot ${i + 1}: "link" must start with "so", "but" or "because": if only "and" or "also" fits, the shot is a new topic, so leave it out`)); });
-  beats.forEach((b, i) => { if (b === 'picture' && sp.shots[i].device !== 'graph') E.push(soft(`shot ${i + 1} is the "picture" beat, so its "device" is "graph": the engine then leaves a silence after each of its lines`)); });
+  if (own.charts ?? true) beats.forEach((b, i) => { if (b === 'picture' && sp.shots[i].device !== 'graph') E.push(soft(`shot ${i + 1} is the "picture" beat, so its "device" is "graph": the engine then leaves a silence after each of its lines`)); });
   const used = new Set((sp?.shots || []).flatMap(s => s.facts || []));
   if (facts && used.size > facts + 1) E.push(soft(`the story uses ${used.size} facts, at most ${facts}: keep those the one why needs; the sheet is there to choose from, not to cover`));
   return E;
@@ -613,6 +616,8 @@ export function createWriter(E) {
   const ONEWHY = () => String(ck().story || '').toLowerCase() === 'one why';
   // the request of a Reel that answers one question is often a title with a line under it that names three topics (run 20261213-183155)
   const BRIEF = () => `Brief${ONEWHY() ? ' (it names the subject area and is no list to cover: one part of it, explained well, is the whole job, and the rest stays out)' : ''}: ${briefFor(brief)}`;
+  // the beats that count as steps ('steps:' under the checks; show when it says none), and whether the template draws explained charts: only then a "picture" beat is a chart
+  const stepNames = () => { const l = E.list(ck().steps); return l.length ? l : ['show']; }, CHARTS = () => String(ck().charts || '').toLowerCase() === 'explained';
   const stepLimit = () => stepsFor(seconds, +ck()['steps at most'] || 3);
   // with supplied facts M3 sees aliases for the caller's ids in everything it reads, and its answers are mapped back to real ids
   // (the fact sheet's own answer in checkSheet, every other answer here); without supplied facts nothing changes
@@ -701,7 +706,7 @@ export function createWriter(E) {
   function spineErrors(sp, f) {
     const Er = [], [smin, smax] = shotRange(), n = sp?.shots?.length, craft = msg => (ONEWHY() ? soft(msg) : msg);
     // with "story: one why" the first shot asks and the last answers whatever they are called, and a shot or two off the range is no reason to stop
-    if (ONEWHY() && Array.isArray(sp?.shots) && n > 2 && sp.shots.every(s => s && typeof s === 'object')) { const bs = beatsOf(); if (bs.includes('question')) sp.shots[0].beat = 'question'; if (bs.includes('answer')) sp.shots[n - 1].beat = 'answer'; }
+    if (ONEWHY() && Array.isArray(sp?.shots) && n > 2 && sp.shots.every(s => s && typeof s === 'object')) { const bs = beatsOf(), need = needBeats(), [first, last] = [need[0] || 'question', need.at(-1) || 'answer']; if (bs.includes(first)) sp.shots[0].beat = first; if (bs.includes(last)) sp.shots[n - 1].beat = last; }
     if (!Array.isArray(sp?.shots) || n < (ONEWHY() ? smin - 1 : smin) || n > (ONEWHY() ? smax + 2 : smax)) return [`need ${smin} to ${smax} shots, got ${n}`];
     if (n < smin || n > smax) Er.push(soft(`need ${smin} to ${smax} shots, got ${n}`));
     // the story says what it is for before its beats, so each beat can serve it (scripts were fact lists with filler)
@@ -732,8 +737,8 @@ export function createWriter(E) {
     else if (!(sp.shots[p - 1].facts || []).includes(f.payoff)) Er.push(`the payoff shot (${p}) must use the payoff fact ${f.payoff}`);
     if ((sp.shots[0].facts || []).includes(f.payoff)) Er.push(`the hook (shot 1) uses the payoff fact ${f.payoff}: the hook opens the question and holds the answer back for the payoff shot`);
     if (ONEWHY()) {
-      Er.push(...stepErrors(sp, stepLimit(), +ck()['facts at most'] || 0), ...focusErrors(sp, requestOf(brief)));
-      if (beats.includes('picture') && wantsPicture(f, seconds) && !have.has('picture')) Er.push(soft('no shot has the "picture" beat, and the facts say how much of one thing goes with how much of another: add one after the last step, with "device": "graph" (drop a shot that only adds a detail if there are too many)'));
+      Er.push(...stepErrors(sp, stepLimit(), +ck()['facts at most'] || 0, { steps: E.list(ck().steps), beats, charts: CHARTS() }), ...focusErrors(sp, requestOf(brief)));
+      if (CHARTS() && beats.includes('picture') && wantsPicture(f, seconds) && !have.has('picture')) Er.push(soft('no shot has the "picture" beat, and the facts say how much of one thing goes with how much of another: add one after the last step, with "device": "graph" (drop a shot that only adds a detail if there are too many)'));
       if (String(ck().journey || '') === 'strip' && sp.shots.every(s => s.place == null)) Er.push(soft('no shot has a "place": give every shot one as in the example JSON, the same one or two plain words in all shots of a step, and "" where there is none'));
     }
     const holds = sp.shots.reduce((a, s) => a + (+s.hold || 0), 0);
@@ -749,7 +754,7 @@ export function createWriter(E) {
     // as many shots as the word budget carries at about 10 words a shot, within the template's range (14 fixed shots left 7 words
     // a shot for a 96-word budget, and no fit could cut the draft that far)
     const each = ONEWHY() ? 14 : 10, carry = Math.max(smin, Math.min(smax, Math.floor(E.budget / each))), lo = ONEWHY() ? Math.max(smin, carry - 2) : Math.min(Math.max(smin, 6), carry), hi = ONEWHY() ? carry : Math.min(smax, Math.max(smin, 8), carry);
-    const user = `${BRIEF()}\nTarget length: ${seconds} seconds: ${lo === hi ? lo : `${lo} to ${hi}`} shots, about ${E.budget} spoken words in all (at least about ${ONEWHY() ? Math.min(each, Math.floor(E.budget / hi)) : each} words a shot: plan no more shots than the words can carry).${ONEWHY() ? ` At most ${stepLimit()} step${stepLimit() > 1 ? 's' : ''} ("show" shots) in a reel this long.` : ''}${ONEWHY() && beats.includes('picture') ? (wantsPicture(f, seconds) ? ' These facts are about how much of one thing goes with how much of another: after the last step, plan one "picture" shot (device "graph") that shows it as a curve.' : ' The "picture" beat is optional: leave it out, these facts need no chart.') : ''}\n\nFACT SHEET\nQuestion: ${f.question}\nAnswer: ${f.answer}\nPayoff fact: ${f.payoff}\nYardstick: ${f.yardstick || '(none)'}\n${factList(f)}\n\nReturn only the JSON object.`;
+    const user = `${BRIEF()}\nTarget length: ${seconds} seconds: ${lo === hi ? lo : `${lo} to ${hi}`} shots, about ${E.budget} spoken words in all (at least about ${ONEWHY() ? Math.min(each, Math.floor(E.budget / hi)) : each} words a shot: plan no more shots than the words can carry).${ONEWHY() ? ` At most ${stepLimit()} step${stepLimit() > 1 ? 's' : ''} (${stepNames().map(b => `"${b}"`).join(' or ')} shots) in a reel this long.` : ''}${ONEWHY() && CHARTS() && beats.includes('picture') ? (wantsPicture(f, seconds) ? ' These facts are about how much of one thing goes with how much of another: after the last step, plan one "picture" shot (device "graph") that shows it as a curve.' : ' The "picture" beat is optional: leave it out, these facts need no chart.') : ''}\n\nFACT SHEET\nQuestion: ${f.question}\nAnswer: ${f.answer}\nPayoff fact: ${f.payoff}\nYardstick: ${f.yardstick || '(none)'}\n${factList(f)}\n\nReturn only the JSON object.`;
     const messages = [{ role: 'user', content: user }];
     if (redo) messages.push({ role: 'assistant', content: JSON.stringify(redo.sp) }, { role: 'user', content: `The scriptwriter wrote this script on your spine:\n\n${redo.script}\n\nA test viewer who knows nothing about the topic and asked for this reel watched it ("answers_request": whether it answers the request as asked; "lost": where it lost the thread):\n${JSON.stringify(redo.viewer, null, 1)}\n\nThe fact checker found: ${redo.fix.length ? JSON.stringify(redo.fix, null, 1) : 'nothing wrong'}.\n\nBuild the spine again so the story answers the request as asked (a "why" needs its cause, a "how far" its distance) and the viewer can follow it from the question to the answer: reorder, merge, split, add or cut shots, and change their points, facts and links, as the story needs. Return the complete JSON.` });
     const step = redo ? 'spine-revise' : 'spine', sp = await ask(step, system, messages, o => spineErrors(o, f), redo ? 3 : 4);
