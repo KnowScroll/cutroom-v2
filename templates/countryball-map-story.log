@@ -86,6 +86,5 @@ Flaws still seen, with the fix to write next:
 - Too much motion and detail (change 0.84, moving 0.68, detail 8.5): the sea's texture reads as clouds again and every element moves -> state the texture as an image M3 cannot enlarge (blotch count and size limits), hold balls still between acting beats (bob 2 px), drop the wave marks.
 - Still mostly one stage view (cuts 9.8 a minute; only the cost beat got a closer view; no "then FIT on line 2" cuts) -> make the closer view a per-beat requirement in the structure list.
 
-## shared-rules pass (2026-12-14, #163): where this template differs from templates/_base.md, said once
-- Stated once, in shots: numbers go in a title, routes are kit.dots or kit.arrow (no h.graph, h.route); titles and labels have no panel; a ball is about 300 px and the map is the big subject. In look: shot-drawn arrows, papers and flags stay flat; each text kind keeps its own size.
-- Removed the "Motion with a purpose" line at the end of shots (it repeated the motion section), the "Easing" line (the shared motion rules say it) and the y 1440 line (the shared shots rules say it).
+## shared-rules pass (2026-12-14, #163): exceptions to the common rules, stated once
+- Stated once, in shots: a number the story needs goes in the title; routes are kit.dots or kit.arrow (no h.graph, h.route); titles and labels have no panel; a ball is about 300 px and the map is the big subject. In look: shot-drawn arrows, papers and flags stay flat; each text kind keeps its own size.

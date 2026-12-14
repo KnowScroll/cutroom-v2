@@ -4,7 +4,7 @@
 A short character-driven story in a cartoon comic-book look: one main character lives through a real-life experience (a condition, a habit, a job, a day in someone's life) in real places, while a narrator weaves in true facts: what it is, how it shows up across the day, how it affects them and the people around them, why it happens, and what really helps. Warm, funny where it fits, honest. Not for explaining machines or anatomy part by part.
 
 ## look
-- Comic-book cartoon: ink outlines at two fixed weights (5 to 7 px on characters, 3 to 4 px on background objects), flat colours with ONE hard-edged cel-shadow tone per surface (a darker, slightly cooler shape on the side away from the light, never a soft gradient blob), and halftone dot texture (small dots in a grid, 10 to 20% opacity) inside shadows and on walls.
+- Comic-book cartoon: thick dark ink outlines (5 to 7 px on characters, 3 to 4 px on background objects), flat colours with ONE hard-edged cel-shadow tone per surface (a darker, slightly cooler shape on the side away from the light, never a soft gradient blob), and halftone dot texture (small dots in a grid, 10 to 20% opacity) inside shadows and on walls.
 - Every background is a real, specific place, never a flat colour, a plain gradient or an abstract glow: a floor line and back wall in simple perspective, and 8 or more objects that say where we are (bedroom: bed with pillow and blanket, nightstand with a lamp and alarm clock, window with curtains and the moon, a rug, a picture frame, a phone charger, books; kitchen: counter, fridge with magnets, kettle, mugs, window; office: desks, monitors, chairs, a plant, a wall clock, a water cooler, coworkers' desks; street, bus, cafe or shop the same way). Each object has the style's outline, its cel shadow and one small detail (handles, frames, books, plant leaves, switches).
 - Light tells the time and mood: night is deep blue and purple with one warm light source (a lamp, a phone glow, a clock face) making a clear pool of light; morning is pale warm yellow from the window; office is flat cool fluorescent; evening is orange. The same place keeps the same layout every time it appears.
 - Characters: big head (about one third of their height), large expressive eyes with eyelids, thick eyebrows that carry the emotion, a clear simple silhouette, a distinct outfit colour per character. Tiredness shows as half-closed lids, dark purple crescents under the eyes, messy hair, slumped shoulders.
@@ -12,11 +12,11 @@ A short character-driven story in a cartoon comic-book look: one main character 
 
 ## motion
 - Cartoon acting, snappy and readable: anticipation before every big move, squash and stretch on landings and jolts (an alarm makes the character jump: stretch up, squash on landing), overshoot then settle (easeBack).
-- Characters are never frozen: they breathe (body scale 1 to 2%), blink every 2 to 4 s, and their hair or clothes move a little after every move; a held payoff keeps only this.
+- Characters are never frozen: they breathe (body scale 1 to 2%), blink every 2 to 4 s, and their hair or clothes move a little after every move; a held payoff keeps only the small hair and clothes motion.
 - Every line has one clear acting beat on the character: a sigh drops the shoulders, irritation squeezes the eyebrows and tightens the mouth, worry darts the eyes, relief lifts the chest and opens the eyes. The expression change lands on the line where it is said.
 - Camera: open each new place on a wide view of the room (the character and the setting), then punch in toward the face for reactions (scale 1.3 to 1.6 around the face, 0.4 s easeOut), and pull back out for the next action.
 - Time passing is shown, not told: clock hands spin, the window goes from moon to sunrise, the light colour shifts.
-- A calm shot's world moves softly: curtains sway, steam rises from mugs, screens flicker, a ceiling fan turns, a cat's tail flicks.
+- The world may move softly when a shot is calm: curtains sway, steam rises from mugs, screens flicker, a ceiling fan turns, a cat's tail flicks.
 
 ## plan
 - Structure (7 or 8 shots; adapt to the brief). Give every shot one beat name:
@@ -39,7 +39,7 @@ A short character-driven story in a cartoon comic-book look: one main character 
 - Music: light and warm, feel Bouncy Humorous Bright, 95-125 bpm (Somber or Calming only for a sad story); payoff_shot is the help or outcome shot. Sound effects: pop for caption boxes, whoosh for camera punch-ins, knock for door or desk moments.
 
 ## assets
-- Characters are built from overlapping simple shapes, each with the ink outline: head (a rounded oval), body (a soft bean or rounded trapezoid), limbs as thick tapered strokes with round caps ending in mitten hands and simple shoes, hair as one shape with 2 or 3 clumps. Write the construction as a code comment first, with proportions.
+- Characters are built from overlapping simple shapes, each with the ink outline: head (a rounded oval), body (a soft bean or rounded trapezoid), limbs as thick tapered strokes with round caps ending in mitten hands and simple shoes, hair as one shape with 2 or 3 clumps. Write the construction as a code comment first, with proportions (head about one third of the total height).
 - The face is always visible in every pose: two eyes, eyebrows and a mouth; hair frames the face and never covers it.
 - Face: eyes are white ovals with dark pupils; eyelids are skin-coloured caps that cover the eye according to p.eyes (0 closed, 1 wide open); tired adds dark purple crescents under the eyes; eyebrows are thick strokes whose angle carries the expression (tired: drooping outer ends; irritated: pulled down in the middle; anxious: raised in the middle; happy: arched); the mouth follows p.mouth (0 a closed line, 0.5 a small open oval, 1 wide open) and the expression (frown, flat line, smile).
 - Cel shading: one hard-edged darker shape on the side away from the light on the head, body and each limb, plus one small white highlight on the hair and the eyes.
@@ -53,16 +53,16 @@ A short character-driven story in a cartoon comic-book look: one main character 
 ## shots
 - Start every shot with the place: kit.bg for its background, filling the frame. Characters stand on the floor line: feet around y 1300 to 1420, never floating in the air. A standing main character fills 45 to 75% of the frame height in a wide view; in a punch-in the face can fill most of the frame.
 - The character acts when a line gives something to act, about every 3 seconds as a guide: a new expression, pose, facing or held item, or a move across the room (a sigh and slump, rubbing the eyes, checking the phone, sitting up, turning to someone, walking to the window). Plan the beats by time: for example lt 0 to 1.5 tired and slumped, 1.5 to 3 sits up, 3 to 4.5 anxious looking at the clock. Pass mouth: h.mouth('<cast id>') and call h.anchor('<cast id>', x, yAboveHead) every frame a speaker is on screen.
-- In bed: use the character's in-bed pose; never a separate bed plus a lying character.
+- In bed: use the character's in-bed pose (it draws the bed, the character and the blanket in the right order); never a separate bed plus a lying character.
 - Props are held in the hands at chest height or rest on furniture. Never draw a prop, note, keyboard or label over any face.
 - Characters keep their true relative size: two characters at the same distance from the camera get the same h.asset scale (the pose sheet drew them at one shared scale, so their heights already compare correctly). Only someone further back is smaller.
 - When a line is about other people, show the supporting person in the same shot (at a desk, across a table, in the doorway), reacting with their own expression.
 - Facts become things in the scene: a caption box with the number, a thought bubble (a cloud with two small circles trailing to the head) holding simple drawn icons (a phone, a coffee cup, a scribbled worry cloud, a ticking clock), a calendar, a doctor's leaflet. No graph or route (h.graph, h.route): a number sits in a caption box, a journey is the character walking there.
 - Props you draw (phone, mug, clock, pills, laptop, thought bubbles) use the comic style: ink outline, flat colour, one cel shadow, a small highlight.
-- One sound word or caption box per shot at most, 72 to 130 px, bold, with a thick dark outline, inside y 180 to 1440 and x 60 to 1020, appearing with a pop (scale 0 to 1.15 to 1 over 0.25 s).
+- One sound word or caption box per shot at most, 70 to 130 px, bold, with a thick dark outline, inside y 180 to 1440 and x 60 to 1020, appearing with a pop (scale 0 to 1.15 to 1 over 0.25 s).
 - A caption box is at most 5 words, and is drawn with its text in the same frame it appears (measure the text, size the box to it): never an empty box, never text wider than the box, never squeezed with fillText's maxWidth. Caption box text is dark on its yellow box, not light. Put a sound word in open space away from the speaker's head (the speech bubble appears above the head).
 - Never paint walls, floors or flat colour over kit.bg: the kit draws the whole room. A mood tint over the room must be a gradient or under 50% opacity.
-- Keep the bottom 450 px free of faces and important action: captions live there.
+- Keep the bottom 450 px free of faces and important action: captions live there. The floor and furniture can run behind them.
 
 ## checks
 asset text: none

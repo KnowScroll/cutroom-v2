@@ -86,6 +86,5 @@ Flaws -> fix:
 - 11 "barely acts" rejections on 5 to 6 s shots -> acting beat 6 (one change per shot of up to 6 s; the user prefers correctness over movement).
 - Story thin at the end ("Bitcoin grew", "remembered annually"): the fetched reference has nothing after 2010 for this brief, and the checks now forbid inventing it. Not a template fault; a brief whose source has a real ending would land the punchline.
 
-## shared-rules pass (2026-12-14, #163): where this template differs from templates/_base.md, said once
-- Stated: the hook gives the outcome on purpose (the reveal answers how); snaps replace the shared easing and anticipation; insert and date-card text is ink on cream paper with 40 px to spare; no h.graph or h.route (a changing number counts up on its insert in the surprise shot).
-- Fixed: the insert's number 110 to 140 px (was 150) and the date strip 36 px (was 34), inside the shared type limits.
+## shared-rules pass (2026-12-14, #163): exceptions to the common rules, stated once
+- Stated: the hook gives the outcome on purpose; no wind-up before a snap; insert and date-card text is ink on cream paper with 40 px to spare, three text sizes on an insert; no h.graph or h.route (a changing number counts up on its insert).
