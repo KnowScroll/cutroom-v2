@@ -176,7 +176,7 @@ await test('a review note that corrects the places of a wrong chart updates the 
     );
     assert.ok(run.requests.length >= 2, run.log);
     assert.match(run.requests[0] ?? '', /SENTENCES ABOUT THE CHART/); // the judge
-    assert.match(run.requests[0] ?? '', /THIS SHOT'S OWN LINES/); // with the shot's own lines (the dot's end is judged against them)
+    assert.match(run.requests[0] ?? '', /THIS SHOT'S OWN LINES \(in the order/); // with the shot's own lines (the dot's end is judged against them)
     assert.match(run.requests[1] ?? '', /The chart's declaration was corrected by the director/); // the redraw
     const now = await s.saved();
     assert.deepEqual(now.chart?.x?.places, RIGHT.x?.places);
@@ -273,7 +273,7 @@ await test('#176: a shot whose attempts all fail a chart check is drawn again wi
     assert.match(simpler, /1200 - 1310/);
     assert.match(simpler, /the simple chart, a still picture/);
     assert.doesNotMatch(simpler, /the dot moves once/);
-    assert.match(redraw, /748 with a two-line sentence and 800 with three/);
+    assert.match(redraw, /up to 748 at most.*1078/);
     assert.match((await s.saved()).shot9, /h\.chart\(60, 330, 960, 560, lt - 0\.1\)/);
     // plan.json keeps the chart the shot was drawn with (the animated one is gone), so later rounds start from the simple one
     const kept = (await s.saved()).chart as unknown as {
@@ -302,5 +302,18 @@ await test('#176: a shot that fails only where the hero stands next to the chart
     const run = await engine(s.dir, [over, over, over, over], [], 'stills');
     assert.doesNotMatch(run.log, /replaced by its simple form/);
     assert.match(run.log, /overlap/);
+  });
+});
+
+await test('#176: the simple chart is in plan.json even when the redraw that follows it fails (the model answers 400)', async () => {
+  await scene(RIGHT, async (s) => {
+    await rm(join(s.work, 'shot_9.js'));
+    const noChart = reply('```js\nfunction draw(ctx, lt, sh, h, kit) { kit.bg(ctx, lt); }\n```');
+    const bad: Step = { kind: 'http', status: 400, body: '{"error":{"message":"bad request"}}' };
+    const run = await engine(s.dir, [noChart, noChart, noChart, noChart, bad, bad, bad, bad, bad, bad], [], 'stills'); // prettier-ignore
+    assert.match(run.log, /replaced by its simple form/, run.log);
+    const saved = JSON.parse(await readFile(join(s.work, 'plan.json'), 'utf8')) as { shots: { chart?: { simple?: object; dot?: string } }[] }; // prettier-ignore
+    const kept = saved.shots[8]?.chart;
+    assert.ok(kept?.simple && kept.dot === undefined, JSON.stringify(kept));
   });
 });

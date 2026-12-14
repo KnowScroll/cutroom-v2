@@ -424,7 +424,7 @@ export function heroCarryOut(carry, id) {
 export const shotChecks = (ck = {}, s = {}) => ({ ...ck,
   ...(s.beat === 'puzzle' && ck['puzzle hero width'] ? { 'hero width': ck['puzzle hero width'] } : {}),
   ...(s.chart ? { 'hero width': ck['chart hero width'] || ck['hero width'], 'hero centre y': ck['chart hero centre y'] || ck['hero centre y'] } : {}),
-  // #176: a simple chart's card is taller (748 px with a two-line sentence, 800 with three: it ends at y 1026 to 1130), so the hero stands lower
+  // #176: a simple chart's card is taller (748 px with a two-line sentence, 800 with three: it ends at y 950 to 1078), so the hero stands lower
   ...(s.chart?.simple && (ck['chart hero centre y'] || ck['hero centre y']) ? { 'hero centre y': '1200 - 1310' } : {}),
   ...(s.view === 'close' && ck['close hero width'] ? { 'hero width': ck['close hero width'], 'hero centre y': undefined } : {}) });
 // a prompt without the bare line graph (h.graph), for a template whose charts are declared and drawn by h.chart

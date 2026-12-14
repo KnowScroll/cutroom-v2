@@ -388,16 +388,16 @@ async function chartContradictions(shots, f) {
 // axes and line: still, no dot, two marks and one sentence. The line alone is judged as one question; if that is false and the quote says so, the line is
 // turned over and asked again once; when the line cannot be confirmed either way there is no graph, since a wrong simple graph would still teach something false
 // the errors that are about the chart itself (not where the hero or a label stands next to it)
-const CHART_ERROR = /^(the plan declares a chart|the chart (has|never)|line \d+ of the chart)|moving dot|h\.chart/i;
+const CHART_ERROR = /^(the plan declares a chart|the chart (has|never)|the chart \([^)]*\) leaves|line \d+ of the chart)|moving dot|h\.chart/i;
 // plan.json takes the chart a shot now has (the checkpoint written at the plan step has the one the model declared)
-function saveChart(i, chart, idea) { const saved = ckLoad('plan.json'); if (!saved) return; const p = JSON.parse(saved); if (p.shots?.[i]) { p.shots[i].chart = chart; if (idea) p.shots[i].idea = idea; ckSave('plan.json', p); } }
+function saveChart(i, chart, idea) { const saved = ckLoad('plan.json'); if (!saved) return; const p = JSON.parse(saved); if (p.shots?.[i]) { p.shots[i].chart = chart; if (idea) { p.shots[i].idea = idea; delete p.shots[i].demo; } ckSave('plan.json', p); } }
 // the storyboard of a shot whose chart became the simple one: the moving-dot staging is replaced, not added to
 const simpleIdea = () => `A simple still chart, and below it the thing itself doing what the lines say. The chart: ${SIMPLE_NOTE}`;
-const SIMPLE_NOTE = 'it is a still picture the engine draws whole (the axes, the line, two marks and perhaps one sentence under it). Call h.chart(60, 330, 960, 560, lt - 0.1) and pass no options: nothing on it moves, there is no dot, and moved stays 0. Its card is taller than 560 px: 620 px with no sentence, 748 with a two-line sentence and 800 with three, so it ends at y 950 to 1130. Read its bottom from c.box.y1. The hero stands below it with its centre at y 1200 to 1310 (the hero band of this shot).';
+const SIMPLE_NOTE = 'it is a still picture the engine draws whole (the axes, the line, two marks and perhaps one sentence under it). Call h.chart(60, 330, 960, 560, lt - 0.1) and pass no options: nothing on it moves, there is no dot, and moved stays 0. Its card is taller than 560 px: 620 px with no sentence, up to 748 at most, so it ends at y 950 to 1078. Read its bottom from c.box.y1. The hero stands below it with its centre at y 1200 to 1310 (the hero band of this shot).';
 async function simplify(s, i, why, shots, f) {
   const n = i + 1, src = chartSrc(shots, f, i), was = String(why).slice(0, 100), plain = reason => { plainShot(s); return `shot ${n}'s chart was refused (${was}) and ${reason}, so the thing itself is shown`; };
   const simple = simpleChart(s.chart); if (!simple) return plain('its line has no one clear way to build a simple chart on');
-  const keep = (chart, how) => { s.chart = chart; s.idea = simpleIdea(); return `shot ${n}'s chart was refused (${was}), so a simple chart is shown instead: ${how}`; };
+  const keep = (chart, how) => { s.chart = chart; s.idea = simpleIdea(); delete s.demo; return `shot ${n}'s chart was refused (${was}), so a simple chart is shown instead: ${how}`; };
   // one call judges the line and, as separate claims, the model's own sentence and marks; a false text claim only means that text is not used
   const first = await judgeChart(simple, src), line = first.filter(q => q.kind === 'curve');
   if (!first.unreadable && line.some(q => q.verdict === 'true') && !line.some(q => q.verdict === 'false')) {
@@ -786,7 +786,7 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
     // Everything that depends on the chart (the hero's band, the storyboard, the request) is made again by drawing the shot again; plan.json takes the simple chart after it
     if (EXPLAIN('charts') && s.chart && !s.chart.simple && r.errors?.some(e => CHART_ERROR.test(e))) {
       const simple = simpleChart(s.chart);
-      if (simple) { log(`shot${i + 1}: no attempt passed the chart checks (${r.errors.slice(0, 2).join('; ').slice(0, 160)}), so the chart is replaced by its simple form and the shot is drawn again`); s.chart = sh.chart = simple; s.idea = simpleIdea(); await makeShot(plan, stage, tl, i, notes, recheck); saveChart(i, simple, s.idea); return; }
+      if (simple) { log(`shot${i + 1}: no attempt passed the chart checks (${r.errors.slice(0, 2).join('; ').slice(0, 160)}), so the chart is replaced by its simple form and the shot is drawn again`); s.chart = sh.chart = simple; s.idea = simpleIdea(); delete s.demo; saveChart(i, simple, s.idea); await makeShot(plan, stage, tl, i, notes, recheck); return; }
     }
     if (r.code) s.code = r.code; else shotErrors[i] = r.errors;
   } finally { await page.close(); }

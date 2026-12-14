@@ -193,6 +193,7 @@ export function useTexts(simple, checks) {
   const c = structuredClone(simple); delete c.simple.candidate; if (!cand) return { chart: c, means: false, marks: false };
   const means = ok('means').some(q => q.verdict === 'true') && !ok('means').some(q => q.verdict === 'false'), marks = ok('mark').length === 2 && ok('mark').every(q => q.verdict === 'true');
   if (means) c.simple.says = cand.means;
+  if (marks) c.simple.plainMarks = structuredClone(c.simple.marks); // the code-made ones, for when the model's labels find no free place
   if (marks) c.simple.marks = c.simple.marks.map((m, n) => ({ ...m, label: cand.marks[n].toUpperCase() }));
   return { chart: c, means, marks };
 }

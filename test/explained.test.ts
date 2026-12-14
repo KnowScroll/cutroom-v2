@@ -436,7 +436,7 @@ await test("stage: a simple chart is a still picture: the shot's own timing, lin
     assert.deepEqual((await grown('The more oxygen, the fuller.', 330 + 560 + 60 + 76)).errors, []);
     const long =
       'The more oxygen there is around the haemoglobin, the fuller it gets, up to a point, and then it stops.';
-    assert.deepEqual((await grown(long, 330 + 560 + 60 + 24 + 52 * 3)).errors, []);
+    assert.deepEqual((await grown(long, 330 + 748)).errors, []);
     // the sentence and marks come from the chart's own fields: without them nothing else is drawn on the card
     const bare = { ...simple, simple: { marks: [], says: '' } };
     assert.deepEqual((await validateShot(stage, shot(probe, { chart: bare }))).errors, []);
@@ -493,6 +493,18 @@ await test('stage: the marks of a simple chart keep every word, lie clear of the
     );
     const grown = `const c = h.chart(60, 330, 960, 560, lt - 0.1); if (c.box.y1 < 330 + 560 + 60 + 50) throw new Error('the card did not grow: ' + c.box.y1); h.asset('hero', 540, 1500, 0.7);`;
     assert.deepEqual((await validateShot(stage, shot(grown, { chart: long, dur: 3 }))).errors, []);
+  });
+});
+
+await test('stage: a chart with no dot and no places never draws a moving dot, whatever the shot passes; small mark labels keep to 34 px (#176)', async () => {
+  await withStage(async (stage) => {
+    const flat: Chart = { ...CHART, x: { ...CHART.x, places: [] } };
+    const probe = `const c = h.chart(60, 330, 960, 560, lt - 0.1, { axes: [lt - 0.1, lt - 0.1], lines: [lt - 3], at: 0.5, moved: 1 }); if (c.u !== null || c.moved !== 0) throw new Error('a dot is drawn: ' + c.u + ' ' + c.moved); h.asset('hero', 540, 1400, 0.7);`;
+    assert.deepEqual((await validateShot(stage, shot(probe, { chart: flat, dur: 12 }))).errors, []);
+    const small = `const c = h.chart(60, 330, 960, 560, lt - 0.1); for (const b of c.marks) if (b.sz < 34) throw new Error('a mark label is ' + b.sz + ' px'); h.asset('hero', 540, 1400, 0.7);`;
+    const long = simpleChart({ x: { name: 'MINUTES SINCE CATCHING', low: 'RIGHT AWAY', high: 'MUCH LATER' }, y: { name: 'OXYGEN ON BOARD', low: 'ALL EMPTY', high: 'ALL FILLED' }, lines: [{ shape: 'fall' }], means: 'It empties.', marks: ['JUST CAUGHT: STILL COMPLETELY FILLED', 'MUCH LATER: ALMOST COMPLETELY EMPTY'] }); // prettier-ignore
+    assert.ok(long);
+    assert.deepEqual((await validateShot(stage, shot(small, { chart: long, dur: 3 }))).errors, []);
   });
 });
 
@@ -717,7 +729,7 @@ await test('one shot’s own hero size: a chart, a close view and a puzzle each 
   };
   assert.deepEqual(of({ beat: 'show', view: 'wide' }), ['0.5 - 0.85', '900 - 1060']);
   assert.deepEqual(of({ chart: CHART, view: 'wide' }), ['0.35 - 0.6', '1080 - 1200']);
-  // #176: a simple chart's card is taller (it ends at y 1026 to 1130), so the hero stands lower: 1200 to 1310
+  // #176: a simple chart's card is taller (it ends at y 950 to 1078), so the hero stands lower: 1200 to 1310
   assert.deepEqual(of({ chart: { ...CHART, simple: { marks: [], says: '' } }, view: 'wide' }), ['0.35 - 0.6', '1200 - 1310']); // prettier-ignore
   assert.deepEqual(of({ view: 'close' }), ['0.9 - 1.9', undefined]);
   assert.deepEqual(of({ beat: 'puzzle', view: 'wide' }), ['0.33 - 0.42', '900 - 1060']);
