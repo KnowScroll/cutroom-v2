@@ -791,3 +791,80 @@ await test('null or blank optional fields are absent, never a refusal (#129)', a
   assert.equal(r.review.template_patch, undefined);
   assert.equal(r.review.notes.lines?.['1']?.[0]?.tone, undefined);
 });
+
+// #155: a shot that declares a chart is reviewed with the plain sentences the chart says, and the review may correct the declaration
+await test('a chart is reviewed as sentences beside its shot; the rule and the correction notes appear only for a cut with a chart', async () => {
+  const none = await review([answer(approved)]);
+  assert.doesNotMatch(none.bodies[0]?.system ?? '', /Charts: a shot that declares a chart/);
+  assert.doesNotMatch(
+    packet(none.bodies[0] as z.infer<typeof Body>)
+      .map((b) => b.text ?? '')
+      .join('\n'),
+    /The chart this shot declares says/,
+  );
+
+  const file = path.join(cut.dir, 'plan.json');
+  const was = await readFile(file, 'utf8');
+  const plan = JSON.parse(was) as { shots: object[] };
+  const chart = {
+    x: {
+      name: 'OXYGEN PRESSURE',
+      low: 'LOW',
+      high: 'HIGH',
+      places: [
+        { name: 'LUNGS', at: 0.25 },
+        { name: 'LEGS', at: 0.75 },
+      ],
+    },
+    y: { name: 'SATURATION', low: 'EMPTY', high: 'FULL' },
+    lines: [{ name: '', shape: 's-curve', mid: 0.5 }],
+    dot: 'haemoglobin',
+  };
+  plan.shots[1] = { ...plan.shots[1], chart };
+  await writeFile(file, JSON.stringify(plan));
+  try {
+    const fix = {
+      ...valid,
+      approve: false,
+      fact_errors: [
+        'shot 2, 0.1 s: On the chart, LUNGS has less OXYGEN PRESSURE than LEGS; true: the lungs have the high pressure',
+      ],
+      notes: {
+        charts: {
+          '2': {
+            x: {
+              places: [
+                { name: 'LUNGS', at: 0.75 },
+                { name: 'LEGS', at: 0.25 },
+              ],
+            },
+          },
+        },
+      },
+      template_patch: [],
+    };
+    const { result, bodies } = await review([answer(fix)]);
+    const r = ok(result);
+    const body = bodies[0] as z.infer<typeof Body>;
+    const text = packet(body)
+      .map((b) => b.text ?? '')
+      .join('\n');
+    assert.match(
+      text,
+      /The chart this shot declares says .*:\n1\. On the chart, LUNGS has less OXYGEN PRESSURE than LEGS \(/,
+    );
+    assert.match(text, /LUNGS shows less SATURATION than LEGS/);
+    assert.match(body.system, /Charts: a shot that declares a chart/);
+    assert.match(body.system, /"charts" goes inside "notes"/);
+    assert.deepEqual(r.review.notes.charts?.['2']?.x?.places?.[0], { name: 'LUNGS', at: 0.75 });
+    // a chart correction is a note: it blocks approval like any note not marked polish
+    assert.deepEqual(mustFixNotes(r.review), ['chart 2']);
+  } finally {
+    await writeFile(file, was);
+  }
+  // a correction for a shot the cut does not have is refused like any other note
+  const bad = { ...valid, notes: { charts: { '9': { dot: 'x' } } }, template_patch: [] };
+  const refused = await review([answer(bad), answer(bad)]);
+  assert.ok(refused.result instanceof Error);
+  assert.match(refused.result.message, /notes name shot "9"/);
+});

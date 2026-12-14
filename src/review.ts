@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
+import { chartSentences } from '../engine/chart_facts.mjs';
 import type { CutResult } from './engine.ts';
 import type { ContentBlock, M3Request, M3Result, Message } from './minimax.ts';
 import {
@@ -17,6 +18,7 @@ import {
 import { sectionsOf } from './templates.ts';
 
 const PROMPT_FILE = new URL('./prompts/review.txt', import.meta.url);
+const CHART_PROMPT_FILE = new URL('./prompts/review-chart.txt', import.meta.url);
 
 // The engine's guide(...SECTIONS) order (engine/asset_reel.mjs), the sections fastreel's director is given.
 const SECTIONS = [
@@ -58,7 +60,9 @@ const PlanJson = z.object({
     })
     .optional(),
   assets: z.array(z.object({ id: z.string() })),
-  shots: z.array(z.object({ point: z.string().optional(), idea: z.string() })),
+  shots: z.array(
+    z.object({ point: z.string().optional(), idea: z.string(), chart: z.unknown().optional() }),
+  ),
 });
 
 const Line = z.object({
@@ -436,7 +440,11 @@ function readAnswer(json: string, shots: number, assetIds: readonly string[]): R
   }
   const review = Review.parse(input);
   const { lines = {}, shots: shotNotes = {}, assets = {} } = review.notes;
-  for (const k of [...Object.keys(lines), ...Object.keys(shotNotes)]) {
+  for (const k of [
+    ...Object.keys(lines),
+    ...Object.keys(shotNotes),
+    ...Object.keys(review.notes.charts ?? {}),
+  ]) {
     if (!/^\d+$/.test(k) || Number(k) < 1 || Number(k) > shots) {
       throw new Error(`notes name shot "${k}", but the shots are 1 to ${String(shots)}`);
     }
@@ -554,10 +562,15 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       .map((l) => `${l.who}: "${l.text}" (${l.start.toFixed(1)}-${l.end.toFixed(1)} s)`)
       .join(' | ');
     const at = frames.map((f) => `${f.t.toFixed(2)} s (${f.label})`).join(', ');
+    const said = chartSentences(p.chart);
+    const chartText =
+      said.length > 0
+        ? `\nThe chart this shot declares says (judge it against the fact sheet and the lines, see Charts):\n${said.map((t, k) => `${String(k + 1)}. ${t}`).join('\n')}`
+        : '';
     content.push(
       {
         type: 'text',
-        text: `Shot ${String(i + 1)} (${s.dur.toFixed(1)} s, ${s.start.toFixed(1)}-${(s.start + s.dur).toFixed(1)} s of the reel).${p.point ? ` Point: ${p.point}` : ''} Plan storyboard (what the plan asked for; it may be outdated, judge the frames): ${p.idea}\nLines (times from the shot's start): ${lines}\nThis shot has ${cue}. ${String(frames.length)} separate vertical frames, left to right, at ${at}:`,
+        text: `Shot ${String(i + 1)} (${s.dur.toFixed(1)} s, ${s.start.toFixed(1)}-${(s.start + s.dur).toFixed(1)} s of the reel).${p.point ? ` Point: ${p.point}` : ''} Plan storyboard (what the plan asked for; it may be outdated, judge the frames): ${p.idea}${chartText}\nLines (times from the shot's start): ${lines}\nThis shot has ${cue}. ${String(frames.length)} separate vertical frames, left to right, at ${at}:`,
       },
       await jpeg(file),
       {
@@ -597,7 +610,10 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
     ].join('\n\n'),
   });
 
-  const system = `${(await readFile(PROMPT_FILE, 'utf8')).trim()}\n\nJudge the cut against the template it was made with:\n\n${await templateGuide(input.templatesDir, input.template)}${await referenceBlock(cut.workDir)}`;
+  const charts = plan.shots.some((s) => chartSentences(s.chart).length > 0)
+    ? `\n\n${(await readFile(CHART_PROMPT_FILE, 'utf8')).trim()}`
+    : '';
+  const system = `${(await readFile(PROMPT_FILE, 'utf8')).trim()}${charts}\n\nJudge the cut against the template it was made with:\n\n${await templateGuide(input.templatesDir, input.template)}${await referenceBlock(cut.workDir)}`;
   const blocking = input.gates.filter((g) => g.mode === 'block' && !g.pass).map(gateLine);
   const messages: Message[] = [{ role: 'user', content }];
   const calls: HarnessCall[] = [];

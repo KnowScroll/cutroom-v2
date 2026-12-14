@@ -655,11 +655,22 @@ const CHART_PX = 38;
 // h.chart(x, y, w, hgt, k, o): this shot's declared chart on a card filling the box. k = seconds since it appeared: the axes with their
 // names and end marks first, then each line draws itself (o.lines: seconds since each line started; default k - 0.7, over 1.1 s).
 // o.at (0 to 1): where the moving dot stands along the bottom; o.on: the line it sits on (0 the first; 0.5 is half way to the second).
-// Returns {x, y, box, at(u, line)}: the dot's place (or the first line's start), and any point of a line
+// #155: a shot that passes none of o.axes, o.lines and o.at gets the whole chart drawn by the engine, in the order the recipe gives: the
+// bottom axis, the upright axis 0.7 s later, the curve 0.7 s after that (over 1.1 s), then the dot on the first place, and its one move to
+// the second place over 1.5 s (when the shot has the time, 60% of the way through it). A shot that passes any of them keeps control of all.
+// Returns {x, y, box, at(u, line), u, moved}: the dot's place (or the first line's start), any point of a line, where the dot stands along
+// the bottom (null before it appears) and how far its one move is (0 to 1), so the thing below can change from the same number
+function autoChart(C, k) {
+  const P = (C.x && C.x.places || []).slice(0, 3).filter(q => q && Number.isFinite(+q.at)), L = (C.lines || []).slice(0, 3), a0 = P[0] ? clamp(+P[0].at) : null, a1 = P[1] ? clamp(+P[1].at) : null;
+  const left = Math.max(0, (CUR.sh.dur || 0) - (CUR.lt - k)), mv = Math.max(3.4, Math.min(left * 0.6, left - 1.9)), m = clamp((k - mv) / 1.5), o = { axes: [k - 0.25, k - 0.95], lines: L.map(() => k - 1.65), moved: 0 };
+  if (k >= 2.9 && (C.dot || a0 != null)) { o.moved = a1 != null ? easeInOut(m) : 0; o.at = a0 == null ? 0.5 : a1 == null ? a0 : lerp(a0, a1, o.moved); }
+  return o;
+}
 function chart(x, y, w, hgt, k, o = {}) {
   const C = CUR.sh && CUR.sh.chart; o = o && typeof o === 'object' ? o : {}; k = k == null || !Number.isFinite(+k) ? 10 : +k;
   if (!C) { if (STRICT) throw new Error('h.chart: the plan declares no chart for this shot, so it has no words to show: draw the thing itself instead of a graph'); return { x, y, box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at: () => [x, y] }; }
-  if (k < 0) return { x, y, box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at: () => [x, y] };
+  if (k < 0) return { x, y, box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at: () => [x, y], u: null, moved: 0 };
+  if (o.axes == null && o.lines == null && o.at == null) o = autoChart(C, k);
   const X = C.x || {}, Y = C.y || {}, L = (C.lines || []).slice(0, 3), P = (X.places || []).slice(0, 3), up = t => String(t || '').toUpperCase(), ink = pal('ink', '#1b1430'), paper = pal('paper', '#fff6e6'), hot = pal(C.dotColour, pal('hero', pal('accent', '#ffb020')));
   const cols = [L.length > 1 ? pal('strong', '#d4264b') : ink, ink, pal('other', '#7a4dff')], colOf = i => (L[i] && L[i].colour ? pal(L[i].colour, cols[i]) : cols[i]), A = ctx.globalAlpha, e = easeOut(k / 0.35), a = A * clamp(k / 0.2);
   // o.axes: [seconds since the bottom axis was named, since the upright one]: each comes in with its own name, ends and places
@@ -686,7 +697,7 @@ function chart(x, y, w, hgt, k, o = {}) {
     if (o.at != null && Number.isFinite(+o.at)) { dot = at(+o.at, +o.on || 0); ctx.save(); ctx.setLineDash([3, 15]); ctx.strokeStyle = rgba(ink, 0.55); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(dot[0], y0); ctx.lineTo(dot[0], dot[1]); ctx.lineTo(x0, dot[1]); ctx.stroke(); ctx.restore(); sCircle(dot[0], dot[1], 36); ctx.fillStyle = rgba(hot, 0.35); ctx.fill(); sCircle(dot[0], dot[1], 22); sFillStroke(hot, 6, ink); }
     const tf = ctx.getTransform(), box = { x0: tf.a * x + tf.e, x1: tf.a * (x + w) + tf.e, y0: tf.d * y + tf.f, y1: tf.d * (y + hgt) + tf.f };
     if (TRACK && IN_SHOT) (TRACK.charts = TRACK.charts || []).push({ ...box, alpha: a, dot: !!dot, ax, kl: L.map((l, i) => (Array.isArray(o.lines) && o.lines[i] != null ? +o.lines[i] : k - 0.7)), drawn: L.map((l, i) => ((Array.isArray(o.lines) && o.lines[i] != null ? +o.lines[i] : k - 0.7) >= 0.55)) });
-    const s0 = at(0), d = dot || s0; return { x: d[0], y: d[1], box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at };
+    const s0 = at(0), d = dot || s0; return { x: d[0], y: d[1], box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at, u: dot ? +o.at : null, moved: o.moved || 0 };
   } finally { IN_CHART = false; ctx.restore(); }
 }
 // h.tag(text, x, y, to, k, o): a name tag: a paper pill sized to its words, centred on x, y (kept inside the picture), and a leader line

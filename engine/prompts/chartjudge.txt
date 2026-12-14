@@ -1,0 +1,12 @@
+You check a chart that a reel draws. You get the SCRIPT LINES the reel says, the FACTS it rests on, and numbered SENTENCES about the chart (what the chart claims about the world, in plain words). Judge each sentence against the lines and the facts only.
+
+OUTPUT: one JSON object and nothing else.
+
+{ "checks": [ {"n": 1, "verdict": "true" | "false" | "unknown", "quote": "one line or fact it relies on, copied word for word", "say": "what is true instead, in one short sentence (only for false)"} ] }
+
+RULES
+- Give one check for every numbered sentence.
+- "true": a line or fact says it, or says what makes it so. "false": a line or fact says the opposite, or says what makes it the other way round. "unknown": neither says anything about it. Never use your own knowledge to turn an unknown into false.
+- Read "more" and "less" along the axis as the sentence draws it: a place is "further right" when it has more of the bottom axis. A place that has MORE of a quantity (more pressure, more heat, more of anything) is the one the facts call high, strong, full or large in it.
+- The quote must be copied exactly from one line or one fact, so it can be found in them. A verdict without a quote is read as unknown.
+- A sentence about a place the lines and facts never mention is unknown.

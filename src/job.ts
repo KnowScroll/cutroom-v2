@@ -237,6 +237,12 @@ export function checkNotes(
     }
     return out;
   };
+  const charts = keep(
+    notes.charts,
+    'chart of shot',
+    isShot,
+    (v) => v.x === undefined && v.y === undefined && v.dot === undefined,
+  );
   return {
     notes: {
       lines: keep(notes.lines, 'lines of shot', isShot, (v) => v.length === 0),
@@ -247,6 +253,8 @@ export function checkNotes(
         (v) => v.trim() === '',
       ),
       shots: keep(notes.shots, 'shot', isShot, (v) => v.trim() === ''),
+      // only when there is one: a notes record without charts stays as it was
+      ...(Object.keys(charts).length > 0 ? { charts } : {}),
     },
     ignored,
   };
@@ -384,7 +392,8 @@ function noteCount(notes: ReviewNotes): number {
   return (
     Object.keys(notes.lines ?? {}).length +
     Object.keys(notes.assets ?? {}).length +
-    Object.keys(notes.shots ?? {}).length
+    Object.keys(notes.shots ?? {}).length +
+    Object.keys(notes.charts ?? {}).length
   );
 }
 
@@ -393,6 +402,7 @@ function noteList(notes: ReviewNotes): string[] {
     ...Object.keys(notes.lines ?? {}).map((k) => `lines of shot ${k}`),
     ...Object.keys(notes.assets ?? {}).map((k) => `asset ${k}`),
     ...Object.keys(notes.shots ?? {}).map((k) => `shot ${k}`),
+    ...Object.keys(notes.charts ?? {}).map((k) => `chart of shot ${k}`),
   ];
 }
 

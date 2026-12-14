@@ -1,0 +1,291 @@
+{
+  "style": {
+    "name": "Flat Ink Cutaway",
+    "description": "Light, flat cutaway drawn in ink: pale places, strong flat colours, rounded shapes, one even 7 px ink outline; a calm, clear look at how haemoglobin grabs and releases oxygen.",
+    "palette": {
+      "hero": "#3f46c8",
+      "hero2": "#5b7cf0",
+      "follow": "#ffc61a",
+      "other": "#158a78",
+      "strong": "#c8321f",
+      "ink": "#1d1a4a",
+      "paper": "#fffaf0"
+    },
+    "font": "Nunito",
+    "backgrounds": [
+      {
+        "name": "hillside",
+        "description": "Outdoor hillside: #fff1cf sky at top, #ffd9a6 sun, #f0a27e rolling hills, #8fc27c grass. A faint breeze bends grass below y 1440; a few simple clouds drift slowly.",
+        "plain": false
+      },
+      {
+        "name": "lungs",
+        "description": "Inside the lungs: #fff6df field with #ffb7a8 and #f58e80 branching airway walls and alveolar sacs; thin #fbc5ba capillaries pulse gently, 50 to 100 px per second.",
+        "plain": false
+      },
+      {
+        "name": "leg_muscle",
+        "description": "Inside a leg muscle: #f58a63 muscle field with #c94f36 fibre lines running lengthwise, sliding 60 to 120 px per second; #fbc5ba capillaries between fibres pulse.",
+        "plain": false
+      },
+      {
+        "name": "current",
+        "description": "Inside a blood vessel: #fbc5ba plasma field, #e58a86 vessel walls top and bottom, red cells drifting right to left at 80 to 140 px per second.",
+        "plain": false
+      }
+    ]
+  },
+  "subject": {
+    "name": "haemoglobin",
+    "asset": "haemoglobin"
+  },
+  "cast": {},
+  "journey": ["LUNGS", "LEGS"],
+  "assets": [
+    {
+      "id": "haemoglobin",
+      "kind": "prop",
+      "description": "One solid rounded four-lobed protein body (a clover of four overlapping circles) in hero #3f46c8 with hero2 #5b7cf0 on two opposite lobes; outline 7 px ink. Four round slots sit on the OUTER edge of each lobe, each a shallow pocket opening outward, 64 px across, drawn as separate shapes so they can be counted. Two seam lines across the body and one pale highlight at top left. Tight (unbound) shape is compact with slots narrow; relaxed shape is twisted open, lobes spread 15% wider, slots wider and facing out. No text.",
+      "w": 720,
+      "h": 700,
+      "params": [
+        {
+          "name": "slots_filled",
+          "type": "number",
+          "description": "how many of the four slots hold an oxygen molecule, 0 to 4"
+        },
+        {
+          "name": "shape",
+          "type": "number",
+          "description": "0 is the tight unbound shape, 1 is the twisted-open relaxed shape"
+        }
+      ],
+      "states": [
+        {
+          "slots_filled": 0,
+          "shape": 0
+        },
+        {
+          "slots_filled": 1,
+          "shape": 1
+        },
+        {
+          "slots_filled": 4,
+          "shape": 1
+        }
+      ]
+    },
+    {
+      "id": "red_cell",
+      "kind": "prop",
+      "description": "A red blood cell seen as a round biconcave disc, 300 px across: a soft #e58a86 circle with a lighter #fbc5ba centre dimple, 7 px ink outline. One side can open as a clean cutaway lid to show the haemoglobin inside; the cut edge is #c94f36 and the inside is pale #fbc5ba. Two seam lines and a pale highlight at top left. No text.",
+      "w": 320,
+      "h": 300,
+      "params": [
+        {
+          "name": "open",
+          "type": "number",
+          "description": "0 is closed, 1 is cut open showing the inside"
+        }
+      ],
+      "states": [
+        {
+          "open": 0
+        },
+        {
+          "open": 1
+        }
+      ]
+    },
+    {
+      "id": "lungs_place",
+      "kind": "scenery",
+      "description": "A simple pair of lungs as a scenery container: two rounded #ffb7a8 lobes meeting at a small #f58e80 trachea above, with #fbc5ba capillary tubes branching down through them and a few round alveolar sacs. Fills the frame when used; 7 px ink outline on the lobe edges, quieter 4 px lines inside. No text.",
+      "w": 960,
+      "h": 1400,
+      "params": [],
+      "states": [{}]
+    },
+    {
+      "id": "leg_muscle_place",
+      "kind": "scenery",
+      "description": "A block of working leg muscle as a scenery container: long rounded bundles in #f58a63 with #c94f36 fibre lines running down the frame, a #fbc5ba capillary running across the top, and small pale #fff6df gaps between bundles. Fills the frame when used; 7 px ink outline on the bundle edges, quieter 4 px lines inside. No text.",
+      "w": 960,
+      "h": 1400,
+      "params": [],
+      "states": [{}]
+    }
+  ],
+  "shots": [
+    {
+      "idea": "Background: hillside. On the left, a simple walker figure (drawn by the animator) climbs a slope, breathing hard; on the right, the lungs_place scene is hinted as an outline, small at first. Board asks the question at top. On the cue word 'lungs' (line 0): the hillside opens into a clean cutaway of the lungs at right (lungs_place slides in behind the walker), branching capillaries and red cells flowing in. The walker stays at left, one hand on chest. Payoff: cutaway lungs with moving capillaries held to the cut.",
+      "background": "hillside",
+      "uses": ["lungs_place"],
+      "stop": 0,
+      "view": "wide",
+      "demo": {
+        "how": "The opening question is staged with the walker on the hill and the lungs cutaway opening beside him, showing blood moving.",
+        "start": "hillside fills the frame, walker climbing left, quiet sky and hills.",
+        "end": "lungs cutaway open at right with branching vessels and red cells flowing, walker at left still climbing."
+      },
+      "carry": [],
+      "sfx": []
+    },
+    {
+      "idea": "Background: current. A red_cell sits centre, large. On line 0: the red_cell opens (cutaway lid) revealing the haemoglobin inside, lumpy and blue, with four empty slots. On the cue word 'four' (line 0): the four slots open up like little pockets, one by one at 0.22 s apart, each a separate outlined shape. Tag beside it names it. Small supporting: a soft pop on each slot. Payoff: a cut-open red cell holding the four-slot haemoglobin, held.",
+      "background": "current",
+      "uses": ["haemoglobin", "red_cell"],
+      "stop": 0,
+      "view": "middle",
+      "demo": {
+        "how": "The red cell cut open reveals the haemoglobin, and its four slots open one by one so the viewer can count them.",
+        "start": "a closed red cell at centre on the plasma current.",
+        "end": "red cell cut open, haemoglobin inside with four open slots, tag naming it."
+      },
+      "carry": [],
+      "sfx": []
+    },
+    {
+      "idea": "Background: a split place, lungs hint on the left and leg muscle hint on the right, separated by an ink line at x 540. The haemoglobin shown twice: once under a small LUNGS label at left (x 290) and once under a small LEGS label at right (x 790), both whole, each 380 px, identical with empty slots. Tag in the middle. On the cue word 'both' (line 0): the four slots on each copy glow (small ink sparkle), first the lungs copy then the legs copy, and a large question mark pops between the two. Hold on the question. Payoff: two identical empty haemoglobins with a question mark, held.",
+      "background": "lungs",
+      "uses": ["haemoglobin", "leg_muscle_place"],
+      "stop": 0,
+      "view": "wide",
+      "demo": {
+        "how": "The same protein is shown in two places with identical empty slots, and a question mark asks how it can do both.",
+        "start": "left lungs hint, right leg muscle hint, two identical haemoglobins under LUNGS and LEGS labels.",
+        "end": "the slots sparkle on both copies, a question mark between them, held."
+      },
+      "carry": [],
+      "sfx": []
+    },
+    {
+      "idea": "Background: lungs. The lungs_place fills the frame, and the haemoglobin sits centre (middle view, tight shape). Small oxygen molecules (two touching yellow balls) crowd right, flowing in from the edge. On line 0: the traveller comes in and lands near the first slot. On the cue word 'first' (line 0): one oxygen molecule drops into the first slot; the slot closes around it with a soft pop. Tag names the result. Payoff: haemoglobin with one slot filled, held.",
+      "background": "lungs",
+      "uses": ["haemoglobin", "lungs_place"],
+      "stop": 1,
+      "view": "middle",
+      "demo": {
+        "how": "In the lungs oxygen is plentiful, and one oxygen molecule goes into the first slot.",
+        "start": "haemoglobin centre in lungs, many oxygen molecules around.",
+        "end": "one oxygen seated in the first slot, the rest still around, tag held."
+      },
+      "carry": [],
+      "sfx": []
+    },
+    {
+      "idea": "Background: lungs. Close view on the haemoglobin, edges running past the sides. On line 0: the first oxygen is already in its slot. On the cue word 'shape' (line 0): the protein twists open over 1.2 s (shape 0 to 1), ink arrows show the lobes spreading; the remaining three slots widen. Then three more oxygen molecules slide into the three widened slots, one after another 0.3 s apart. Tag says what is different now. Payoff: four slots full, relaxed shape, held.",
+      "background": "lungs",
+      "uses": ["haemoglobin"],
+      "stop": 1,
+      "view": "close",
+      "demo": {
+        "how": "The first oxygen changes the shape, and the widened slots let the other three fill easily.",
+        "start": "close haemoglobin with one slot filled, tight shape.",
+        "end": "haemoglobin twisted open, all four slots full, held."
+      },
+      "carry": [],
+      "sfx": []
+    },
+    {
+      "idea": "Background: leg_muscle. The haemoglobin arrives full (shape 1, four slots filled) into the leg muscle scene, centre. On line 0: the haemoglobin settles and the scene shows sparse oxygen (few molecules drifting). On the cue word 'slips' (line 0): one oxygen molecule leaves the first slot and drifts down into the muscle fibres with a gentle arc. Tag names the result. Payoff: haemoglobin with three slots filled, one oxygen in the muscle, held.",
+      "background": "leg_muscle",
+      "uses": ["haemoglobin", "leg_muscle_place"],
+      "stop": 2,
+      "view": "middle",
+      "demo": {
+        "how": "Down in the leg oxygen is scarce, so the first oxygen leaves its slot and slips into the muscle.",
+        "start": "full haemoglobin centre in leg muscle, few oxygen molecules around.",
+        "end": "one oxygen gone into the muscle fibres, haemoglobin with three slots filled, held."
+      },
+      "carry": [],
+      "sfx": []
+    },
+    {
+      "idea": "Background: leg_muscle. Close view on the haemoglobin, three slots filled. On line 0: the protein twists back closed over 1.2 s (shape 1 to 0), ink arrows show lobes tightening. On the cue word 'back' (line 0): the three remaining oxygen molecules loosen and leave the slots one after another 0.3 s apart, drifting down into the visible muscle fibres. Tag says what is different now. Payoff: haemoglobin tight and empty, three oxygens in the muscle, held.",
+      "background": "leg_muscle",
+      "uses": ["haemoglobin"],
+      "stop": 2,
+      "view": "close",
+      "demo": {
+        "how": "Losing one changes the shape back, and the other three come away easily into the muscle.",
+        "start": "close haemoglobin with three slots filled, relaxed shape.",
+        "end": "haemoglobin tight and empty, three oxygens passed into muscle fibres, held."
+      },
+      "carry": [],
+      "sfx": []
+    },
+    {
+      "idea": "Background: a split stage, lungs at left and leg_muscle at right, divided by an ink line at x 540. Two haemoglobins: one at left (x 290) in lungs, one at right (x 790) in leg. On line 0: both empty. On the cue word 'Plenty' (line 0): the left haemoglobin snaps full (four slots filled, shape 1) in the lungs, then the right one empties completely (slots empty) in the leg; a small strong-coloured arrow points from lungs to leg. Tag on the result. Payoff: left full, right empty, held.",
+      "background": "leg_muscle",
+      "uses": ["haemoglobin", "lungs_place", "leg_muscle_place"],
+      "stop": 2,
+      "view": "middle",
+      "demo": {
+        "how": "The same protein fills where oxygen is plenty and empties where oxygen is scarce, decided by the surroundings.",
+        "start": "lungs at left with empty haemoglobin, leg muscle at right with empty haemoglobin.",
+        "end": "left haemoglobin full in lungs, right haemoglobin empty in leg, tag held."
+      },
+      "carry": [],
+      "sfx": []
+    },
+    {
+      "idea": "Background: current chart, plain. A blank chart card at top, axes built out: x axis 'OXYGEN PRESSURE' and y axis 'SATURATION'. Below the card a small haemoglobin sits as the state indicator. On line 0: the S-curve draws itself (rise from low, steep middle, levels off high); on the cue word 'S' (line 0): the curve completes its S shape with a small snap. The haemoglobin below changes with the curve as the dot travels: at the start empty, at the steep part partial, at the plateau full. Payoff: the S curve with the haemoglobin full at the plateau, held.",
+      "background": "current",
+      "uses": ["haemoglobin"],
+      "stop": 0,
+      "view": "wide",
+      "demo": {
+        "how": "The S-shaped curve shows how saturation changes with oxygen pressure, and the haemoglobin below follows the same states.",
+        "start": "blank chart card with axes and an empty haemoglobin below.",
+        "end": "full S-curve drawn, haemoglobin full at the plateau, held."
+      },
+      "carry": [],
+      "sfx": [],
+      "chart": {
+        "x": {
+          "name": "OXYGEN PRESSURE",
+          "low": "LOW",
+          "high": "HIGH",
+          "places": [
+            {
+              "name": "LUNGS",
+              "at": 0.25
+            },
+            {
+              "name": "LEGS",
+              "at": 0.75
+            }
+          ]
+        },
+        "y": {
+          "name": "SATURATION",
+          "low": "EMPTY",
+          "high": "FULL"
+        },
+        "lines": [
+          {
+            "name": "",
+            "shape": "s-curve",
+            "mid": 0.5
+          }
+        ],
+        "dot": "haemoglobin"
+      }
+    },
+    {
+      "idea": "Background: hillside. The walker is back on the hill, breathing. A round window opens beside the walker showing lungs_place and leg_muscle_place miniatures: on the in-breath, the haemoglobin in the lungs snaps full; on the out-breath, the one in the legs empties. The two states are in sync with the visible breathing. On the cue word 'air' (line 0): a small arrow from the air to both windows. Tag on the last words. Hold 1 s. Payoff: the two windows with full lungs and empty leg, held still.",
+      "background": "hillside",
+      "uses": ["haemoglobin", "lungs_place", "leg_muscle_place", "red_cell"],
+      "stop": 0,
+      "view": "wide",
+      "demo": {
+        "how": "The final picture shows that the oxygen around it decides: full in the lungs on the in-breath, empty in the legs on the out-breath.",
+        "start": "hillside with walker breathing, two small windows opening.",
+        "end": "lungs window with full haemoglobin, leg window with empty haemoglobin, tag held."
+      },
+      "carry": [],
+      "sfx": []
+    }
+  ]
+}

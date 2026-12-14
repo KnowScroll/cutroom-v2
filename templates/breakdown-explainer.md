@@ -128,7 +128,7 @@ traps: the hero sliding off frame; the old place still behind it
 ### recipe: chart
 use for: how fast it changes, once, after the viewer has seen it happen
 boxes: chart 60 330 1020 890 | hero 317 933 763 1367 | travellers 60 930 1020 1390
-beats: 0 one flat pale field (stop 0): no hills, no wave, nothing on it but the card and the hero, the hero below, the empty card: h.chart(60, 330, 960, 560, lt - 0.1, {...}) | as the voice says what right means: the bottom axis | as it says what up means: the upright axis | 0.6 later the curve draws itself | on the first place's name the dot appears there, the hero in that state | cue the dot moves ONCE, over 1.5 s, to the second place, and the hero changes with it, from the same number
+beats: 0 one flat pale field (stop 0): no hills, no wave, nothing on it but the card and the hero, the hero below, the empty card: h.chart(60, 330, 960, 560, lt - 0.1) with no options draws the whole chart by itself, in the order below (it returns {x, y, u, moved}: the dot's place, where it stands along the bottom and how far its one move is, 0 to 1; the hero below changes from `moved`); to time it to the voice instead, pass {axes, lines, at}: as the voice says what right means: the bottom axis | as it says what up means: the upright axis | 0.6 later the curve draws itself | on the first place's name the dot appears there, the hero in that state | cue the dot moves ONCE, over 1.5 s, to the second place, and the hero changes with it, from the same number
 traps: the ground of one stop while the dot is at another; both axes at once; a dot that moves while the hero does nothing; a tag or a board
 
 ### recipe: answer
