@@ -1,13 +1,14 @@
 # dan-koe
 
 ## about
-A minimal line-art idea reel: one idea, principle or mental model (a habit, a way of working or thinking, a lesson about life or creative work) told in short, calm lines by one quiet narrator. Every line gets one simple line drawing that grows out of a single white dot on pure black and makes that line's idea visible (a tree that splits in two at every step, steps a dot climbs, orbits around a centre, a spiral, a grid of dots that fills, a path); one small lowercase line of text sits at the top. It goes from a quiet hook, through the common belief and the turn, to how the principle works, and ends on one quiet payoff line as the main drawing completes and its tips light up. For ideas, principles, mental models, habits, focus, learning, creativity, work and life lessons. Not for machines and mechanisms, history, news, products, places, data comparisons or character stories.
+A minimal line-art idea reel: one idea, principle or mental model (a habit, a way of working or thinking, a lesson about life or creative work) told in short, calm lines and plain words by one quiet narrator. Every line gets one simple line drawing that grows out of a single white dot on pure black and makes that line's idea visible (a tree that splits in two at every step, steps a dot climbs, orbits around a centre, a spiral, a grid of dots that fills, a path); one small lowercase line of text sits at the top. It goes from a quiet hook, through the common belief and the turn, to how the principle works, and ends on one quiet payoff line as the main drawing completes and its tips light up. For ideas, principles, mental models, habits, focus, learning, creativity, work and life lessons. Not for machines and mechanisms, history, news, products, places, data comparisons or character stories.
 
 ## look
-- This style is deliberately sparse and overrides several base rules; where they disagree, this section wins:
-  - The ground is PURE BLACK everywhere: flat, with no glow, gradient, vignette, light pool, texture or shapes (overrides "backgrounds are calm but never flat" and "avoid pure black and pure white").
-  - Text has no backing at all: no panel, box, stroke or shadow; the black ground is its contrast (overrides "text always sits on a contrasting backing"). One text size, 44 px (overrides "headlines 72 to 140 px").
-  - Drawings are hairlines and solid dots only: no filled shapes except dots, no 3-value shading, no highlights, no gradients, no contact shadows, no outlines around shapes, no glow and no ctx.shadowBlur (overrides the base assets section; ignore its glossy capsule example entirely).
+Where this differs from the rules above, this wins.
+- This style is deliberately sparse:
+  - The ground is PURE BLACK everywhere: flat, with no glow, gradient, vignette, light pool, texture or shapes.
+  - Text has no backing at all: no panel, box, stroke or shadow; the black ground is its contrast. One text size, 44 px.
+  - Drawings are hairlines and solid dots only: no filled shapes except dots, no 3-value shading, no highlights, no gradients, no contact shadows, no outlines around shapes, no glow and no ctx.shadowBlur.
   - No charts, graphs (h.graph), routes (h.route), maps, icons, arrows, labels, panels or diagrams: a number or a change over time is shown by the drawing itself (more branches, more lit dots, a higher step).
   - Large black areas are part of the style: the band between the top line and the drawing stays empty on purpose.
 - Colour is a set of relations in OKLCH with chroma 0 everywhere: there is no hue at all, whatever the topic.
@@ -31,32 +32,38 @@ A minimal line-art idea reel: one idea, principle or mental model (a habit, a wa
 - Canvas helpers, exactly as the engine defines them: h.rng(seed) returns a FUNCTION (const r = h.rng(7); then r(), r(), r() give numbers from 0 to 1); never use h.rng(seed) itself as a number. h.rr(x, y, w, hgt, r) and h.poly([[x, y], ...]) take NO ctx argument and only build a path. h.asset('id', x, y, scale, params) takes NO ctx either (its first argument is the asset id string).
 
 ## motion
-- Calm and procedural, never bouncy: a drawing grows at a steady beat, level after level, each piece drawing itself out of the previous one with easeOut (cubic). No anticipation and no overshoot (overrides the base motion rule), except the start dot's pop and a climbing dot's hops; no motion lines, blur trails, speedlines or bursts. The camera is locked; no parallax.
+- Calm and procedural, never bouncy: a drawing grows at a steady beat, level after level, each piece drawing itself out of the previous one with easeOut (cubic). No anticipation and no overshoot, except the start dot's pop and a climbing dot's hops; no motion lines, blur trails, speedlines or bursts. The camera is locked; no parallax.
 - Every shot is one small complete cycle, timed to its line:
   1. the start dot pops in at the drawing's start point in the shot's first 0.2 s (radius 0 to 16, easeOut);
   2. the drawing grows from the line's first word to 70% of the shot: t0 = sh.lines[0].start + 0.15, T = 0.7 * sh.dur, grow = h.clamp((lt - t0) / (T - t0)), passed to the asset;
   3. at T it completes: lit = h.clamp((lt - T) / 0.6), passed to the asset: its dots flash to about twice their size and settle back within 0.5 s, and its lines dim from line to dim over 0.6 s while the dots stay white;
   4. after T it holds its shape to the end of the shot (about 1.5 s, the payoff of every line readable) and may rest there. Using p.t, each motif may keep one gentle motion (optional life, not a requirement): branching sways (the sway param) and its last-level tip dots twinkle (radius times 1 + 0.35 * Math.sin(p.t * 3 + i)); orbit dots keep travelling; the steps' dot bobs 6 px on its top step; the spiral's tip dot keeps circling the outer turn; the grid's lit dots breathe (radius 7 + 1.5 * Math.sin(p.t * 2.5 + i * 0.7)); the path sends a small dot along the finished line every 2 s.
-- Why the timing matters: hairlines change very few pixels, so the drawing grows through most of the shot and completes (flash, dim) by 80%, then holds. Do not let a drawing finish early.
+- The drawing grows through most of the shot and completes (flash, dim) by 80%, then holds: hairlines change very few pixels, so an early finish looks like a still.
 - The completion accent, in the turn and payoff shots only, drawn by the shot (not by the asset), with q = lt - T from T on:
   - a pulse ring: a 3 px white circle around the drawing's start point, radius 20 + h.easeOut(q / 0.8) * 260, opacity h.clamp(1 - q / 0.8) * 0.8;
   - 40 sparks: const r = h.rng(11); for each spark a = r() * 6.283, d = 90 + r() * 240, radius r() < 0.3 ? 5 : 3, drawn as a white dot at (cx + Math.cos(a) * d * 1.7 * e, cy + Math.sin(a) * d * e - q * 40) with e = h.easeOut(q / 0.9), opacity h.clamp(q * 6) * (1 - 0.6 * h.clamp((q - 0.5) / 0.8)); (cx, cy) is the middle of the drawing (for the branching tree its crown, at 540, 760). They settle at 40% and keep drifting up slowly.
-- The top line is shown from the shot's first frame (no entrance) and stays all shot. In the payoff shot it swaps from the setup phrase to the payoff phrase in ONE frame at T (no fade, no movement).
+- The words stand first here, the drawing grows under them: the top line is shown from the shot's first frame (no entrance) and stays all shot. In the payoff shot it swaps from the setup phrase to the payoff phrase in ONE frame at T (no fade, no movement).
 
 ## plan
-- Structure: 6 to 8 shots (7 or 8 by default), usually one line each, one beat each, in this usual order (the brief's idea may reorder or merge beats; build takes 1 or 2 shots; proof is optional): with 7 or 8 shots each line stays short (about 9 to 12 words); fewer shots make every line long and heavy.
+- ONE idea, said so simply that a twelve-year-old could repeat it. Say it to yourself first in one sentence; every line serves it, and no second idea comes in.
+  Good: "Grow one idea at a time." Every line and every drawing is about that.
+- Structure: 6 or 7 shots, one short line of 9 to 16 words each, about 90 words in all, in this order (the brief's idea may merge beats; build takes 1 or 2 shots; proof is optional):
   1. hook: a quiet, surprising statement or question about the idea, in plain words. Line shapes: "Most people [common habit]. That is why [quiet consequence]." or "What if [the usual goal] is the wrong goal?" Screen: the hero motif in its simplest form (branching depth 6, 3 steps, 1 orbit, 3 spiral turns, a small grid) grows out of one dot.
   2. belief: what most people believe or do by default, and why it quietly fails. Screen: the second motif showing the default's limit (a path that wanders and loops back, steps that stay low, an orbit that circles without growing, a grid where only a few dots light up).
   3. turn: "But [the reframe]." The idea in one plain sentence. Screen: the hero doing what the idea says (splitting, climbing, filling, circling closer), with the completion accent (pulse ring and sparks).
   4. build (1 or 2 shots): how the principle works, one step per line: "Each [small unit] [does one small thing]. Then [the next builds on it]." Screen: the hero bigger and fuller than before (more levels, more steps, more orbits, more turns, more dots).
   5. proof (0 or 1 shot): one concrete everyday case, or one real number said in words, that shows the principle at work. Screen: the second or third motif showing the same pattern from another side.
-  6. payoff: one quiet line that lands the principle, the shortest line of the reel (6 to 9 words, ONE thought: never a second clause joined with "so" or "and"; give the words it saves to the build and proof lines), shaped like "[The principle], one [small unit] at a time." Screen: the hero at its fullest (branching depth 9 or 10, 6 or 7 steps, 3 orbits, 7 spiral turns, a full grid), the top line swapping from its setup phrase to its payoff phrase the moment the drawing completes, with the completion accent; held to the end.
+  6. payoff: one quiet line that lands the principle, the shortest line of the reel (6 to 9 words, ONE thought), shaped like "[The principle], one [small unit] at a time." Screen: the hero at its fullest (branching depth 9 or 10, 6 or 7 steps, 3 orbits, 7 spiral turns, a full grid), the top line swapping from its setup phrase to its payoff phrase the moment the drawing completes, with the completion accent; held to the end.
 - The idea and its words come from the brief. Never quote real people, use their names, catchphrases or slogans, or the words of the reference.
 - Pick the motifs whose SHAPE is the idea (from the menu in the assets section): something that multiplies, spreads or branches -> branching; slow, steady progress, levels, stages -> steps; focus, a centre, a routine, pull -> orbit; coming back around at a higher level, iteration -> spiral; many small units adding up (days, reps, attempts, pages) -> grid; the direct way against detours -> path. Choose 2 or 3: the hero (the core idea; used in the hook, turn, build and payoff) first, then one or two for the belief and the proof.
 - The drawing says what ITS line says, through its params: a line about something adding up to nothing shows it (a grid with only 2 or 3 lit dots, grow stopping at 0.05; steps that stop at the second step; a path that wanders and loops back); a line about growth shows the full motif. Never show a full, successful drawing on a line about failure or waiting.
-- Every shot's drawing is visibly different from every other shot's: use 3 motifs when there are 7 or 8 shots, and when a motif returns it returns changed (more steps, a different grid fill, another path form, a deeper tree), never as a copy of an earlier shot.
+- Every shot's drawing is visibly different from every other shot's: use 3 motifs when there are 7 shots, and when a motif returns it returns changed (more steps, a different grid fill, another path form, a deeper tree), never as a copy of an earlier shot.
 - Every shot idea states: the background ("void"; "void_specks" for the payoff), the ONE motif with its params (for example "branching, depth 7, seed 4, path -1: grows from its dot from the line's first word to 70% of the shot, then lit"), the exact top line: 2 to 5 CONSECUTIVE words cut out of that shot's spoken line, letter for letter (no other word, no changed word form: if the line says "remain", the top line says "remain", never "stay"), lowercase, ending with a full stop, at most 26 characters; write the spoken line first, then cut the top line out of it (the engine rejects any on-screen word the shot's line does not say). For the payoff, both phrases (the setup phrase, then the payoff phrase) are cut out of the payoff's line the same way.
-- Lines: calm, plain and personal (second person, present tense), short sentences, words a twelve-year-old knows; one thought per line; no hype, no exclamation marks, no lists, no jargon. Each line adds something new. Numbers are rare: at most one real number, said in ONE line only (the hook or the proof), written as words; no later line repeats it.
+- Lines: calm, plain and personal (second person, present tense), short sentences, everyday words; one thought per line; no hype, no exclamation marks, no lists, no jargon. Each line adds something new. Numbers are rare: at most one real number, said in ONE line only (the hook or the proof), written as words.
+
+Example script: copy its pace and shape, with your own idea. 48 s, 7 shots, about 90 words, the top line in brackets:
+hook (more ideas.) "What if you do not need more ideas? What if you have too many?" / belief (a little water.) "You keep every one of them. So each gets a little water, and none grows tall." / turn (cut the side branches.) "But a tree grows tall when you cut the side branches." / build (pick one.) "So pick one. The others can wait on a piece of paper." / build (the same place.) "Now every free hour goes to the same place. Each one adds to the last." / proof (a path in the grass.) "It is like a path in the grass. It only appears if you walk it every day." / payoff (grow one idea. then one hour at a time.) "Grow one idea, one hour at a time."
+
 - Voice: one narrator (speaker "narrator"; a deep American voice), unhurried, low and warm, with a pause between sentences. Tone per line from calm, quietly, slow, warm, serious: the turn serious or slow, the payoff quietly or slow; never the same tone on every line.
 - Music: feel Calming Mysterious, 70-90 bpm (the reference is silent: a slow, sparse pulse felt under the voice, never a still pad); payoff_shot is the payoff beat. Sound effects: one soft pop when the payoff's drawing completes (sfx on line 0, at "end", offset -0.4); nothing else.
 - Assets: exactly the 2 or 3 chosen motifs, kind "icon", each description written from its recipe in the assets section (its shape, counts, sizes and params), with its finished drawing as the FIRST state (grow 1, lit 0), then a half-grown state (grow 0.5) and a completed state (grow 1, lit 1). The shots draw the pulse ring, the sparks and the top line.
@@ -81,7 +88,7 @@ A minimal line-art idea reel: one idea, principle or mental model (a habit, a wa
   - Top line: kit.title(ctx, text, 540, 262, {size: 44}): one lowercase line, centred, ending with a full stop. It is the only text the shot draws (the engine shows the spoken line as a plain lowercase caption at y about 1600, no box).
   - The drawing: ONE motif asset at scale 1: branching at (540, 940) (its root on y 1400); steps at (540, 940); orbit, spiral and grid at (540, 900); path at (540, 920). It spans 60 to 85% of the frame width between y about 480 and 1400.
   - Empty black between the top line and the drawing, and below y 1420 (the engine's plain caption sits at y 1540 to 1660).
-- Draw order: kit.bg, the motif, the pulse ring and sparks (turn and payoff only), the top line. Nothing else: never two motifs at once, never a second text line, never extra dots, rings, frames or shapes (overrides the base three-layer and depth rules: one flat drawing on black).
+- Draw order: kit.bg, the motif, the pulse ring and sparks (turn and payoff only), the top line. Nothing else: never two motifs at once, never a second text line, never extra dots, rings, frames or shapes: one flat drawing on black.
 - Every shot starts fresh from its motif's start dot (the cut resets to one dot) and runs one full cycle: the dot pops in, the drawing grows to 70% of the shot, completes, holds.
 - The params in every frame, one formula: const t0 = sh.lines[0].start + 0.15, T = 0.7 * sh.dur, grow = h.clamp((lt - t0) / (T - t0)), lit = h.clamp((lt - T) / 0.6), dt = Math.max(0, lt - T); for branching also sway = Math.sin(dt * 2.4) * 0.045 * Math.exp(-dt * 0.6) * h.clamp(dt * 3). Pass the motif's other params (depth, seed, path, n, rings, turns, cols, rows, mark, form) exactly as the shot idea gives them.
 - The payoff shot: the top line shows the setup phrase until T and the payoff phrase from T on (a one-frame swap); the pulse ring and sparks start at T.
@@ -89,7 +96,11 @@ A minimal line-art idea reel: one idea, principle or mental model (a habit, a wa
 
 ## checks
 asset text: none
-shots: 6-8
+shots: 6 - 7
+length: 45 - 50
+words per second: 1.9
+breath: 0.5
+tail: 0.5
 beats: hook, belief, turn, build, proof, payoff
 required beats: hook, payoff
 hero width: 0.55 - 0.9
