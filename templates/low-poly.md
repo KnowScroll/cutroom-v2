@@ -86,6 +86,39 @@ A PS1-era low-poly story reel: a true, emotional or strange story told by a quie
 - No graphs, maps, routes (h.graph, h.route), charts or icons: a number is spoken, and a journey is the character walking through the place.
 - Motion shows something new (the camera's slow ease, a figure turning, the lamp), then holds; particles and breathing are optional ambient life; calm, never busy.
 
+## example
+{
+  "style": {
+    "name": "lamp-lit low poly",
+    "description": "A late-90s console game: blocky models with three flat tones a block, small pixel speckles on every face and no outlines, chunky 3x pixels with a colour dither. Warm amber light in a big quiet place, one small character. Slow, warm and a little sad.",
+    "palette": {"bg": "#371c0d", "ink": "#160803", "cream": "#f6f6c0", "accent": "#f9f416", "accent2": "#4d6023", "base": "#ad794b", "lit": "#daaf75", "shade": "#6a422c", "sky_high": "#59426a", "sky_low": "#f0cea1"},
+    "font": "Selawik",
+    "backgrounds": [
+      {"name": "shop_porch", "description": "exterior: the wooden porch of a small-town store on a summer evening, plank floor running to the vanishing point, a green door, two lit windows, a bench, a hanging lamp with a pool of light, spruce trees under a banded sky, dust in the light"},
+      {"name": "shop_porch_later", "description": "exactly the same porch in autumn: the same door, windows, bench and lamp, yellow birch leaves on the roof, the rail and the bench, a darker sky, square leaves drifting down"},
+      {"name": "shop_inside", "description": "interior of the same store: shelves of coloured blocks, a long counter, one window with the banded sky, a hanging lamp"}
+    ]
+  },
+  "asset": {
+    "id": "stubbs",
+    "kind": "character",
+    "description": "An orange cat sitting upright, seen from the front, built of blocks: a box head a third of his height with two wedge ears, a tapered box torso, two box front legs on flat paws, and only a short stub where the tail should be. Orange fur with darker side faces, a cream muzzle block and chest. Two dark square eyes, short eyebrow bars, a short dark mouth bar. Top faces lightest, right faces darkest, pixel speckles, no outlines.",
+    "w": 520,
+    "h": 700,
+    "animated": true,
+    "params": [{"name": "look", "type": "string", "description": "front, left, right, up or down: where the head turns"}, {"name": "expression", "type": "string", "description": "calm, alert, sad or happy"}, {"name": "eyes", "type": "number", "description": "0 closed to 1 open, for blinks"}],
+    "states": [{"look": "front", "expression": "calm", "eyes": 1}, {"look": "left", "expression": "alert", "eyes": 1}, {"look": "down", "expression": "sad", "eyes": 0.4}]
+  },
+  "shot": {
+    "idea": "Background shop_porch_later. The wipe: the long side of a tour bus, windows and a green paint band, passes in front of the lens from lt 0 to 1.5. Behind it the porch is in autumn and Stubbs sits in his old place at x 540, base y 1180, 700 px tall, calm, looking left after the bus; stamp '15 years later'. On 'visitors' (line 1) two block figures walk up behind him. On the cue word 'mayor' (line 1), late in the shot, he turns his head to the front, alert, and the shop windows light up. Slow push-in to 1.08. Square leaves drift down.",
+    "background": "shop_porch_later",
+    "uses": ["stubbs"],
+    "demo": {"how": "a bus hides the porch for one second and uncovers the same porch in another season, with the cat in the same place", "start": "the bus's side entering from the right over the porch", "end": "the autumn porch, the windows lit, the cat looking at the viewer with two figures behind him"},
+    "carry": [],
+    "sfx": [{"line": 0, "at": "start", "offset": 0, "kind": "whoosh"}]
+  }
+}
+
 ## checks
 gate black_area: 0.05, 2
 asset text: none

@@ -109,6 +109,39 @@ A funny true story about an ordinary person, in a toon-shaded 3D cartoon look: b
 - Keep the bottom 450 px (y > 1470) free of faces and text: the one-word caption pops in there. Floors, desks and bodies may run behind it.
 - Never paint a solid fill over the background; the INSERT's dimming layer is translucent.
 
+## example
+{
+  "style": {
+    "name": "ball-head sitcom",
+    "description": "Ball-headed cartoon people in lamp-lit rooms, every form shaded like a simple 3D toy by one warm lamp from the top left, with a dark ink outline. Saturated red and teal walls, dark corners, quick cuts between rooms, faces and papers. Dry and warm.",
+    "palette": {"ink": "#150505", "bg": "#341e13", "cream": "#f9f3cd", "skin": "#efecd6", "warm": "#df2414", "cool": "#3bab8d", "wood": "#864e18", "amber": "#c0851f", "accent": "#fee545", "accent2": "#21843c"},
+    "font": "Selawik",
+    "backgrounds": [
+      {"name": "old_library", "description": "a country-house library: teal striped wall over a red wainscot, a wood floor with a teal rug, tall bookshelves, a ladder against them, two frames, a wall clock, a globe on a low cabinet, a warm hanging lamp that swings a little"},
+      {"name": "college_office", "description": "a college office: cream wall over a dark teal band, a tiled floor, shelves of files, a board with colour blocks, a clock, a plant, a door, a green lamp"},
+      {"name": "study", "description": "a small study, red wall over a teal wainscot: a window, a cabinet, a poster of stripes, a shelf of books, a coat hook, a plant, a green lamp"}
+    ]
+  },
+  "asset": {
+    "id": "hero",
+    "kind": "character",
+    "description": "A ball-headed man: a huge cream sphere head, half his height, on a short tube body with stick arms and legs, ball hands and dark oval shoes. A bald top with a white shine and two grey side puffs, round ink glasses, thick brows, no nose, no ears. A warm red jersey with a cream collar. Smooth shading from the top left and a dark ink outline on every part.",
+    "w": 520,
+    "h": 900,
+    "animated": true,
+    "params": [{"name": "pose", "type": "string", "description": "one of his poses: holds_book, reads_book"}, {"name": "expression", "type": "string", "description": "neutral, happy, surprised, smug, worried, angry or sad"}, {"name": "facing", "type": "string", "description": "front, left or right"}, {"name": "sweat", "type": "number", "description": "0 to 1: the drops around his head"}, {"name": "eyes", "type": "number", "description": "0 closed to 1 open, for blinks"}],
+    "states": [{"pose": "holds_book", "expression": "neutral", "facing": "front", "sweat": 0, "eyes": 1}, {"pose": "reads_book", "expression": "surprised", "facing": "front", "sweat": 1, "eyes": 1}]
+  },
+  "shot": {
+    "idea": "Background old_library. Three setups. WIDE from the start: the hero stands at x 540, feet at y 1290, 740 px tall, holding an old brown book, neutral; on 'library' (line 0) he opens it and looks down. CLOSE on 'late' (line 1): the reaction take, head jolt, eyes as white rings, mouth open, sweat 1. INSERT at the start of line 2: a paper with the rows 'LIBRARY BOOK', '288 YEARS', 'BORROWED IN 1668'; on the cue word 'eighty-eight' the yellow bar wipes in behind the number, and it holds to the cut. No date card.",
+    "background": "old_library",
+    "uses": ["hero"],
+    "demo": {"how": "he opens an old book, his face jumps, and the paper shows the number that made it jump", "start": "the lamp-lit library, the man whole, the book in his hands", "end": "the paper filling the frame, '288 YEARS' on its yellow bar"},
+    "carry": [],
+    "sfx": [{"line": 2, "at": "start", "offset": 0.2, "kind": "pop"}]
+  }
+}
+
 ## checks
 gate black_area: 0.05, 2
 asset text: none

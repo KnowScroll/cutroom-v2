@@ -96,6 +96,40 @@ hook "Why does your nose run when it's cold? You're not even sick." / picture "P
 - A shot may cut once inside itself to a closer view (switch the background and staging at a word of its line, with 0.15 s of whip streaks), as the picture shot does; otherwise one place per shot.
 - Something clear changes at least every 2.5 s in every shot: a new face, pose or move, an arrival, a hit. The drift and the background life go on under it.
 
+## example
+{
+  "style": {
+    "name": "bright stick cartoon",
+    "description": "Flat saturated shapes with one dark violet-grey ink outline and one hard shadow band, sunny places drawn in warm wood under a blue sky, and stick people with big white heads and loud faces. Fast, friendly and a little silly.",
+    "palette": {"ink": "#231d23", "skin": "#f5f1ea", "hero": "#e2352e", "helper": "#f4b522", "others": "#2e62c9", "sky": "#64b6f4", "wood": "#cb8650", "night": "#060508", "glow": "#fec84b", "accent": "#ffe154", "accent2": "#dd2e2d", "green": "#329b4b", "paper": "#f5ead2"},
+    "font": "Selawik",
+    "backgrounds": [
+      {"name": "outside", "description": "a sunny back garden: blue sky with drifting clouds and a turning sun, trees and rooftops on the horizon, a strip of lawn, a wooden fence, a plank terrace"},
+      {"name": "far", "description": "the same gardens from far away: rooftops and trees on the horizon, a wide green field with sliding light dashes"},
+      {"name": "inside", "description": "a dim garden shed: board walls, posts, a beam, one warm shaft of light with dust in it"},
+      {"name": "glow", "description": "the diagram stage: a warm yellow radial glow with thin white rays turning slowly"}
+    ]
+  },
+  "asset": {
+    "id": "hero",
+    "kind": "character",
+    "description": "The viewer's stand-in, a stick person drawn with h.stick: a big round off-white head with large eyes and a loud mouth, thin ink limbs, a short body in a warm red shirt with off-white stripes, a dark belt and a small blue cap. One ink outline, one hard shadow band on the right. Friendly, clumsy and easy to read from far away. Stands on the bottom edge of the box with room for both arms.",
+    "w": 560,
+    "h": 900,
+    "animated": true,
+    "params": [{"name": "face", "type": "string", "description": "one of h.stick's faces, such as smile, surprised, scared, confused, dizzy"}, {"name": "look", "type": "number", "description": "-1 to 1: where the eyes look sideways"}, {"name": "flip", "type": "boolean", "description": "true faces left"}, {"name": "dark", "type": "boolean", "description": "a silhouette with glowing eyes"}, {"name": "squash", "type": "number", "description": "0.8 to 1.1: squash and stretch"}],
+    "states": [{"face": "smile", "look": 0.6}, {"face": "surprised", "look": 1}, {"face": "dizzy", "look": 0, "squash": 0.9}]
+  },
+  "shot": {
+    "idea": "Background 'outside'. The hero at x 440, 820 px tall, idle and smiling beside a small table with a cold glass. On 'grab' (line 0) the hand reaches for the glass and lifts it. On 'wet' (line 1) the glass slides up out of the hand: surprised, eyes on the glass, a yellow '!' above the head. On the cue word 'shoes' (line 2) it lands on the feet: a burst with the impact word 'SPLAT', shake and flash, hands up, dizzy, stars around the head, two puffs at the shoes. Slow push-in, then the whip out.",
+    "background": "outside",
+    "uses": ["hero"],
+    "demo": {"how": "the wet glass slips out of the hand and comes down on the feet, so the viewer sees the trouble the question is about", "start": "the hero smiling beside the table, the cold glass on it", "end": "the hero with hands up and wet shoes, the glass on the ground, stars round the head"},
+    "carry": [],
+    "sfx": [{"line": 1, "at": "end", "offset": -0.2, "kind": "pop"}, {"line": 2, "at": "end", "offset": -0.3, "kind": "splash"}]
+  }
+}
+
 ## checks
 gate black_area: 0.05, 2
 shots: 7 - 8

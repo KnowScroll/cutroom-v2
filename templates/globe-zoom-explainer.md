@@ -52,13 +52,13 @@ Where this differs from the rules above, this wins.
 - For a body other than the Earth the sheet also holds its mean radius in km and the real values the story compares (its day, its year, its tilt, its distance from what it circles), each from the reference.
 - Every place the reel visits is on the sheet with its real coordinates on its body.
 - ONE question, and ONE why: the one reason that answers it. Say both to yourself first, and keep only the places and numbers that serve the why.
-  Good: "Why does the sun set so late in Madrid?", because "its clock is set for a place far to the east".
+  Good: "Why does the sun set so late when you are in Madrid?", because "its clock is set for a place far to the east".
 - Open with the question, then say what is odd about it. Then at most three steps, each caused by the last and joined to it by "so" or "but". Then the answer, and last the opening picture again with the answer in plain words. If two shots can swap places, rewrite them.
 - Everyday words, one name per thing, at most one number in a sentence. Each shot is one of the shot kinds under plan; a kind the story does not need is left out, and a kind may come back (two measures, two places).
 - The cast has one speaker, "narrator" (voice chris: a casual American storyteller, warm and unhurried). Conversational and concrete, two or three short sentences a shot, at most 14 words each, numbers written as words; a line says the number its shot counts, and a counter shows only in the shot whose line says its number (and in the answer).
 
 Example script: copy its pace and shape, with your own subject. 75 s, 7 shots, about 145 words:
-hook "Why does the sun set so late in Madrid? Even on the shortest day, it is still up at half past five." / locate "Here is Madrid, far out in the west of Europe. It lies even further west than London. So its day should run like London's." / measure (the meridian in gold) "But its clock follows another line. This one, at fifteen degrees east. It runs along the far side of Germany." / spin "Now watch the Earth turn. It turns toward the east. So the sun gets to that line first." / together "And Madrid has to wait for its turn. The sun still has Germany and France to cross." / answer "So the sun gets to Madrid seventy-five minutes after it gets to that line. That makes every sunset there late." / close "So the sun is not slow in Madrid. The clock is ahead. It is set for a place far to the east."
+hook "Why does the sun set so late when you are in Madrid? Even on the shortest day, it is still up at half past five." / locate "Here is Madrid, far out in the west of Europe. It lies even further west than London. So its day should run like London's." / measure (the meridian in gold) "But its clock follows another line. This one, at fifteen degrees east. It runs along the far side of Germany." / spin "Now watch the Earth turn. It turns toward the east. So the sun gets to that line first." / together "And Madrid has to wait for its turn. The sun still has Germany and France to cross." / answer "So the sun gets to Madrid seventy-five minutes after it gets to that line. That makes every sunset there late." / close "So the sun is not late in Madrid. Your clock there is ahead. It is set for a place far to the east."
 
 ## plan
 - Pace: 70 to 80 s, or what the request asks; 6 to 8 shots, about 150 words in all, about 20 a shot. A shorter reel has fewer steps, at the same calm voice. The engine leaves 0.5 s between lines and 1.3 s after the line with the cue word: choose a cue word in the second half of the shot and put the main change (the marker, the line, the counter landing) on it. Slower is not still: before it, something new is seen at least every 3 s, each on its word.
@@ -109,6 +109,38 @@ hook "Why does the sun set so late in Madrid? Even on the shortest day, it is st
   - Labels: inside x 80 to 1000 and y 520 to 1400, beside their place (offset 40 px to the side with more room), never over a marker or another label.
   - Nothing important below y 1440 (the caption lives there).
 
+## example
+{
+  "style": {
+    "name": "night globe",
+    "description": "A real globe in near-black navy space, lit from the upper left, with dark grey land, deep blue ocean and thin cream map lines. Only what is being measured glows, in gold first and ice blue second. Clean, calm and exact.",
+    "palette": {"bg": "#020516", "ink": "#01030c", "accent": "#fbcd68", "accent2": "#a4d9f9", "orange": "#f89b42", "white": "#f8f8f8", "red": "#de3d30", "cream": "#f6eed8", "ocean": "#141a42", "land": "#3d3732"},
+    "font": "Selawik",
+    "backgrounds": [
+      {"name": "space", "description": "navy space with a soft glow behind the globe and about a hundred faint stars that twinkle and drift"},
+      {"name": "space_far", "description": "the same space with a smaller glow, for when the globe is small"}
+    ]
+  },
+  "asset": {
+    "id": "globe",
+    "kind": "scenery",
+    "description": "The Earth as one lit sphere of radius 500 centred in its box, drawn with h.planet: deep navy ocean, dark grey-taupe land with the real coasts as thin lighter edges and country borders as faint cream lines, a thin blue-grey glow of air around the rim, the night side dark at the lower right. A faint cream grid of latitude and longitude lines every fifteen degrees lies over it. The corners of the box stay empty.",
+    "w": 1180,
+    "h": 1180,
+    "animated": false,
+    "params": [{"name": "lon0", "type": "number", "description": "the longitude facing the viewer, in degrees"}, {"name": "lat0", "type": "number", "description": "the latitude facing the viewer, in degrees"}, {"name": "zoom", "type": "number", "description": "the scale the shot draws it at; strokes are divided by it"}, {"name": "grid", "type": "number", "description": "0 to 1: how visible the grid lines are"}],
+    "states": [{"lon0": 127.1, "lat0": -33.9, "zoom": 1, "grid": 1}, {"lon0": 20, "lat0": 10, "zoom": 1, "grid": 1}]
+  },
+  "shot": {
+    "idea": "CAMERA: from {lon0: 115.9, lat0: -31.9, s: 2}, framing Perth [115.9, -31.9], Adelaide [138.6, -34.9]\nOVERLAYS: LINE from Perth [115.9, -31.9] to Adelaide [138.6, -34.9] in gold; LABEL \"PERTH\" at Perth [115.9, -31.9]; LABEL \"ADELAIDE\" at Adelaide [138.6, -34.9]\nTOP: COUNTER gold 2,130 KM\nOn 'Perth' (line 0) its node dot pops, its label above the line, as the camera eases east. On 'east' (line 1) the gold line starts along the empty south coast and the counter rolls from 0. On 'Adelaide' (line 1) the second dot pops, its label above the line. On the cue word 'thirty' (line 2) the line arrives and the counter lands on 2,130.",
+    "background": "space",
+    "uses": ["globe"],
+    "demo": {"how": "a line grows along the empty coast between two cities while its counter climbs, so the distance is seen and read together", "start": "the globe close on south-west Australia, as the shot before left it", "end": "both cities in the frame, joined by the gold line, the counter 2,130 KM at the top"},
+    "carry": [{"thing": "globe", "x": 540, "y": 960, "scale": 5.2, "look": {"lon0": 127.1, "lat0": -33.9}}],
+    "sfx": [{"line": 2, "at": "end", "offset": -0.4, "kind": "pop"}]
+  }
+}
+
 ## checks
 shots: 6 - 8
 length: 70 - 80
@@ -119,6 +151,8 @@ breath: 0.5
 land: 1.3
 beats: hook, locate, measure, compare, together, spin, orbit, turn, answer, close
 required beats: hook, answer, close
+story: one why
+steps: measure, compare, together, spin, orbit
 hook: number or question
 numbers: said
 places: wikipedia
