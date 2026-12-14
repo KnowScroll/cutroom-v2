@@ -15,7 +15,7 @@ import { resolveLlm, mergeUsage, llmBody, llmHeaders, llmUsd, llmHttpError } fro
 import { report } from './cost_report.mjs';
 import { saveStills } from './stills.mjs';
 import { pathToFileURL } from 'node:url';
-import { baseFor, promptFor } from './prompt_example.mjs';
+import { baseFor, promptFor, templateExample } from './prompt_example.mjs';
 import { HERE, VAR, TEMPLATE_DIR, SR, log, sha1, clamp, slugify, stamp, run, pool, withRetry, loadKeys, decodeMono, trimSilence, renderVideo, addSfx, writeWavStereo, extractJson, extractCode, launchStage, BANNED } from './lib.mjs';
 import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, voiceRate, recordRate, voiceCheck, wordTimes, MUSIC_FEELS, pickMusic, mixReel } from './audio.mjs';
 import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, wordCap, rateMoved, lineNoteErrors } from './writer.mjs';
@@ -64,7 +64,7 @@ const templateNames = () => fs.readdirSync(TDIR).filter(f => f.endsWith('.md') &
 let TPL = null; // { name, base, own }
 // a template is a name in templates/ or a path to a .md file elsewhere (reference-lab writes its test templates outside the engine)
 const tplFile = ref => /\.md$/i.test(ref) ? path.resolve(ref) : path.join(TDIR, `${ref}.md`);
-const useTemplate = ref => { TPL = { ref, name: path.basename(ref).replace(/\.md$/i, ''), base: parseMd(path.join(TDIR, '_base.md')), own: parseMd(tplFile(ref)) }; };
+const useTemplate = ref => { TPL = { ref, name: path.basename(ref).replace(/\.md$/i, ''), base: parseMd(path.join(TDIR, '_base.md')), own: parseMd(tplFile(ref)) }; TPL.example = templateExample(TPL.name, TPL.own.example); }; // "## example": the plan's example in the template's own words, read by no step as prose
 // the guide for one step: the named sections, base rules first, then this kind of reel's rules
 const guide = (...keys) => `REEL TEMPLATE "${TPL.name}". Follow these directions exactly; they override any general habit.\n\n` + keys.map(k => { const base = baseFor(k, TPL.base[k], ADDS()), t = [EXPLAIN('charts') && base ? withoutGraph(base) : base, TPL.own[k]].filter(Boolean).join('\n\n'); return t ? `## ${k.toUpperCase()}\n${t}` : ''; }).filter(Boolean).join('\n\n');
 async function pickTemplate() {
@@ -102,7 +102,7 @@ const INK = () => checks().drawing === 'ink';
 const FIELD = () => (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(checks().field || '') ? checks().field : null);
 // the longest each background is shown, estimated from the plan's words (the voice is not timed yet when the kit is made): the kit check samples a place that long
 const bgSeconds = plan => { const per = {}, wps = +checks()['words per second'] || 2.5; for (const s of plan.shots) { const est = s.lines.reduce((a, l) => a + words(l.text), 0) / wps * 1.3 + 2; per[s.background] = Math.max(per[s.background] || 0, est); } return per; };
-const ADDS = () => ({ onewhy: String(checks().story || '').toLowerCase() === 'one why', journey: EXPLAIN('journey'), charts: EXPLAIN('charts'), view: !!checks()['close hero width'], ink: INK() });
+const ADDS = () => ({ onewhy: String(checks().story || '').toLowerCase() === 'one why', journey: EXPLAIN('journey'), charts: EXPLAIN('charts'), view: !!checks()['close hero width'], ink: INK(), example: TPL?.example || null, names: { beats: list(checks().beats), required: list(checks()['required beats']), steps: list(checks().steps) } });
 const list = s => (s ? s.split(',').map(x => x.trim().toLowerCase()).filter(Boolean) : []);
 
 // ---------- reference: real facts from Wikipedia, so plan and director do not rely on M3's memory ----------

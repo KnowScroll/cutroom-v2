@@ -160,7 +160,7 @@ export function textbookErrors(
 ): string[];
 /** The most steps a Reel of this length has room for. */
 export function stepsFor(seconds: number, most?: number): number;
-export function stepErrors(sp: unknown, n: number, facts?: number): StoryProblem[];
+export function stepErrors(sp: unknown, n: number, facts?: number, own?: { steps?: string[]; beats?: string[] }): StoryProblem[];
 /** One question about the viewer, and no second topic running along (soft). */
 export function focusErrors(sp: unknown, request?: string): StoryProblem[];
 /** Whether the facts are about how much of one thing goes with how much of another. */

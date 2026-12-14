@@ -1,0 +1,177 @@
+// cutroom-v2 #172: a template's own plan example ("## example") and the one-why check with the template's own beats ("steps: ...").
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { beatNames, exampleErrors, promptFor, templateExample } from '../engine/prompt_example.mjs';
+import { stepErrors, stepsFor } from '../engine/writer.mjs';
+import { PATCHABLE_SECTIONS, sectionsOf } from '../src/templates.ts';
+
+const root = join(import.meta.dirname, '..');
+const read = (f: string) => readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n');
+const STEPS = readdirSync(join(root, 'engine/prompts')).map((f) => f.replace('.txt', ''));
+const NAMES = readdirSync(join(root, 'templates'))
+  .filter((f) => f.endsWith('.md') && !f.startsWith('_'))
+  .map((f) => f.slice(0, -3));
+const list = (s?: string) =>
+  (s ?? '')
+    .split(',')
+    .map((x) => x.trim().toLowerCase())
+    .filter(Boolean);
+// the engine's ADDS() (asset_reel.mjs) for a template file
+function onOf(name: string) {
+  const own = sectionsOf(read(`templates/${name}.md`));
+  const ck: Record<string, string> = {};
+  for (const l of (own.get('checks') ?? '').split('\n')) {
+    const m = /^\s*-?\s*([a-z ]+?)\s*:\s*(.+?)\s*$/i.exec(l);
+    if (m?.[1] !== undefined && m[2] !== undefined) ck[m[1].toLowerCase()] = m[2];
+  }
+  const on = {
+    onewhy: (ck['story'] ?? '').toLowerCase() === 'one why',
+    journey: ck['journey'] === 'strip',
+    charts: ck['charts'] === 'explained',
+    view: Boolean(ck['close hero width']),
+    ink: ck['drawing'] === 'ink',
+    example: templateExample(name, own.get('example') ?? ''),
+    names: {
+      beats: list(ck['beats']),
+      required: list(ck['required beats']),
+      steps: list(ck['steps']),
+    },
+  };
+  return { on, ck, own };
+}
+
+await test("the example of every template that has one passes the template's own plan checks", () => {
+  const have = NAMES.filter((n) => onOf(n).on.example);
+  assert.ok(have.includes('kurzgesagt'), 'kurzgesagt is the first template with an example');
+  for (const n of have) {
+    const { on, ck } = onOf(n);
+    assert.ok(on.example);
+    assert.deepEqual(exampleErrors(on.example, ck), [], n);
+  }
+});
+
+await test('a plan example that is invalid or lacks a part throws with the template name', () => {
+  const good = JSON.parse(
+    sectionsOf(read('templates/kurzgesagt.md')).get('example') ?? '{}',
+  ) as Record<string, Record<string, unknown>>;
+  assert.throws(() => templateExample('mine', '{not json'), /template "mine".*not valid JSON/);
+  assert.throws(() => templateExample('mine', '[]'), /template "mine"/);
+  for (const [part, key] of [
+    ['style', 'palette'],
+    ['asset', 'states'],
+    ['shot', 'demo'],
+    ['shot', 'idea'],
+  ] as const) {
+    const bad = structuredClone(good);
+    bad[part] = Object.fromEntries(Object.entries(bad[part] ?? {}).filter(([k]) => k !== key));
+    assert.throws(
+      () => templateExample('mine', JSON.stringify(bad)),
+      new RegExp(`template "mine".*"${part}\\.${key}"`),
+    );
+  }
+  assert.equal(templateExample('mine', '  '), null);
+});
+
+await test("the plan prompt shows the template's own example, with its short notes; others get the same prompt as before", () => {
+  const plan = read('engine/prompts/plan.txt');
+  const { on } = onOf('kurzgesagt');
+  const text = promptFor('plan', plan, on);
+  for (const s of [
+    '"violet star field"',
+    '"Selawik"',
+    '"tag_giraffe": "#eba002"',
+    '"id": "giraffe"',
+    '"w": 800, "h": 800',
+    'VIEW: side by side',
+    '"sfx": []',
+  ])
+    assert.ok(text.includes(s), s);
+  assert.ok(text.includes('(2 to 5)'), 'the note on the backgrounds stays');
+  assert.ok(text.includes('(1 to 3 example parameter sets'), 'the note on the states stays');
+  assert.ok(!text.includes('"palette": {"bg": "#hex"'));
+  const { on: none } = onOf('stick-figure');
+  assert.equal(none.example, null);
+  assert.equal(promptFor('plan', plan, none), plan);
+  for (const s of STEPS)
+    assert.equal(
+      promptFor(s, read(`engine/prompts/${s}.txt`), {
+        ...none,
+        example: undefined,
+        names: undefined,
+      }),
+      promptFor(s, read(`engine/prompts/${s}.txt`), none),
+      s,
+    );
+});
+
+await test("every step's request builds for every template, and the example reaches no step as prose", () => {
+  for (const n of NAMES) {
+    const { on, own } = onOf(n);
+    for (const s of STEPS)
+      assert.doesNotThrow(() => promptFor(s, read(`engine/prompts/${s}.txt`), on), `${n} ${s}`);
+    if (own.get('example'))
+      for (const s of STEPS.filter((x) => x !== 'plan'))
+        assert.ok(
+          !promptFor(s, read(`engine/prompts/${s}.txt`), on).includes('giraffe'),
+          `${n} ${s}`,
+        );
+  }
+  for (const f of ['engine/asset_reel.mjs', 'engine/writer.mjs'])
+    assert.doesNotMatch(read(f), /guide\([^)]*'example'/, f);
+  assert.ok(!(PATCHABLE_SECTIONS as readonly string[]).includes('example'));
+  assert.ok(sectionsOf(read('templates/kurzgesagt.md')).has('example'));
+});
+
+await test("one why with the template's own beats: the pages and the spine example name them", () => {
+  const { on } = onOf('kurzgesagt');
+  assert.deepEqual(beatNames(on.names), {
+    first: 'hook',
+    last: 'close',
+    steps: ['step'],
+    after: [],
+    beats: on.names.beats,
+  });
+  const why = promptFor('spinewhy', read('engine/prompts/spinewhy.txt'), on);
+  assert.match(why, /the "step" shots/);
+  assert.doesNotMatch(why, /"show"|"so" shot|"picture" is an optional/);
+  assert.doesNotMatch(
+    promptFor('scriptwhy', read('engine/prompts/scriptwhy.txt'), on),
+    /beat "picture"/,
+  );
+  assert.match(promptFor('spine', read('engine/prompts/spine.txt'), on), /"beat": "step",/);
+  // breakdown-explainer's own beats are the default: every request is the same as without the beats
+  const b = onOf('breakdown-explainer').on;
+  assert.equal(beatNames(b.names), null);
+  for (const s of STEPS)
+    assert.equal(
+      promptFor(s, read(`engine/prompts/${s}.txt`), b),
+      promptFor(s, read(`engine/prompts/${s}.txt`), { ...b, names: undefined }),
+      s,
+    );
+});
+
+await test('kurzgesagt: three steps pass, four are refused, and "why" and "so" are not asked for', () => {
+  const { on } = onOf('kurzgesagt');
+  const own = { steps: on.names.steps, beats: on.names.beats };
+  const spine = (beats: string[]) => ({
+    why: 'The giraffe is taller than a door.',
+    shots: beats.map((beat, i) => ({ beat, link: i ? 'so: next' : 'hook', device: 'compare' })),
+  });
+  const n = stepsFor(75, 3);
+  assert.deepEqual(
+    stepErrors(spine(['hook', 'yardstick', 'step', 'step', 'step', 'answer', 'close']), n, 0, own),
+    [],
+  );
+  const four = stepErrors(
+    spine(['hook', 'yardstick', 'step', 'step', 'step', 'step', 'answer', 'close']),
+    n,
+    0,
+    own,
+  );
+  assert.equal(four.length, 1);
+  assert.match(String(four[0]), /4 steps \(shots 3, 4, 5, 6 are "step"\), at most 3/);
+  // without its own beats the engine still asks for "why" and "so" after a "show"
+  assert.ok(stepErrors(spine(['question', 'show', 'answer']), 3).length > 0);
+});

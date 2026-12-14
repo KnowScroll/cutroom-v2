@@ -46,6 +46,38 @@ A flat-vector science and scale explainer in a Kurzgesagt-like look: every objec
   - "space_close": the same, with the haze centred at (540, 1000), radius 560, vertical scale 1.35 and alpha 0.65 (a pool of light behind the stage's thing), and 30 sparkles.
 - kit.post: nothing but a very light vignette (corners darkened about 12%); no grain, wash or scanlines.
 
+## example
+{
+  "style": {
+    "name": "violet star field",
+    "description": "Flat vector shapes with no outlines on a deep violet-navy star field, each thing lit from the right so it keeps a bright crescent and a dark night side on its left, with a soft halo and its own vivid tag colour. Calm, curious and a little wry.",
+    "palette": {"bg": "#0b072e", "night": "#1b1454", "accent": "#8d7eff", "accent2": "#52ef98", "answer": "#ff3d74", "check": "#ffc73a", "ink": "#190a36", "text": "#fafbff", "tag_giraffe": "#eba002", "tag_door": "#bd7138"},
+    "font": "Selawik",
+    "backgrounds": [
+      {"name": "space", "description": "a violet-navy gradient with a faint haze behind the stage and a few twinkling stars"},
+      {"name": "space_close", "description": "the same space with a brighter pool of light behind the stage's thing and thirty small sparkles"}
+    ]
+  },
+  "asset": {
+    "id": "giraffe",
+    "kind": "prop",
+    "description": "A giraffe seen from the side, standing upright with its feet at the bottom of the box: a rounded body, a long neck, a small head and four thin legs, in flat colour with no outlines. Patches of a second warm colour mark its coat, and a soft halo breathes around it. Its night side is on the left, a lit crescent on the right.",
+    "w": 800,
+    "h": 800,
+    "animated": true,
+    "params": [{"name": "glow", "type": "number", "description": "0 to 1, default 1: how bright its halo is (0.7 for a companion)"}],
+    "states": [{"glow": 1}, {"glow": 0.7}]
+  },
+  "shot": {
+    "idea": "VIEW: side by side\nTHINGS: giraffe R 260 at (540, 1000)\nTAGS: giraffe 'Giraffe'\nOn the word 'giraffe' (line 0) the giraffe slides in from the right with a spring, 760 px off its place and turned 40 degrees, both unwinding, and lands as its name tag pops above it. Its dotted measuring line then draws itself under it in 0.4 s and ends on the word 'tall'; there is no number tag yet, because the number is the question. Its halo breathes. Everything holds still and readable to the cut.",
+    "background": "space",
+    "uses": ["giraffe"],
+    "demo": {"how": "the giraffe appears alone and big with a measuring line under it but no number, so the viewer wants the number", "start": "empty star field", "end": "the giraffe at the stage centre, R 260, with its name tag and its measuring line"},
+    "carry": [{"thing": "giraffe", "x": 540, "y": 1000, "scale": 0.96, "look": {"glow": 1}}],
+    "sfx": []
+  }
+}
+
 ## motion
 - One thing happens at a time, on the word that names it, and every arrival springs: a new thing slides in from the side, starting 760 px off its place and turned 40 degrees, both unwinding with back(k / 0.34, 1.25) (k = seconds since it started); it comes from the right in one shot and the left in the next. A thing that simply appears in place (the hook's subject) pops: scale 0 to 1 with back(k / 0.35, 2.5).
 - Tags land with their words, never in a chain of delays after the thing: its name tag pops as it lands, or on the word of its name (h.cue) when that comes later (back(k / 0.22, 2.2)); its measuring line draws itself in 0.4 s (h.easeOut) ending on the word of its number, and its number tag pops on that word (h.cue of the spoken number, for example h.cue('six hundred')), at most 0.5 s after the voice says it. A tag shows only while its thing is on screen.
@@ -135,6 +167,8 @@ required beats: hook, answer, close
 hook: number or question
 numbers: said
 reference analysis: studio/refs/kurzgesagt
+story: one why
+steps: step
 gate flat: info
 gate static_band: info
 gate alive: info
