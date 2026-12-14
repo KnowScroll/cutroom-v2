@@ -92,10 +92,10 @@ hook "Why does popcorn explode? It looks like a dry little seed. And yet it jump
     "states": [{"state": "calm", "heat": 0}, {"state": "charging", "heat": 0.5}, {"state": "sparking", "heat": 1}]
   },
   "shot": {
-    "idea": "Background micro. The finger and the handle, 'charging', at (540, 950), scale 1. Caption panel from the first frame: 'EVERY STEP ADDS MORE'. On 'step' (line 0) five white dots run along the finger into its tip, each with a short trail, and the counter panel appears: 'ON YOUR BODY', 0, 'VOLTS'. On 'crowd' (line 1) more arrive and push the first ones closer to the gap. On 'air' (line 2) the dots in the gap light up and hold them back. On the cue word 'thousand' (line 3) the counter snaps to 3,000, its border flashes, and the fingertip glows.",
+    "idea": "Background micro. The finger and the handle, 'charging', at (540, 950), scale 1. Caption panel from the first frame: 'EVERY STEP ADDS MORE'. On 'step' (line 0) five white dots run along the finger into its tip, each with a short trail, and the counter panel appears: 'ON YOUR BODY', 0, 'VOLTS'. On 'crowd' (line 1) more arrive and push the first ones closer to the gap. On 'air' (line 2) the dots in the gap light up and hold them back. On the cue word 'thousand' (line 3) the counter snaps to 1,000, its border flashes, and the fingertip glows.",
     "background": "micro",
     "uses": ["hand_and_handle"],
-    "demo": {"how": "white dots crowd into the fingertip step by step until the counter reaches what the air can only just hold", "start": "the fingertip with a few white dots, the handle, the dark gap between them", "end": "the fingertip full of dots and glowing, the gap still dark, the counter at 3,000 VOLTS"},
+    "demo": {"how": "white dots crowd into the fingertip step by step and the counter climbs, while the air in the gap still holds them back", "start": "the fingertip with a few white dots, the handle, the dark gap between them", "end": "the fingertip full of dots and glowing, the gap still dark, the counter at 1,000 VOLTS"},
     "carry": [{"thing": "hand_and_handle", "x": 540, "y": 950, "scale": 1, "look": {"state": "charging"}}],
     "sfx": [{"line": 0, "at": "end", "offset": -0.4, "kind": "pop"}, {"line": 3, "at": "end", "offset": -0.5, "kind": "pop"}]
   }
