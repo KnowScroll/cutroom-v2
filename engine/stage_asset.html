@@ -975,6 +975,68 @@ function linkLabel(p, things) {
   if (!TRACK || !Number.isFinite(+p[0]) || !Number.isFinite(+p[1])) return; const q = ctx.getTransform().transformPoint(new DOMPoint(+p[0], +p[1]));
   (TRACK.links = TRACK.links || []).push({ at: [q.x, q.y], things: things.map(t => t && t._track).filter(Boolean) });
 }
+// ---------- h.heights and h.water: drawings a model cannot get wrong (cutroom-v2 #180) ----------
+// Both work in every template (no ink mode, no kit needed): colours are palette names (kit.palette) or hex, tags use kit.tag when the kit
+// has one. What they draw is registered like an h.asset (TRACK.assets: its box for the overlap, frame and label checks) and every tag is
+// linked to its column, so the checks see them as they see a thing with its tags.
+function trackThing(id, u, sig) { // u = the drawn box in the canvas's own units now; returns the tracked entry (hidden on the result as _track)
+  if (!TRACK) return null; const tf = ctx.getTransform(), pts = [[u.x0, u.y0], [u.x1, u.y0], [u.x0, u.y1], [u.x1, u.y1]].map(([px, py]) => [tf.a * px + tf.c * py + tf.e, tf.b * px + tf.d * py + tf.f]);
+  const box = { x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])) };
+  const sx = Math.hypot(tf.a, tf.b), sy = Math.hypot(tf.c, tf.d), tr = { id, who: null, front: false, sig, box, dot: null, seen: box, u: { ...u }, tf, w: (u.x1 - u.x0) * sx, h: (u.y1 - u.y0) * sy, cx: (box.x0 + box.x1) / 2, cy: (box.y0 + box.y1) / 2, alpha: ctx.globalAlpha, act: '' };
+  TRACK.assets.push(tr); return tr;
+}
+function tagAt(text, x, y, o) { // kit.tag when the kit has one, else a plain pill; the label is linked to its thing
+  const k = o.k; if (k != null && k < 0) return;
+  if (KIT && KIT.tag) { KIT.tag(ctx, text, x, y, { color: o.color, k, align: o.align || 'center', size: o.size || 42 }); return; }
+  ctx.save(); const size = o.size || 42; ctx.font = `700 ${size}px sans-serif`; const w = ctx.measureText(text).width + size * 1.24, hh = size * 1.62, x0 = clamp(x - w / 2, 60, W - 60 - w);
+  ctx.fillStyle = pal(o.color, '#8d7eff'); ctx.beginPath(); ctx.roundRect(x0, y - hh / 2, w, hh, hh * 0.27); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x0 + w / 2, y); ctx.restore();
+}
+const withoutCtx = a => (a[0] && typeof a[0].beginPath === 'function' ? a.slice(1) : a);
+// h.heights(items, o): things or levels as upright columns on one shared baseline, at their true ratio (the largest value is maxH px tall,
+// the others value / largest of it), each with its name tag under the baseline and its number tag at its top; a water column's top waves.
+// items: [{name, value, unit, color (palette name or hex), water: true, label (the number tag's text; default value + unit), k}], 1 to 4.
+// o: {x0 140, x1 940 (the columns share this span), base 1250 (the baseline's y), maxH 640, k 1 (0 to 1: how far the columns have grown),
+// lt (seconds, for the waves), nameK, numK (seconds since the tags appeared; missing = shown, negative = hidden)}. Returns {x0, x1, y0, y1, columns: [{x0, x1, y0, y1}]}.
+function heights(...args) {
+  const [items0, o0] = withoutCtx(args), o = o0 && typeof o0 === 'object' ? o0 : {}, items = (Array.isArray(items0) ? items0 : []).filter(it => it && Number.isFinite(+it.value) && +it.value > 0).slice(0, 4);
+  if (!items.length) { if (STRICT) throw new Error('h.heights(items, o): items needs 1 to 4 objects {name, value, unit, color} with a value above 0'); return null; }
+  const x0 = o.x0 ?? 140, x1 = o.x1 ?? 940, base = o.base ?? 1250, maxH = o.maxH ?? 640, lt = +o.lt || 0, n = items.length, slot = (x1 - x0) / n, cw = Math.min(250, slot * 0.6), top = Math.max(...items.map(it => +it.value)), cols = [];
+  let box = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: base };
+  ctx.save(); ctx.setLineDash([]);
+  // the baseline: a dotted line in the style's measuring colour (it is the shared zero, not a floor)
+  if (KIT && KIT.measure) KIT.measure(ctx, x0 - 30, base, x1 + 30, base, { color: pal('accent', '#8d7eff'), lt, alpha: 0.55 }); else { ctx.strokeStyle = rgba('#ffffff', 0.5); ctx.lineWidth = 4; ctx.setLineDash([8, 14]); ctx.beginPath(); ctx.moveTo(x0 - 30, base); ctx.lineTo(x1 + 30, base); ctx.stroke(); ctx.setLineDash([]); }
+  items.forEach((it, i) => {
+    const cx = x0 + slot * (i + 0.5), k = clamp(it.k ?? o.k ?? 1), hh = +it.value / top * maxH * easeOut(k), cl = pal(it.color, '#2f7fe8'), lit = mix(cl, '#ffffff', 0.3), xa = cx - cw / 2, xb = cx + cw / 2, ya = base - hh, amp = it.water ? Math.min(9, hh * 0.1) : 0;
+    const topY = x => ya + (amp ? amp * Math.sin(x / 38 + lt * 2.4 + i) : 0), r = Math.min(26, cw * 0.18, hh / 2);
+    ctx.fillStyle = cl; ctx.beginPath(); ctx.moveTo(xa, base);
+    if (amp) { for (let x = xa; x <= xb; x += 6) ctx.lineTo(x, topY(x)); ctx.lineTo(xb, topY(xb)); } else { ctx.lineTo(xa, ya + r); ctx.quadraticCurveTo(xa, ya, xa + r, ya); ctx.lineTo(xb - r, ya); ctx.quadraticCurveTo(xb, ya, xb, ya + r); }
+    ctx.lineTo(xb, base); ctx.closePath(); ctx.fill();
+    ctx.save(); ctx.clip(); ctx.fillStyle = rgba(lit, 0.55); ctx.beginPath(); ctx.rect(cx + cw * 0.18, ya - 20, cw * 0.32, hh + 20); ctx.fill(); ctx.restore(); // the lit right side, one flat band
+    const u = { x0: xa, x1: xb, y0: ya - amp, y1: base }, tr = trackThing(`heights:${it.name || i}`, u, JSON.stringify([it.name, it.value])), col = { ...u }; if (tr) Object.defineProperty(col, '_track', { value: tr });
+    cols.push(col); box = { x0: Math.min(box.x0, xa), x1: Math.max(box.x1, xb), y0: Math.min(box.y0, ya - amp), y1: base };
+    const nameY = base + 70, numY = ya - 56 - amp;
+    if (it.name) { tagAt(String(it.name), cx, nameY, { color: it.color, k: it.nameK ?? o.nameK }); linkLabel([cx, nameY], [col]); }
+    const label = it.label ?? `${fmt(+it.value, { decimals: Number.isInteger(+it.value) ? 0 : Math.min(2, (String(+it.value).split('.')[1] || '').length) })}${it.unit ? ' ' + it.unit : ''}`; tagAt(String(label), cx, numY, { k: it.numK ?? o.numK }); linkLabel([cx, numY], [col]);
+  });
+  ctx.restore(); return { ...box, columns: cols };
+}
+// h.water(o): water seen from the side in a box: a waving surface (level 0 to 1 of the box's height) over a sea floor, waves that travel.
+// o: {x 80, y 760 (the box's top), w 920, h 520, level 0.6, floor: 'flat' | 'shelf' (deep, then a step up to a shallow shelf) | 'slope' (deep, then
+// rising to a coast at the right edge, land in the floor colour), color (water, palette name or hex, default '#2f7fe8'), floorColor ('#7c66d9'),
+// lt (seconds, for the ripples), waves: [{at 0 to 1 (its place across the box), size 0 to 1 (default 0.5), width 0.09}]}: move `at` in time to
+// send a wave in, and back again. Returns {x0, y0, x1, y1, surface(f), floor(f)} (f 0 to 1 across the box; the y of the surface and of the floor).
+function water(...args) {
+  const o0 = withoutCtx(args)[0], o = o0 && typeof o0 === 'object' ? o0 : {}, x0 = o.x ?? 80, y0 = o.y ?? 760, w = o.w ?? 920, hh = o.h ?? 520, lt = +o.lt || 0, level = clamp(o.level ?? 0.6), bot = y0 + hh;
+  const wc = pal(o.color, '#2f7fe8'), fc = pal(o.floorColor, '#7c66d9'), amp = 0.016 * hh, kind = ['flat', 'shelf', 'slope'].includes(o.floor) ? o.floor : 'flat', waves = (Array.isArray(o.waves) ? o.waves : []).filter(v => v && Number.isFinite(+v.at));
+  const floor = f => (kind === 'flat' ? bot - 0.12 * hh : kind === 'shelf' ? bot - 0.12 * hh - 0.34 * hh * clamp((f - 0.45) / 0.12) : bot - 0.12 * hh - 0.96 * hh * clamp((f - 0.3) / 0.7) ** 1.3);
+  const surface = f => { let y = y0 + hh * (1 - level) + amp * Math.sin(f * w / 120 + lt * 2.2) + 0.4 * amp * Math.sin(f * w / 55 - lt * 1.7); for (const v of waves) y -= (v.size ?? 0.5) * 0.14 * hh * Math.exp(-(((f - v.at) / (v.width ?? 0.09)) ** 2)); return y; };
+  const N = 100; ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, w, hh); ctx.clip();
+  const g = ctx.createLinearGradient(0, y0 + hh * (1 - level) - 0.1 * hh, 0, bot); g.addColorStop(0, mix(wc, '#ffffff', 0.35)); g.addColorStop(0.18, wc); g.addColorStop(1, mix(wc, '#000000', 0.25));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x0, bot); for (let i = 0; i <= N; i++) ctx.lineTo(x0 + w * i / N, surface(i / N)); ctx.lineTo(x0 + w, bot); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = fc; ctx.beginPath(); ctx.moveTo(x0, bot); for (let i = 0; i <= N; i++) ctx.lineTo(x0 + w * i / N, floor(i / N)); ctx.lineTo(x0 + w, bot); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  const u = { x0, x1: x0 + w, y0, y1: bot }, tr = trackThing('water', u, JSON.stringify([kind, level])), out = { ...u, surface: f => surface(clamp(f)), floor: f => floor(clamp(f)) }; if (tr) Object.defineProperty(out, '_track', { value: tr }); return out;
+}
 const HK = {
   W, H, clamp, lerp, easeOut, easeIn, easeInOut, easeBack, rng, rgba, mix, rr, poly, wrap, speedlines, burst, geo, geoDist, planet, landPath, coastPath, borderPath, countryPath, countryCentre, countryView, stick, graph, route, chart, tag, board, fmt, cache, photo, quote, note,
   asset: placeAsset, anchor: (who, x, y) => { ANCH[who] = [x, y]; if (TRACK) ((TRACK.anchors = TRACK.anchors || {})[who] = TRACK.anchors[who] || []).push([+x, +y]); },
@@ -989,6 +1051,7 @@ const HK = {
   get kit() { return KIT; }, get palette() { return KIT && KIT.palette; }, // M3 sometimes reaches the kit through h
 };
 // M3's function is called with arguments matched by parameter NAME when it uses the standard names, so a swapped order still works
+HK.heights = heights; HK.water = water; // kept out of the HK literal so the helpers added beside it merge cleanly
 const argsFor = (code, fname, std) => { const m = code.match(new RegExp(`function\\s+${fname}\\s*\\(([^)]*)\\)`)); if (!m || /[{[]/.test(m[1])) return std.join(', '); return m[1].split(',').map(s => s.split('=')[0].trim()).map((n, i) => (std.includes(n) ? n : std[i] || 'undefined')).join(', '); };
 // a shot that paints a big solid rectangle over the kit's room (seen: a flat grey wall over the office). A fill inside a clip paints
 // the clip's shape, not a rectangle (kit.body fills its square inside the body's disc), so it is not counted; a rectangle counts
