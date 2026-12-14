@@ -153,6 +153,19 @@ await test('h.heights: four ordinary names do not touch, and a ratio over 60 is 
   );
 });
 
+await test('h.heights: a second column that grows on its own later word passes, and its tags wait for it', async () => {
+  const code = draw(`h.heights([
+    {name: 'Open ocean', value: 1, unit: 'm', color: '#2f7fe8', k: h.easeOut((lt - 0.4) / 0.9), numK: lt - 1.5, nameK: lt - 0.7},
+    {name: 'Bay of Fundy', value: 11.7, unit: 'm', color: '#24b6d8', k: h.easeOut((lt - 3.2) / 0.9), numK: lt - 4.4, nameK: lt - 0.7}], {lt});`);
+  const r = await validateShot(stage, {
+    code,
+    dur: 8,
+    lines: line('The open ocean rises one metre. Then the bay rises eleven point seven metres.', 7),
+    ck: said,
+  });
+  assert.ok(r.ok, r.errors.join(' | '));
+});
+
 await test('h.water: a wave over a dry shelf draws no water on the land', async () => {
   const r = await validateShot(stage, {
     code: draw(`const dry = h.water({level: 0.2, floor: 'shelf', waves: [{at: 0.8, size: 1}]}), flat = h.water({level: 0.2, floor: 'shelf'});
@@ -201,7 +214,8 @@ await test('kurzgesagt.md: only round bodies in space keep the night side, and h
   );
   assert.ok(!/laid over every thing/.test(md), 'the night side is not laid over every thing');
   assert.ok(!/night side is on its LEFT/.test(md) || /Only a round body in space/.test(md));
-  assert.match(md, /shade \('night' or 'edge'/);
+  assert.match(md, /shade \('night' or 'none'/);
+  assert.doesNotMatch(md, /shade on its left edge|left-edge|'edge'/);
   assert.ok(md.includes('column | heights | water]'), 'both are in the VIEW list');
   for (const view of ['heights', 'water']) {
     assert.match(md, new RegExp(`- ${view} \\(`), `${view} has a views entry`);

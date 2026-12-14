@@ -1019,8 +1019,8 @@ function heights(...args) {
     const u = { x0: xa, x1: xb, y0: ya - amp, y1: base }, tr = trackThing(`heights:${it.name || i}`, u, JSON.stringify([it.name, it.value])), col = { ...u }; if (tr) Object.defineProperty(col, '_track', { value: tr });
     cols.push(col); box = { x0: Math.min(box.x0, xa), x1: Math.max(box.x1, xb), y0: Math.min(box.y0, ya - amp), y1: base };
     const nameY = base + 70 + (rows && i % 2 ? 84 : 0), numY = ya - 56 - amp, waiting = k < 0.05; // tags wait while the column has not started to grow
-    if (it.name) { tagAt(String(it.name), cx, nameY, { color: it.color, k: it.nameK ?? o.nameK ?? (waiting ? -1 : undefined) }); linkLabel([cx, nameY], [col]); }
-    const label = it.label ?? `${fmt(+it.value, { decimals: Number.isInteger(+it.value) ? 0 : Math.min(2, (String(+it.value).split('.')[1] || '').length) })}${it.unit ? ' ' + it.unit : ''}`; tagAt(String(label), cx, numY, { k: it.numK ?? o.numK ?? (waiting ? -1 : undefined) }); linkLabel([cx, numY], [col]);
+    if (it.name) { tagAt(String(it.name), cx, nameY, { color: it.color, k: waiting ? -1 : (it.nameK ?? o.nameK) }); linkLabel([cx, nameY], [col]); }
+    const label = it.label ?? `${fmt(+it.value, { decimals: Number.isInteger(+it.value) ? 0 : Math.min(2, (String(+it.value).split('.')[1] || '').length) })}${it.unit ? ' ' + it.unit : ''}`; tagAt(String(label), cx, numY, { k: waiting ? -1 : (it.numK ?? o.numK) }); linkLabel([cx, numY], [col]);
   });
   ctx.restore(); return { ...box, columns: cols };
 }
