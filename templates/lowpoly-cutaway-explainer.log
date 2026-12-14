@@ -54,3 +54,8 @@ Flaws seen -> fix:
 - Step 2 never called h.d3.set and got the engine's pink fallback backdrop; it passed glow as a number -> engine: a frame without a set is rejected; glow must be an object of part names.
 - The payoff label sat on the two-line header -> engine: labels stay below y 450.
 - Still open: no figure in the payoff (writer); colours 58 vs 254.
+
+## calmer pace, one why (2026-12-14, #167): text only, no run
+- Was: 6 to 9 shots, 3 to 5 steps, a new camera on every sentence (about 25 cuts a minute), 2.6 words a second, a tour of parts. Now: one question, one why, two or three steps that hand over with "so" or "but", one or two cameras a shot, 6 or 7 shots, 70 to 80 s, about 150 words at 2.1 words a second with real pauses; the loop (required now) answers in plain words.
+- The host, its pose on every sentence, the slice, the labels and the sets are unchanged.
+- One example script (how a pendulum clock knows a second), counted: 7 shots.
