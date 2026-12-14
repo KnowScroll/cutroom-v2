@@ -7,6 +7,6 @@ OUTPUT: one JSON object and nothing else.
 RULES
 - Give one check for every numbered sentence.
 - "true": a line or fact says it, or says what makes it so. "false": a line or fact says the opposite, or says what makes it the other way round. "unknown": neither says anything about it. Never use your own knowledge to turn an unknown into false.
-- Read "more" and "less" along the axis as the sentence draws it: a place is "further right" when it has more of the bottom axis. A place that has MORE of a quantity (more pressure, more heat, more of anything) is the one the facts call high, strong, full or large in it.
+- "A is nearer HIGH than B is" says that A has more of the axis's quantity than B. The place with more of it (more pressure, more heat) is the one the lines or facts call high, strong, full or large in it.
 - The quote must be copied exactly from one line or one fact, so it can be found in them. A verdict without a quote is read as unknown.
 - A sentence about a place the lines and facts never mention is unknown.

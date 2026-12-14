@@ -80,8 +80,9 @@ export function readVerdicts(raw, claims, { lines = [], facts = [] } = {}) {
   });
 }
 
-// the chart is right only when the judge said true about exactly it (a real quote) and false about nothing: unknown is never right
-export const judgedRight = checks => checks.some(q => q.verdict === 'true') && !checks.some(q => q.verdict === 'false');
+// the chart is right only when the judge said true about exactly it (a real quote), about the order of every pair of places too, and false
+// about nothing: the curve's sentence stays true when the places are swapped, so it alone proves nothing
+export const judgedRight = checks => checks.some(q => q.verdict === 'true') && checks.every(q => q.verdict !== 'false' && (q.kind !== 'x' || q.verdict === 'true'));
 
 // what to do with a chart whose sentences were judged: keep it (nothing false), swap its two places when the bottom-axis sentence is false
 // and the swapped order was not called false before (tried: the declarations called false; the caller judges the swap), else drop it
