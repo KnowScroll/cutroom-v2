@@ -81,7 +81,7 @@ Where this differs from the rules above, this wins.
   7. answer: the hook's picture again, the finished, alive build while the camera pulls back; no title, no panel. Lines: the answer to the question in plain words.
 - Numbers on screen: a panel shows the one real number its line says, with its unit, at most one a shot; a line without a number has PANEL none. Written the way people read them (146 m, 2.5 t, 1,200 yrs, 1931). Every number must be real and come from the REFERENCE; if a value is not known, leave it out.
 - Titles and panels: titles are the real part names, lowercase, in the narration's words, at most 16 characters ("[n]. [part]"); panels at most 12 characters. Never a colour or material name as a title.
-- Each shot "idea" starts with exact lines the animator copies: "TITLE: [text]", "PANEL: [text or none]" , the finish also "PAYOFF: [word.]", and for build shots "BUILD: parts [n], since line [i or none], dur [seconds], lit [0 or 1], cut [0 or 1], slam [yes or no]", then the camera and what moves on each line.
+- Each shot "idea" starts with exact lines the animator copies: "TITLE: [text]", "PANEL: [text or none]", the finish also "PAYOFF: [word.]", and for build shots "BUILD: parts [n], since line [i or none], dur [seconds], lit [0 or 1], cut [0 or 1], slam [yes or no]", then the camera and what moves on each line.
 - Lines: one narrator (speaker "narrator"; a friendly young American man, warm and unhurried). Two to four short sentences a shot, at most 14 words each, everyday words, one name per thing; numbers written as words. Say the subject's exact name in line 1. Each fact is said once.
 
 Example script: copy its pace and shape, with your own subject. 75 s, 7 shots, about 145 words:
