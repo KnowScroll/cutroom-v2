@@ -1,0 +1,94 @@
+{
+  "idea": "Explain that haemoglobin changes shape with local conditions, allowing it to load four oxygen molecules in the lungs and release oxygen in active tissue.",
+  "takeaway": "Haemoglobin adjusts its oxygen affinity to its surroundings: it binds readily in oxygen-rich lungs and releases readily in active tissue where carbon dioxide and acidity increase.",
+  "why": "The first oxygen binding changes haemoglobin into a relaxed shape that helps the other three bind, while carbon dioxide and lower oxygen shift it toward a lower-oxygen-affinity shape that promotes release.",
+  "question": "How does haemoglobin catch oxygen in the lungs, release it in active tissue, and change its behaviour as conditions shift?",
+  "answer": "Haemoglobin carries four oxygen molecules: the first binds in the lungs and changes haemoglobin into a relaxed shape that makes the next three easier to bind, while carbon dioxide and acidity in active tissue shift haemoglobin toward a lower-oxygen-affinity shape so it releases oxygen.",
+  "shots": [
+    {
+      "beat": "question",
+      "point": "Open inside a red blood cell in the lungs, where haemoglobin must catch oxygen, then travel to active tissue and let it go.",
+      "facts": ["claim-e8eaf609dcada8f1732366918dcf76b77b784be5"],
+      "link": "hook",
+      "device": "statement",
+      "hold": 0
+    },
+    {
+      "beat": "puzzle",
+      "point": "Show the opposing demands: four oxygen molecules must be held in the lungs but released in active tissue as conditions change.",
+      "facts": ["claim-0eca8b9bd4d3d551076866393db2e4e668110201"],
+      "link": "but: one molecule must bind four oxygens in the lungs and release them in active tissue",
+      "device": "compare",
+      "hold": 0
+    },
+    {
+      "beat": "show",
+      "point": "In the lungs, high oxygen partial pressure allows the first oxygen molecule to bind to haemoglobin.",
+      "facts": ["claim-0eca8b9bd4d3d551076866393db2e4e668110201"],
+      "link": "so: the abundant oxygen in the lungs triggers the first binding step",
+      "device": "process",
+      "hold": 0
+    },
+    {
+      "beat": "why",
+      "point": "The first oxygen changes haemoglobin from an unbound shape into a relaxed shape whose other three binding places are easier to fill.",
+      "facts": ["claim-795a8b6e5ad99eebb8711ce825d54035ed6fceb5"],
+      "link": "because: binding the first oxygen induces a shape change that helps the next three bind",
+      "device": "before-after",
+      "hold": 0
+    },
+    {
+      "beat": "so",
+      "point": "The other three oxygen molecules bind, allowing one haemoglobin molecule to carry four oxygen molecules.",
+      "facts": ["claim-795a8b6e5ad99eebb8711ce825d54035ed6fceb5"],
+      "link": "so: the relaxed shape lets haemoglobin finish loading all four binding places",
+      "device": "process",
+      "hold": 0
+    },
+    {
+      "beat": "show",
+      "point": "In active tissue, oxygen partial pressure is lower while carbon dioxide is present and dissolves, lowering blood pH and changing haemoglobin's shape.",
+      "facts": ["claim-2ce328320de000bc3d43fe604633aca78308ead5"],
+      "link": "but: active tissue has less oxygen and more carbon dioxide than the lungs",
+      "device": "compare",
+      "hold": 0
+    },
+    {
+      "beat": "why",
+      "point": "The carbon dioxide-driven change lowers haemoglobin's affinity for oxygen, while losing the first oxygen and binding carbon dioxide shifts it further toward oxygen release.",
+      "facts": ["claim-2ce328320de000bc3d43fe604633aca78308ead5"],
+      "link": "because: carbon dioxide and acidity reshape haemoglobin, reducing its grip on oxygen",
+      "device": "before-after",
+      "hold": 0
+    },
+    {
+      "beat": "so",
+      "point": "With oxygen affinity reduced, haemoglobin releases its remaining oxygen, and active tissue absorbs it.",
+      "facts": ["claim-afa17589d3a1b12f43c34d9c090d9f136a964c5c"],
+      "link": "so: the shifted shape lets haemoglobin unload oxygen where it is needed",
+      "device": "process",
+      "hold": 0
+    },
+    {
+      "beat": "picture",
+      "point": "One graph connects the sequence by showing haemoglobin approaching full saturation at high oxygen partial pressure and unloading as oxygen partial pressure falls in active tissue.",
+      "facts": ["claim-0e95cac03b1fede4e27779e83dac1a41ceeee189"],
+      "link": "so: the two stages of the journey appear together on the oxygen–haemoglobin curve",
+      "device": "graph",
+      "hold": 0
+    },
+    {
+      "beat": "answer",
+      "point": "Return to the red blood cell and show that haemoglobin is not fixed: binding the first oxygen loads the other three in the lungs, while carbon dioxide and acidity shift it to release oxygen in active tissue.",
+      "facts": [
+        "claim-795a8b6e5ad99eebb8711ce825d54035ed6fceb5",
+        "claim-2ce328320de000bc3d43fe604633aca78308ead5"
+      ],
+      "link": "so: the opening red blood cell now shows the complete change in haemoglobin's behaviour",
+      "device": "reveal",
+      "hold": 1.5
+    }
+  ],
+  "payoff_shot": 10,
+  "callback": "The answer returns to the red blood cell from the opening and resolves its changing shape into a simple rule: bind and relax in the lungs, shift and release in active tissue."
+}

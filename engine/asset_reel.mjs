@@ -15,12 +15,14 @@ import { resolveLlm, mergeUsage, llmBody, llmHeaders, llmUsd, llmHttpError } fro
 import { report } from './cost_report.mjs';
 import { saveStills } from './stills.mjs';
 import { pathToFileURL } from 'node:url';
+import { baseFor, promptFor } from './prompt_example.mjs';
 import { HERE, VAR, TEMPLATE_DIR, SR, log, sha1, clamp, slugify, stamp, run, pool, withRetry, loadKeys, decodeMono, trimSilence, renderVideo, addSfx, writeWavStereo, extractJson, extractCode, launchStage, BANNED } from './lib.mjs';
 import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, voiceRate, recordRate, voiceCheck, wordTimes, MUSIC_FEELS, pickMusic, mixReel } from './audio.mjs';
-import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, rateMoved, lineNoteErrors } from './writer.mjs';
+import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, wordCap, rateMoved, lineNoteErrors } from './writer.mjs';
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
-import { orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows } from './plan_checks.mjs';
+import { orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
+import { missingFields, planStart, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
 
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
 const argv = process.argv.slice(2), flag = k => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
@@ -43,7 +45,7 @@ const wpsOf = p => voiceRate(VM, normVoice(VM, p?.cast?.narrator?.voice, true)),
 // line (0.22 s, or its gap_before), its silent hold; the timeline uses the same times (writer.mjs shotTimes)
 const pads = () => padding(TPL ? checks() : {});
 const padOf = shots => silenceOf(shots, pads());
-const budgetGuess = () => Math.floor((seconds - padOf(Array(7).fill({}))) * WPS); // first guess, assuming 7 one-line shots
+const budgetGuess = () => Math.min(Math.floor((seconds - padOf(Array(7).fill({}))) * WPS), wordCap(seconds, TPL ? checks() : {})); // first guess, assuming 7 one-line shots
 const base = path.resolve(flag('--out') || path.join(VAR, 'runs', `${slugify(brief)}-${stamp()}`));
 const T0 = performance.now(), calls = [], KEY = loadKeys();
 // the language model: one setting for the engine and the harness (engine/llm.mjs); a missing key or an unpriced model stops the run before any call
@@ -52,7 +54,7 @@ const LLM_KEY = LLM.service === 'minimax' ? KEY.minimax : KEY.openrouter;
 if (!LLM_KEY) { console.error(`FAILED: missing ${LLM.keyName} (the language model is ${LLM.model})`); process.exit(1); }
 const SFX = ['pop', 'whoosh', 'boom', 'knock', 'splash', 'thunder', 'zap'];
 const read = f => fs.readFileSync(path.join(HERE, f), 'utf8');
-const prompt = step => read(`engine/prompts/${step}.txt`); // the M3 system prompt of each step
+const prompt = step => promptFor(step, read(`engine/prompts/${step}.txt`), TPL && ADDS()); // the M3 system prompt of each step, agreeing with the template (prompt_example.mjs)
 
 // ---------- templates ----------
 const TDIR = TEMPLATE_DIR, SECTIONS = ['about', 'look', 'motion', 'story', 'plan', 'sound', 'assets', 'shots', 'director'];
@@ -63,7 +65,7 @@ let TPL = null; // { name, base, own }
 const tplFile = ref => /\.md$/i.test(ref) ? path.resolve(ref) : path.join(TDIR, `${ref}.md`);
 const useTemplate = ref => { TPL = { ref, name: path.basename(ref).replace(/\.md$/i, ''), base: parseMd(path.join(TDIR, '_base.md')), own: parseMd(tplFile(ref)) }; };
 // the guide for one step: the named sections, base rules first, then this kind of reel's rules
-const guide = (...keys) => `REEL TEMPLATE "${TPL.name}". Follow these directions exactly; they override any general habit.\n\n` + keys.map(k => { const t = [TPL.base[k], TPL.own[k]].filter(Boolean).join('\n\n'); return t ? `## ${k.toUpperCase()}\n${t}` : ''; }).filter(Boolean).join('\n\n');
+const guide = (...keys) => `REEL TEMPLATE "${TPL.name}". Follow these directions exactly; they override any general habit.\n\n` + keys.map(k => { const base = baseFor(k, TPL.base[k], ADDS()), t = [EXPLAIN('charts') && base ? withoutGraph(base) : base, TPL.own[k]].filter(Boolean).join('\n\n'); return t ? `## ${k.toUpperCase()}\n${t}` : ''; }).filter(Boolean).join('\n\n');
 async function pickTemplate() {
   const names = templateNames(), want = flag('--template');
   if (want && /\.md$/i.test(want)) { if (!fs.existsSync(want)) throw new Error(`no template file ${want}`); return want; }
@@ -89,6 +91,13 @@ const NOOP_ASSET = 'function drawAsset(ctx, p, h, kit) {}';
 // Commons and picked by M3 looking at the candidates, engine/photos.mjs) and quotes copied from the reference; shots pin them in
 // with h.photo / h.quote, each with its credit or source line, and add footnotes with h.note
 const PHOTOMODE = () => /^commons$/i.test(checks().photos || '');
+// "journey: strip" and "charts: explained" in a template's checks: the plan declares the Reel's stops and its charts (plan_checks.mjs),
+// the stage draws their words itself (stage_asset.html journeyStrip, h.chart) and checks that nothing covers them
+const EXPLAIN = k => ({ journey: 'strip', charts: 'explained' })[k] === String(checks()[k] || '').toLowerCase();
+const EXPLAINS = () => EXPLAIN('journey') || EXPLAIN('charts');
+// "drawing: ink": the ready drawing of engine/ink.js, in every page of the run and in the render (tl.ink)
+const INK = () => checks().drawing === 'ink';
+const ADDS = () => ({ onewhy: String(checks().story || '').toLowerCase() === 'one why', journey: EXPLAIN('journey'), charts: EXPLAIN('charts'), view: !!checks()['close hero width'], ink: INK() });
 const list = s => (s ? s.split(',').map(x => x.trim().toLowerCase()).filter(Boolean) : []);
 
 // ---------- reference: real facts from Wikipedia, so plan and director do not rely on M3's memory ----------
@@ -212,6 +221,13 @@ function checkProduction(p, story) {
   });
   // a carried label is on screen at the cut, so the shot's lines must say it ("labels: from narration" decides the same in the shot step)
   if (!D3MODE() && checks().labels === 'from narration') E.push(...carryLabelErrors(p.shots.map((q, i) => ({ lines: story.shots[i]?.lines, carry: q?.carry }))));
+  const said = story.shots.flatMap(q => q.lines.map(l => l.text));
+  if (EXPLAINS()) E.push(...roleErrors(p.style.palette));
+  // what repairPlan could not mend is asked for once, then settled (settlePlan): neither the strip, a chart nor a view ends a run
+  const ask = list => list.map(e => Object.assign(new String(e), { soft: true }));
+  if (EXPLAIN('journey')) E.push(...ask(journeyErrors(p, said)), ...ask(carriedHeroErrors(p, range(checks()['hero width']))));
+  if (checks()['close hero width']) E.push(...ask(viewErrors(p)));
+  if (EXPLAIN('charts')) E.push(...ask(chartErrors(p.shots, { lines: said, facts: (story.facts || []).map(f => f.text), max: +checks()['charts at most'] || 2 })));
   for (const [id, c] of Object.entries(p.cast || {})) if (c?.asset && !ids.has(c.asset)) E.push(`cast "${id}" is shown by unknown asset "${c.asset}"`);
   E.push(...subjectErrors(p, brief, { d3: D3MODE(), supplied: SUPPLIED && !SUPPLIED.research ? SUPPLIED.facts : null }));
   if (PHOTOMODE()) E.push(...evidenceErrors(p, story));
@@ -310,24 +326,29 @@ const writer = () => createWriter({ brief, seconds, budget: budgetGuess(), m3, p
 async function productionPlan(story) {
   const script = story.shots.map((s, i) => ({ shot: i + 1, beat: s.beat, point: s.point, device: s.device, link: s.link, lines: s.lines.map((l, k) => `${k}. ${l.who}: ${l.text}`), cue: s.cue, see: s.see, ...(s.hold ? { hold_s: s.hold } : {}) }));
   const facts = (story.facts || []).map(f => `${f.id}: ${f.text}`).join('\n'), speakers = Object.keys(story.cast || {}).filter(k => k !== 'narrator');
-  const messages = [{ role: 'user', content: `Brief: ${brief}\nTitle: ${story.title}${story.question ? `\nThe question the reel answers: ${story.question}\nThe answer: ${story.answer}` : ''}\nSpeakers besides the narrator: ${speakers.join(', ') || 'none'}\n\nSCRIPT (final; line numbers are the line indexes for sfx)\n${JSON.stringify(script, null, 1)}${facts ? `\n\nFACT SHEET\n${facts}` : ''}\n\nReturn only the JSON object.` }];
+  const messages = [{ role: 'user', content: `Brief: ${brief}\nTitle: ${story.title}${story.question ? `\nThe question the reel answers: ${story.question}\nThe answer: ${story.answer}` : ''}\nSpeakers besides the narrator: ${speakers.join(', ') || 'none'}\n\nSCRIPT (final; line numbers are the line indexes for sfx)\n${JSON.stringify(script, null, 1)}${facts ? `\n\nFACT SHEET\n${facts}` : ''}${planStart(story.shots, { journey: EXPLAIN('journey'), view: !!checks()['close hero width'], charts: EXPLAIN('charts') })}\n\nReturn only the JSON object.` }];
+  const fixes = { ink: INK(), journey: EXPLAIN('journey'), charts: EXPLAIN('charts'), view: !!checks()['close hero width'], labels: checks().labels === 'from narration', checks: checks(), story: story.shots, said: story.shots.flatMap(q => q.lines.map(l => l.text)), facts: (story.facts || []).map(f => f.text), max: +checks()['charts at most'] || 2 };
+  const mends = fixes.journey || fixes.charts || fixes.view; let kept = null, asked = 0, wanted = false;
+  const settle = p => { for (const l of settlePlan(p, fixes)) log(`plan settled: ${l}`); return mergePlan(story, p); };
   for (let a = 1; a <= 4; a++) {
-    const text = await m3(`plan#${a}`, `${prompt('plan')}${D3MODE() ? `\n\n${prompt(LPMODE() ? 'plan3dlp' : 'plan3d')}` : ''}${PHOTOMODE() ? `\n\n${prompt('planphotos')}` : ''}\n\n${guide('about', 'look', 'motion', 'plan', 'sound', 'assets', 'shots')}${refBlock()}`, messages);
-    let p, E, plan = null; try { p = extractJson(text); E = checkProduction(p, story); } catch (e) { E = [e.message]; }
+    const text = await m3(`plan#${a}`, `${prompt('plan')}${D3MODE() ? `\n\n${prompt(LPMODE() ? 'plan3dlp' : 'plan3d')}` : ''}${PHOTOMODE() ? `\n\n${prompt('planphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('planexplain')}` : ''}\n\n${guide('about', 'look', 'motion', 'plan', 'sound', 'assets', 'shots')}${refBlock()}`, messages);
+    let p, E, plan = null; try { p = extractJson(text); const gone = mends && !wanted ? missingFields(p, story.shots, fixes) : []; if (mends) for (const l of repairPlan(p, story.shots, fixes)) log(`plan repaired: ${l}`); E = checkProduction(p, story); if (gone.length) { wanted = true; E.push(...gone.map(e => Object.assign(new String(e), { soft: true }))); } } catch (e) { E = [e.message]; }
     if (!E.length) { plan = mergePlan(story, p); if (checks().places === 'wikipedia') E = await placeErrors(plan); }
     if (!E.length) return plan;
+    if (p && E.every(e => e.soft)) { kept = p; if (++asked > 1) { log(`plan: asked once already: ${E.slice(0, 4).join('; ')}`); break; } }
     log(`plan rejected: ${E.slice(0, 4).join('; ')}`);
     messages.push({ role: 'assistant', content: text || '(empty)' }, { role: 'user', content: `Fix these problems and return the complete JSON:\n- ${E.join('\n- ')}` });
   }
+  if (kept) return settle(kept);
   throw new Error('no usable plan');
 }
 // the shots keep the script's line objects (the voice may already be attaching its clips to them)
 function mergePlan(story, p) {
   const voices = castVoices(VM, story.cast), cast = Object.fromEntries(Object.keys(story.cast).map(id => [id, { voice: voices[id], asset: id === 'narrator' ? null : (p.cast?.[id]?.asset || null) }]));
   const shots = story.shots.map((s, i) => { const q = p.shots[i]; return { ...s, idea: q.idea, background: q.background, uses: q.uses || [], sfx: (q.sfx || []).filter(f => SFX.includes(f.kind) && Number.isInteger(f.line) && f.line < s.lines.length),
-    ...(q.demo ? { demo: q.demo } : {}), ...(!D3MODE() && i < p.shots.length - 1 && q.carry?.length ? { carry: q.carry } : {}) }; });
+    ...(EXPLAIN('journey') ? { stop: q.stop, ...(q.moved ? { moved: q.moved } : {}) } : {}), ...(checks()['close hero width'] && q.view ? { view: q.view } : {}), ...(EXPLAIN('charts') && q.chart ? { chart: q.chart } : {}), ...(q.demo ? { demo: q.demo } : {}), ...(!D3MODE() && i < p.shots.length - 1 && q.carry?.length ? { carry: q.carry } : {}) }; });
   const evidence = PHOTOMODE() ? { photos: (p.photos || []).map(x => ({ id: x.id, shot: +x.shot, shows: x.shows, search: x.search, also: x.also, label: x.label })), quotes: (p.quotes || []).map(q => ({ id: q.id, shot: +q.shot, text: q.text, mark: q.mark, source: q.source })) } : {};
-  return { title: story.title, music: story.music, ...(story.question ? { story: { question: story.question, answer: story.answer, payoff: story.payoff, facts: story.facts } } : {}), subject: p.subject, style: p.style, cast, assets: p.assets, shots, ...evidence };
+  return { title: story.title, music: story.music, ...(story.question ? { story: { question: story.question, answer: story.answer, payoff: story.payoff, facts: story.facts } } : {}), ...(EXPLAIN('journey') ? { journey: p.journey } : {}), subject: p.subject, style: p.style, cast, assets: p.assets, shots, ...evidence };
 }
 const planJson = plan => JSON.stringify(plan, (k, v) => (k === '_clip' ? undefined : v), 2);
 
@@ -433,10 +454,10 @@ function timeline(plan) {
       const c = l._clip, lt = st.lines[i].start;
       return { who: l.who, text: l.text, start: +lt.toFixed(3), end: +(lt + c.dur).toFixed(3), env: c.env, ...(c.words ? { words: c.words.map(([w, a, b]) => ({ w, start: +(lt + a).toFixed(3), end: +(lt + b).toFixed(3) })) } : {}) };
     });
-    const o = { start: +t.toFixed(3), dur: +st.dur.toFixed(3), lines, code: s.code, background: s.background, ...(s.cue?.word ? { cue: s.cue.word } : {}) }; t += o.dur; return o;
+    const o = { start: +t.toFixed(3), dur: +st.dur.toFixed(3), lines, code: s.code, background: s.background, ...(s.cue?.word ? { cue: s.cue.word } : {}), ...(s.stop != null ? { stop: s.stop } : {}), ...(s.chart ? { chart: s.chart } : {}) }; t += o.dur; return o;
   });
   // "host zoom: 0.03" in a template's checks: the host's slow push-in over each shot (stage_asset.html render; off by default)
-  return { W: 1080, H: 1920, fps: 30, total: +t.toFixed(3), pixel: +checks()['pixel grid'] || 0, captions: checks().captions || '', zoom: +checks()['host zoom'] || 0, kit: plan.kit, assets: plan.assets.map(a => ({ id: a.id, w: a.w, h: a.h, code: a.code, poses: a.poses ? a.poses.map(p => p.name) : null })), shots, ...(D3MODE() ? { d3: d3Data(plan) } : {}), ...(PHOTOMODE() ? { photos: photoData(plan), quotes: plan.quotes || [] } : {}) };
+  return { W: 1080, H: 1920, fps: 30, total: +t.toFixed(3), pixel: +checks()['pixel grid'] || 0, captions: checks().captions || '', ...(checks()['caption plate'] === 'on' ? { plate: true } : {}), ...(INK() ? { ink: true } : {}), zoom: +checks()['host zoom'] || 0, ...(plan.journey ? { journey: plan.journey } : {}), kit: plan.kit, assets: plan.assets.map(a => ({ id: a.id, w: a.w, h: a.h, code: a.code, poses: a.poses ? a.poses.map(p => p.name) : null })), shots, ...(D3MODE() ? { d3: d3Data(plan) } : {}), ...(PHOTOMODE() ? { photos: photoData(plan), quotes: plan.quotes || [] } : {}) };
 }
 // the found photos as JPEG bytes for the stage (it never touches the network), read once
 const PHOTO_B64 = {};
@@ -635,11 +656,12 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
   const page = await stage.newPage(), s = plan.shots[i], sh = tl.shots[i];
   try {
     if (PHOTOMODE() && tl.photos?.length) await page.evaluate(p => window.loadPhotos(p), tl.photos);
-    const ck = checks(), hero = NOASSETS ? { id: null } : plan.assets[0];
+    const ck = checks(), own = shotChecks(ck, s), strip = EXPLAIN('journey') && plan.journey?.length > 1, hero = NOASSETS ? { id: null } : plan.assets[0];
     const heroBox = hero.code && !D3MODE() ? (await page.evaluate((code, spec, kit) => window.validateAsset(code, spec, kit).box, hero.code, hero, plan.kit)) : null;
     // "subject size: off": shots may hold a quote, a map or a number instead of an asset (documentary reels), so no subject size or opening rule
     // "numbers: said": every number on screen is one the shot's lines say (stage_asset.html validateShot)
-    const sc = { hero: ck['subject size'] === 'off' ? null : hero.id, heroBox, acting: +ck['acting beat'] || 0, heroSize: range(ck['hero size']), heroWidth: range(ck['hero width']), heroCentreY: range(ck['hero centre y']), labels: ck.labels || null, uses: s.uses || [], scenery: plan.assets.filter(a => a.kind === 'scenery').map(a => a.id), carryIn: plan.shots[i - 1]?.carry || [], carryOut: s.carry || [], carryHold: +s.hold || 0, numbers: ck.numbers || null };
+    const sc = { hero: ck['subject size'] === 'off' ? null : hero.id, heroBox, acting: +ck['acting beat'] || 0, heroSize: range(ck['hero size']), heroWidth: range(own['hero width']), heroCentreY: range(own['hero centre y']), labels: ck.labels || null, uses: s.uses || [], scenery: plan.assets.filter(a => a.kind === 'scenery').map(a => a.id), carryIn: plan.shots[i - 1]?.carry || [], carryOut: s.carry || [], carryHold: +s.hold || 0, numbers: ck.numbers || null };
+    if (strip) sc.journey = true; if (EXPLAIN('charts')) sc.charts = true;
     // the hero carried out at a place outside its payoff band: validateShot judges the centre before the move (centre first, carry last)
     const heroOut = sc.heroCentreY && heroCarryOut(s.carry, hero.id), outCy = heroOut && heroOut.y + (heroBox ? heroBox.oy * hero.h * heroOut.scale : 0);
     const carryNote = heroOut && (outCy < sc.heroCentreY[0] - 20 || outCy > sc.heroCentreY[1] + 20) ? `. ${centreFirstNote(sh.dur, s.hold, sc.heroCentreY).text}` : '';
@@ -666,13 +688,13 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
     const evidence = !PHOTOMODE() ? '' : `\nReference articles (the only sources to name in h.note, as 'Wikipedia: <title>'): ${JSON.stringify([...new Set([...String(REF).matchAll(/^### (.+?)(?: \(passages about:.*\))?$/gm)].map(m => m[1].trim()))])}\nReal photos of this reel (h.photo draws one with its credit line): ${JSON.stringify((plan.pics || []).map(p => ({ id: p.id, shows: p.label || p.shows, aspect_w_over_h: +(p.w / p.h).toFixed(2), planned_for_shot: p.shot })))}\nReference quotes (h.quote draws one with its source line): ${JSON.stringify((plan.quotes || []).map(q => ({ id: q.id, underlined: q.mark, planned_for_shot: q.shot })))}${(plan.photos || []).filter(p => p.shot === i + 1 && !(plan.pics || []).some(x => x.id === p.id)).map(p => `\nNo real photo was found for "${p.id}" (${p.shows}): leave its h.photo out and draw that thing yourself in the drawing style.`).join('')}`;
     const cast = Object.fromEntries(Object.entries(plan.cast).filter(([k]) => k !== 'narrator').map(([k, v]) => [k, v.asset]));
     const user = D3MODE() ? `Art style: ${plan.style.name}: ${plan.style.description}\n\n${LPMODE() ? kitApiLp(plan) : kitApi3d(plan)}\n\nShot ${i + 1} of ${plan.shots.length}. Storyboard: ${s.idea}${shotStory(s, plan.shots[i - 1])}\n${LPMODE() ? 'Set' : 'Room'}: "${s.background}"\nShot length: ${sh.dur.toFixed(2)} s\nLines (sh.lines): ${JSON.stringify(sh.lines.map(({ who, text, start, end }) => ({ who, text, start, end })))}\n${LPMODE() ? `Sentences of the narration with their times (h.d3.sentences() returns these): ${JSON.stringify(sentencesOfShot(sh))}\nThe host (h.d3.actor id) and the subjects (h.d3.thing ids) with the inside parts h.d3.label can name: ${JSON.stringify(cast3d(plan))}` : `Cast (h.d3.actor ids with their roles) and the story's own prop (an extra h.d3.thing id): ${JSON.stringify(cast3d(plan))}`}${notes ? `\n\nThe director reviewed this shot and asks:\n${notes}\n\nCurrent code:\n\`\`\`js\n${s.code}\n\`\`\`` : ''}\n\nWrite draw.`
-      : `Art style: ${plan.style.name}: ${plan.style.description}\n\n${kitApi(plan)}\n\nShot ${i + 1} of ${plan.shots.length}. Storyboard: ${s.idea}${shotStory(s, plan.shots[i - 1], carryNote)}\nBackground: "${s.background}"\nShot length: ${sh.dur.toFixed(2)} s\nLines (sh.lines): ${JSON.stringify(sh.lines.map(({ who, text, start, end }) => ({ who, text, start, end })))}\n${NOASSETS
+      : `Art style: ${plan.style.name}: ${plan.style.description}\n\n${kitApi(plan)}\n\nShot ${i + 1} of ${plan.shots.length}. Storyboard: ${s.idea}${shotStory(s, plan.shots[i - 1], carryNote)}\nBackground: "${s.background}"${s.moved ? ` (the storyboard was written for "${s.moved}", and the shot now happens here: where it names or describes that place, show "${s.background}" instead)` : ''}${s.view && ck['close hero width'] ? `\nView: ${s.view}${s.view === 'close' ? ` (the hero ${range(ck['close hero width']).map(v => Math.round(v * 1080)).join(' to ')} px wide, the part that matters in the middle of the picture)` : ''}` : ''}${sh.chart ? `\nThis shot's chart (sh.chart; h.chart draws it with all its words): ${JSON.stringify(sh.chart)}` : ''}\nShot length: ${sh.dur.toFixed(2)} s\nLines (sh.lines): ${JSON.stringify(sh.lines.map(({ who, text, start, end }) => ({ who, text, start, end })))}\n${NOASSETS
       ? `NO ASSETS IN THIS REEL: h.asset is not available. Draw every character and object yourself with canvas code in this shot, in the art style, following these design notes exactly so they look the same in every shot (same shapes, proportions, colours, outline and face). Where the directions mention an asset or its params, draw that thing yourself in that state, and act the characters with your own drawing (pose, expression, gestures). Speakers and the design that represents each: ${JSON.stringify(cast)}\nDesign notes: ${JSON.stringify(assetCatalog(plan).map(({ id, kind, description, box, params }) => ({ id, kind, description, size: box, states: params.map(p => `${p.name}: ${p.description}`) })))}`
       : `Speakers and the asset that represents each: ${JSON.stringify(cast)}\nAssets (every one is yours to use; the storyboard shows ${JSON.stringify(s.uses || [])} in this shot, and each of those must be visible): ${JSON.stringify(assetCatalog(plan))}`}${evidence}${notes ? `\n\nThe director reviewed this shot and asks:\n${notes}\n\nCurrent code:\n\`\`\`js\n${s.code}\n\`\`\`` : ''}\n\nWrite draw.`;
     const craft = LPMODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: is the subject big and clearly the real thing, does the slice open it where the line explains it and does the one label point at the right part, is the host beside it (never inside it) in a pose that fits the sentence, is the header readable?' : D3MODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: does everyone stand where a person could stand, face whom they deal with, does each camera setup show the right person clearly, do the expressions match the lines, do the insert panels read? Fix staging with positions, facing, poses and camera types.' : 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge staging, hero size, depth, motion and payoff timing against the template directions and the storyboard.';
     // what must stay when the shot is drawn again simpler (make, try 3); 3D and low-poly reels keep the plain retry text (plan_checks mustStay)
-    const keep = mustStay({ s, i, prev: plan.shots[i - 1], notes, hero: sc.hero, scenery: sc.scenery, ck, carryNote, carried, speakers: sh.lines.map(l => l.who), mine, d3: D3MODE() });
-    const r = await make(`shot${i + 1}${notes ? '-rev' : ''}`, `${prompt(D3MODE() ? 'shot3d' : 'shot')}${PHOTOMODE() ? `\n\n${prompt('shotphotos')}` : ''}\n\n${guide('look', 'motion', 'shots')}`, user, validate, craft, s.code, keep);
+    const keep = mustStay({ s, i, prev: plan.shots[i - 1], notes, hero: sc.hero, scenery: sc.scenery, ck: own, strip, carryNote, carried, speakers: sh.lines.map(l => l.who), mine, d3: D3MODE() });
+    const r = await make(`shot${i + 1}${notes ? '-rev' : ''}`, `${EXPLAIN('charts') ? withoutGraph(prompt('shot')) : prompt(D3MODE() ? 'shot3d' : 'shot')}${PHOTOMODE() ? `\n\n${prompt('shotphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('shotexplain')}` : ''}\n\n${guide('look', 'motion', 'shots')}`, user, validate, craft, s.code, keep);
     if (r.code) s.code = r.code; else shotErrors[i] = r.errors;
   } finally { await page.close(); }
 }
@@ -750,7 +772,7 @@ async function applyNotes(plan, stage, notes, dir) {
     const nl = ls.map(l => ({ ...l, who: plan.cast[l?.who] ? l.who : byVoice[String(l?.who || '').toLowerCase()] })).filter(l => l?.text && plan.cast[l.who]).map(l => ({ who: l.who, text: l.text, ...(l.tone ? { tone: l.tone } : {}) }));
     if (!nl.length) { log(`director lines for shot ${k} ignored: no speaker is in the cast (${ls.map(l => l?.who).join(', ')})`); continue; }
     // the writer's line checks (engine/writer.mjs lineNoteErrors): a hard problem keeps the old lines, a soft one is logged
-    const errs = lineNoteErrors(plan.shots, +k - 1, nl, plan.story?.facts || null, Math.floor((seconds - padOf(plan.shots)) * wpsOf(plan)), brief), hard = errs.filter(e => !e.soft);
+    const errs = lineNoteErrors(plan.shots, +k - 1, nl, plan.story?.facts || null, Math.min(Math.floor((seconds - padOf(plan.shots)) * wpsOf(plan)), wordCap(seconds, checks())), brief), hard = errs.filter(e => !e.soft);
     if (hard.length) { log(`director lines for shot ${k} rejected: ${hard.join('; ')}; the old lines are kept`); continue; }
     if (errs.length) log(`director lines for shot ${k} taken with craft problems: ${errs.join('; ')}`);
     s.lines = nl; relined.add(+k);
@@ -778,6 +800,7 @@ async function applyNotes(plan, stage, notes, dir) {
 async function main() {
   log(`asset_reel (${LLM.model}${LLM.provider ? ` via ${LLM.provider}` : ''}, effort ${EFFORT}): "${brief.replace(/\s+/g, " ").slice(0, 140)}${brief.length > 140 ? "..." : ""}", ${seconds}s, ${rounds} director rounds`);
   const stage = await launchStage(STAGE + '?cpu'); // validation browser: CPU canvas (see stage_asset.html)
+  const open = stage.newPage; stage.newPage = async () => { const page = await open(); if (TPL && INK()) await page.evaluate(() => window.useInk()); return page; }; // the template is picked after the browser starts
   let plan;
   try {
     // a voice switch (the harness reruns the cut with the next voice when one is refused) leaves a script written to another speaking

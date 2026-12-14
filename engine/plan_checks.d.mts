@@ -78,6 +78,49 @@ export function orderErrors(errors: string[]): string[];
 export function simplerRequest(template: string, errors: string[], keep: string[]): string;
 
 
+export interface ChartAxis {
+  name?: string;
+  low?: string;
+  high?: string;
+  places?: { name?: string; at?: number }[];
+}
+export interface ChartLine {
+  name?: string;
+  shape?: string;
+  points?: number[][];
+  mid?: number;
+  colour?: string;
+}
+// one shot's chart as the plan declares it (template check "charts: explained"); h.chart draws it
+export interface Chart {
+  x?: ChartAxis;
+  y?: ChartAxis;
+  lines?: ChartLine[];
+  dot?: string;
+}
+// problems with the declared charts: an axis without a name or ends, lines without a legend, words nobody says and no fact states
+export function chartErrors(
+  shots: { idea?: string; chart?: Chart | undefined }[],
+  opts?: { lines?: string[]; facts?: string[]; max?: number },
+): string[];
+// problems with the journey strip: its stops, and each shot's stop number and background (template check "journey: strip")
+export function journeyErrors(
+  p: { journey?: string[]; shots: { stop?: unknown; background?: string }[] },
+  lines?: string[],
+): string[];
+// the palette names the strip, tags, boards and charts are coloured by, missing or not a hex colour
+/** "close hero width": every shot's `view` is wide, middle or close, and it changes. */
+export function viewErrors(plan: unknown): string[];
+export function roleErrors(palette: Record<string, string> | undefined): string[];
+// the hero carried over a cut smaller than the template's "hero width" allows
+export function carriedHeroErrors(
+  p: {
+    assets: { id: string; w: number; h: number }[];
+    shots: { chart?: Chart; carry?: { thing?: string; scale?: number }[] }[];
+  },
+  width: number[] | null,
+): string[];
+
 // the sentence a shot writer gets when the hero is carried out at a place outside its payoff band: centre first, carry last
 export function centreFirstNote(dur: number, hold?: number, band?: number[] | null): { t55: number; arrive: number; text: string };
 // the carry entry that puts the hero on screen largest (null when the shot carries it nowhere)
@@ -86,7 +129,7 @@ export function heroCarryOut(carry: unknown, id: string | null): { thing: string
 export function cannotRun(errors: string[]): boolean;
 // the lines of what a shot must keep when it is drawn again simpler; null for 3D and low-poly reels (they keep the plain retry text)
 export function mustStay(o: {
-  s: { cue?: { word?: string; show?: string }; uses?: string[]; carry?: unknown[]; demo?: { start?: string; end?: string } };
+  s: { beat?: string; chart?: unknown; view?: string; cue?: { word?: string; show?: string }; uses?: string[]; carry?: unknown[]; demo?: { start?: string; end?: string } };
   i: number;
   prev?: { carry?: unknown[] };
   notes?: string | null;
@@ -98,7 +141,16 @@ export function mustStay(o: {
   speakers?: string[];
   mine?: string[][];
   d3?: boolean;
+  /** the journey strip is drawn over this Reel */
+  strip?: boolean;
 }): string[] | null;
+/** The template's checks as they hold for one shot (chart, close view, puzzle). */
+export function shotChecks(
+  ck?: Record<string, string | undefined>,
+  s?: { beat?: string; chart?: unknown; view?: string },
+): Record<string, string | undefined>;
+/** A prompt without the h.graph lines. */
+export function withoutGraph(text: string): string;
 // the engine's words for a carry list
 export function carried(list: unknown[] | undefined): string;
 // true when the errors say the drawing draws nothing in its first state (it runs, so it is the last resort to ship)

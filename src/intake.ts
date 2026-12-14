@@ -27,6 +27,8 @@ export interface TemplateAbout {
   about: string;
   /** `retired: yes` under `## checks`: intake never offers or picks it; naming it still works (design §6.2). */
   retired: boolean;
+  /** `length: 70 - 80` under `## checks`: the Reel's length when the request and the caller name none (design §6.2). */
+  length?: [number, number] | undefined;
 }
 
 export interface IntakeInput {
@@ -60,6 +62,17 @@ function isRetired(text: string): boolean {
     .some((l) => /^\s*-?\s*retired\s*:\s*(yes|true)\s*$/i.test(l));
 }
 
+function lengthOf(text: string): [number, number] | undefined {
+  const m = /^\s*-?\s*length\s*:\s*(\d+)\s*(?:-|to)\s*(\d+)\s*$/im.exec(
+    sectionsOf(text).get('checks') ?? '',
+  );
+  return m ? [Number(m[1]), Number(m[2])] : undefined;
+}
+
+// "in 45 seconds", "a one-minute reel", "60s": the request states its own length, which wins over the template's
+const STATES_LENGTH =
+  /\b(?:\d+(?:\.\d+)?|an?|half an?|one|two|ten|fifteen|twenty|thirty|forty|forty[- ]five|fifty|sixty|seventy|eighty|ninety)[\s-]*(?:s|secs?|seconds?|mins?|minutes?)\b(?=[\s-]+(?:\w+[\s-]+){0,2}(?:reel|video|clip|short|long|explainer|animation)|\s*(?:[.,;)]|$))/i;
+
 // A patched or unrecorded working copy is kept by the sync even when the original changed, so the original's mark counts too.
 async function originalIsRetired(originalsDir: string | undefined, file: string): Promise<boolean> {
   if (originalsDir === undefined) return false;
@@ -80,9 +93,11 @@ export async function listTemplates(dir: string, originalsDir?: string): Promise
     const m = /^## about[ \t]*\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text);
     const about = m?.[1]?.trim();
     if (about === undefined || about === '') throw new Error(`${file}: no "## about" section`);
+    const length = lengthOf(text);
     out.push({
       name: file.slice(0, -3),
       about,
+      ...(length ? { length } : {}),
       retired: isRetired(text) || (await originalIsRetired(originalsDir, file)),
     });
   }
@@ -235,13 +250,19 @@ export async function runIntake(input: IntakeInput): Promise<IntakeResult> {
       }
       const scope = scopeProblem(parsed, chosen.about);
       if (scope !== null && attempt === 0) throw new Error(scope);
+      // the template's own length, unless the caller or the request gave one
+      const own =
+        input.seconds === undefined && !STATES_LENGTH.test(input.request)
+          ? chosen.length
+          : undefined;
+      const asked = input.seconds ?? parsed.seconds ?? DEFAULT_SECONDS;
       const intake: Intake = {
         ...parsed,
         ...(scope === null
           ? {}
           : { fit: 'none' as const, reason: `${parsed.reason} (scope check: ${scope})` }),
         seconds: Math.min(
-          clampSeconds(input.seconds ?? parsed.seconds ?? DEFAULT_SECONDS),
+          clampSeconds(own ? Math.min(own[1], Math.max(own[0], asked)) : asked),
           input.maxSeconds ?? MAX_SECONDS,
         ),
       };

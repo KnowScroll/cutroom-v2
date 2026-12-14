@@ -1,0 +1,83 @@
+{
+  "idea": "Haemoglobin changes its grip on oxygen so it loads oxygen in the lungs and releases it where active tissue needs it.",
+  "takeaway": "Haemoglobin responds to local oxygen levels and tissue conditions rather than knowing where it is.",
+  "question": "How does haemoglobin know when to grab oxygen or let it go?",
+  "answer": "It binds oxygen readily in the lungs, where oxygen tension is high, and releases it in active tissue, where lower oxygen tension and local conditions weaken its grip.",
+  "why": "Each oxygen that lands or leaves changes haemoglobin's grip on the rest.",
+  "shots": [
+    {
+      "beat": "question",
+      "point": "We watch a red blood cell carrying haemoglobin leave the lungs for working muscle, where oxygen is needed.",
+      "facts": ["claim-e8eaf609dcada8f1732366918dcf76b77b784be5"],
+      "link": "hook",
+      "device": "statement",
+      "hold": 0
+    },
+    {
+      "beat": "puzzle",
+      "point": "Haemoglobin must hold oxygen tightly in one place but release it in another, while taking up carbon dioxide there.",
+      "facts": ["claim-afa17589d3a1b12f43c34d9c090d9f136a964c5c"],
+      "link": "but: the same molecule faces opposite demands in different places.",
+      "device": "compare",
+      "hold": 0
+    },
+    {
+      "beat": "show",
+      "point": "In the lungs, the first oxygen molecule binds to haemoglobin.",
+      "facts": ["claim-bb016b3ba50b0d28a95a632678c5a2cc55b4ba56"],
+      "link": "so: we follow the molecule into the lungs, where oxygen surrounds it.",
+      "device": "process",
+      "hold": 0
+    },
+    {
+      "beat": "why",
+      "point": "That first oxygen changes haemoglobin's shape, making the other three oxygen molecules easier to bind.",
+      "facts": ["claim-795a8b6e5ad99eebb8711ce825d54035ed6fceb5"],
+      "link": "because: the first oxygen changes haemoglobin's shape.",
+      "device": "before-after",
+      "hold": 0
+    },
+    {
+      "beat": "so",
+      "point": "Because each new oxygen helps the next one attach, haemoglobin fills all four places and becomes saturated.",
+      "facts": ["claim-0e95cac03b1fede4e27779e83dac1a41ceeee189"],
+      "link": "so: the first oxygen makes room for the next three.",
+      "device": "build",
+      "hold": 0
+    },
+    {
+      "beat": "show",
+      "point": "In active tissue, oxygen is scarce and carbon dioxide enters the blood.",
+      "facts": ["claim-9d795741cbad0af3e517cb7b83a140286f14f3a5"],
+      "link": "but: after loading in the lungs, haemoglobin reaches tissue with different conditions.",
+      "device": "before-after",
+      "hold": 0
+    },
+    {
+      "beat": "why",
+      "point": "Carbon dioxide and the resulting lower pH change haemoglobin's shape, weakening its grip on oxygen.",
+      "facts": ["claim-2ce328320de000bc3d43fe604633aca78308ead5"],
+      "link": "because: active tissue changes the conditions around haemoglobin.",
+      "device": "before-after",
+      "hold": 0
+    },
+    {
+      "beat": "so",
+      "point": "With its grip weakened, haemoglobin releases oxygen into the tissue and binds carbon dioxide instead.",
+      "facts": ["claim-afa17589d3a1b12f43c34d9c090d9f136a964c5c"],
+      "link": "so: the changed shape lets oxygen leave and carbon dioxide enter.",
+      "device": "process",
+      "hold": 0
+    },
+    {
+      "beat": "answer",
+      "point": "Back with the red blood cell, we see that haemoglobin grabs oxygen in the lungs and lets it go in active tissue because its grip changes.",
+      "facts": ["claim-0eca8b9bd4d3d551076866393db2e4e668110201"],
+      "link": "so: the opening journey now has one simple rule.",
+      "device": "reveal",
+      "hold": 1.5
+    }
+  ],
+  "payoff_shot": 9,
+  "callback": "The final red blood cell returns to the opening journey, now showing that haemoglobin grabs oxygen in the lungs and lets it go in active tissue because its grip changes."
+}

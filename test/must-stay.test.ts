@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { carried, centreFirstNote, mustStay } from '../engine/plan_checks.mjs';
+import { carried, centreFirstNote, mustStay, shotChecks } from '../engine/plan_checks.mjs';
 
 const rec = JSON.parse(
   fs.readFileSync(
@@ -70,6 +70,56 @@ await test('a template without hero ranges gets the plain size line; the opening
   assert.ok(open.some((l) => l.startsWith("what the director's note")));
   assert.ok(open.some((l) => l.includes('photo "p1" drawn with h.photo')));
   assert.ok(!lines().some((l) => l.startsWith('the subject on screen from the first words')));
+});
+
+// cutroom-v2 #141: a template with declared charts, boards and the engine's journey strip
+const explained = {
+  'hero width': '0.5 - 0.85',
+  'hero centre y': '900 - 1060',
+  'chart hero width': '0.35 - 0.6',
+  'chart hero centre y': '1080 - 1200',
+  'close hero width': '0.9 - 1.9',
+  journey: 'strip',
+  charts: 'explained',
+};
+const still = { cue: shot.cue, uses: [hero], demo: shot.demo };
+const asked = (
+  more: { beat?: string; chart?: object; view?: string },
+  o: object = {},
+): string[] => {
+  const s = { ...still, ...more };
+  return lines({ s, prev: undefined, carryNote: '', ck: shotChecks(explained, s), ...o });
+};
+
+await test('the hero of a chart shot and of a close view is asked for at the size that shot is judged at', () => {
+  const size = (more: Parameters<typeof asked>[0]) =>
+    asked(more).find((l) => l.startsWith(`the hero "${hero}"`)) ?? '';
+  assert.match(size({ view: 'wide' }), /width 0.5 - 0.85 of the frame, centre y 900 - 1060 px/);
+  const chart = { x: {}, y: {}, lines: [] };
+  assert.match(size({ chart }), /width 0.35 - 0.6 of the frame, centre y 1080 - 1200 px/);
+  assert.match(size({ view: 'close' }), /width 0.9 - 1.9 of the frame\)/);
+});
+
+await test('a declared chart stays whole with its call and its order', () => {
+  const chart = asked({ chart: { x: {}, y: {}, lines: [] } }).filter((l) => l.includes('h.chart'));
+  assert.equal(chart.length, 1);
+  assert.match(String(chart[0]), /the declared chart whole.*one axis.*the other axis.*the curve.*dot moves once.*nothing drawn on the card/); // prettier-ignore
+  assert.ok(!asked({}).some((l) => l.includes('h.chart')));
+});
+
+await test('the top stays free only while the strip is on', () => {
+  const free = /nothing but the background above y 320/;
+  assert.ok(asked({}, { strip: true }).some((l) => free.test(l)));
+  assert.ok(!asked({}).some((l) => free.test(l)));
+});
+
+await test('the question and the answer stay on their board, in no other beat and no other template', () => {
+  const board = (beat: string, o: object = {}) =>
+    asked({ beat }, o).filter((l) => l.includes('h.board'));
+  assert.match(board('question').join(), /^the question on h.board, from the first frame$/);
+  assert.match(board('answer').join(), /^the answer on h.board/);
+  assert.deepEqual(board('show'), []);
+  assert.deepEqual(board('question', { ck }), []);
 });
 
 await test('3D and low-poly reels keep the plain retry text', () => {

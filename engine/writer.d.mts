@@ -135,13 +135,40 @@ export interface Pad {
   tail: number;
   breath: number;
   end: number;
+  /** least silence after the line the cue lands in ("land: 1.2") */
+  land?: number;
+  /** "breath" was set by the template: no pause between lines is shorter */
+  least?: boolean;
 }
 export const PAD: Pad;
 export function padding(checks?: Record<string, string>): Pad;
 export interface TimedShot {
-  lines?: { gap_before?: number | null }[];
+  lines?: { text?: string; gap_before?: number | null }[];
   hold?: number;
+  device?: string;
+  chart?: unknown;
+  cue?: { word?: string };
 }
+export function wordCap(seconds: number, checks?: Record<string, string>): number;
+/** A sentence the writer is asked to fix; `soft` problems never end a run. */
+export type StoryProblem = string | (string & { soft?: boolean });
+/** Too many of the fact sheet's own long words in the narration (soft). */
+export function textbookErrors(
+  shots: { lines?: { who: string; text: string }[] }[],
+  f: { facts?: { text: string }[] } | null,
+  request?: string,
+): string[];
+/** The most steps a Reel of this length has room for. */
+export function stepsFor(seconds: number, most?: number): number;
+export function stepErrors(sp: unknown, n: number, facts?: number): StoryProblem[];
+/** One question about the viewer, and no second topic running along (soft). */
+export function focusErrors(sp: unknown, request?: string): StoryProblem[];
+/** Whether the facts are about how much of one thing goes with how much of another. */
+export function wantsPicture(f: { facts?: { text: string }[] } | null, seconds: number): boolean;
+export function roomErrors(
+  shots: { lines: { who: string; text: string }[] }[],
+  most?: number,
+): StoryProblem[];
 export function shotTimes(
   s: TimedShot,
   secs: number[],

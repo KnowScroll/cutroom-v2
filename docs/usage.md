@@ -135,7 +135,7 @@ Jobs run one at a time in the order they were posted. Ctrl+C or SIGTERM on `serv
 - **One subject, one question.** "Why is a day on Venus longer than its year?" works better than a list of topics.
 - **Say what kind of reel you want** when it isn't obvious: "a funny 30-second sketch about...", "explain to a 10-year-old...". Intake reads the audience, goal and tone from the request.
 - **Name a template when you know which one fits.** Intake picks one otherwise, and sometimes picks badly. In CP5 it routed a scale question to a template that failed; the same request with `template: kurzgesagt` worked.
-- **Length:** the CLI clamps `--seconds` to 30-90; the API returns 400 outside 30-90. Without a length, intake uses one the request states, else picks 30-90 s for the subject (45 s if it gives none).
+- **Length:** the CLI clamps `--seconds` to 30-90; the API returns 400 outside 30-90. Without a length, intake uses one the request states, else picks 30-90 s for the subject (45 s if it gives none). A template with `length: <a> - <b>` under `## checks` keeps it in that range (`breakdown-explainer`: 70-80 s).
 - **Fit:** check the intake's `fit` in the report. `none` means no template really suits the request, and the report flags it (the CP5 ad request got a poor-fitting template with fit `none`). Rephrase the request or name a template.
 - **Plain text only.** The request goes into the engine as the brief, so put no instructions to the harness in it.
 
@@ -145,7 +145,7 @@ These are the originals in `templates/`. A job always uses the working copy in `
 
 | template                        | use it for                                                                                  | not for                                                   |
 | ------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `breakdown-explainer`           | one real physical thing (organ, machine, device, structure) or a procedure, part by part    | abstract ideas, stories, history, comedy                  |
+| `breakdown-explainer`           | "how does it do that?": one thing followed through an organ, machine, device or procedure  | abstract ideas, stories, history, comedy                  |
 | `comic-story`                   | a character living through a real experience (a condition, habit, job), with true facts     | machines or anatomy part by part                          |
 | `countryball-map-story`         | wars, independence, borders, empires, treaties: countries on a map                          | machines, biology, personal stories                       |
 | `dan-koe`                       | ideas, principles, mental models, habits, life and work lessons (minimal line art)          | machines, history, news, products, data, stories          |

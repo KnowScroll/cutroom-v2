@@ -1,0 +1,5 @@
+THIS TEMPLATE TELLS ONE WHY (these rules win over the general ones above)
+- "question": the request's question, turned to the viewer's own life, in words a twelve-year-old uses, under 14 words. Never the textbook title.
+  Not: "How does a vapour-compression refrigerator transfer heat out of food?" But: "How does your fridge keep your milk cold?"
+  Not: "How does a bimetallic thermostat interrupt an electric circuit?" But: "How does your kettle know when to stop?"
+- "payoff": the one fact that holds the one reason. A fact that brings a second topic in with it (another substance, another cause) is not the payoff when a plainer one answers the question.

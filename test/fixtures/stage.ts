@@ -103,6 +103,9 @@ export interface Shot {
   assets?: Asset[];
   kit?: string;
   ck?: Record<string, unknown>;
+  chart?: unknown; // the chart the plan declares for this shot (h.chart draws it)
+  stop?: number; // the shot's stop on the journey
+  journey?: string[] | undefined; // the Reel's stops (the stage draws them as a strip)
 }
 
 const Result = z.object({ ok: z.boolean(), errors: z.array(z.string()) });
@@ -113,11 +116,11 @@ export async function validateShot(stage: Stage, shot: Shot): Promise<Result> {
   const lines = shot.lines ?? [
     { who: 'narrator', text: 'Next to the Sun, the Earth is a speck.', start: 0.3, end: dur - 0.6 },
   ];
-  const tl = { kit: shot.kit ?? KIT, assets: shot.assets ?? [], shots: [] };
+  const tl = { kit: shot.kit ?? KIT, assets: shot.assets ?? [], shots: [], journey: shot.journey };
   const raw: unknown = await stage.page.evaluate(
     (code, sh, t, ck) => window.validateShot(code, sh, t, ck),
     shot.code,
-    { dur, lines, start: shot.start ?? 4 },
+    { dur, lines, start: shot.start ?? 4, chart: shot.chart, stop: shot.stop },
     tl,
     shot.ck ?? {},
   );

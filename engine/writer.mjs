@@ -47,13 +47,21 @@ const DEVICE_TEXT = Object.entries(DEVICES).map(([k, v]) => `- ${k}: ${v}`).join
 // before each further line of a shot unless it sets gap_before; end: the last shot's tail at least (no cut follows it). A template's
 // checks may set lead and tail ("lead: 0.3"). The fixed 0.35 s lead and 0.6 s tail left 0.95 s of silence at every cut (17-37% of
 // each reel silent, findings P.1)
+// A slower template (#141: the oxygen reel gave six ideas 7 s each and left 0.12 s between its lines) also sets "breath" (then the least
+// pause before every further line) and "land": the least silence after the line that says the cue word, so the change is seen before the
+// voice goes on; in a chart shot after every line
 export const PAD = { lead: 0.15, tail: 0.35, breath: 0.22, end: 1 };
-export const padding = (checks = {}) => ({ ...PAD, ...Object.fromEntries(['lead', 'tail'].filter(k => +checks[k] >= 0).map(k => [k, Math.min(2, +checks[k])])) });
+export const padding = (checks = {}) => ({ ...PAD, ...Object.fromEntries(['lead', 'tail', 'breath', 'land'].filter(k => +checks[k] >= 0).map(k => [k, Math.min(2, +checks[k])])), ...(+checks.breath >= 0 ? { least: true } : {}) });
+// "words per second: 2.1": the most words a reel of this length may say, silence counted in; no such line, no cap
+export const wordCap = (seconds, checks = {}) => (+checks['words per second'] > 0 ? Math.floor(seconds * +checks['words per second']) : Infinity);
 // one shot's line times (seconds into the shot) and length, from its lines' spoken seconds; no seconds give its silence alone
 export function shotTimes(s, secs, pad, last) {
   let t = pad.lead;
-  const lines = (s.lines || []).map((l, i) => { t += i ? (l.gap_before ?? pad.breath) : (+l.gap_before || 0); const start = t; t += secs[i] || 0; return { start, end: t }; });
-  return { lines, dur: t + Math.max(pad.tail, last ? pad.end : 0) + Math.max(0, Math.min(2, +s.hold || 0)) };
+  // the line the change lands in (the last one when the cue is not known yet, as in the first word budget)
+  const ls = s.lines || [], hit = ls.findIndex(l => s.cue?.word && l.text && says(l.text, s.cue.word)), key = hit < 0 ? ls.length - 1 : hit;
+  const land = i => (pad.land && (i === key || s.device === 'graph' || s.chart) ? pad.land : 0);
+  const lines = ls.map((l, i) => { t += i ? Math.max(l.gap_before ?? pad.breath, pad.least ? pad.breath : 0, land(i - 1)) : (+l.gap_before || 0); const start = t; t += secs[i] || 0; return { start, end: t }; });
+  return { lines, dur: t + Math.max(pad.tail, last ? pad.end : 0, land(ls.length - 1)) + Math.max(0, Math.min(2, +s.hold || 0)) };
 }
 // the seconds of a reel that are not speech; the word budget fills the rest
 export const silenceOf = (shots, pad) => shots.reduce((a, s, i) => a + shotTimes(s, [], pad, i === shots.length - 1).dur, 0);
@@ -342,6 +350,63 @@ export function repeatErrors(shots) {
   return E;
 }
 
+// "story: one why": the spine as steps. A step is a "show" shot with the "why" and "so" shots right after it; n: the most steps, facts: the most
+// sheet facts the whole story may use. More steps than n is refused; the rest is asked for and never ends a run
+export const stepsFor = (seconds, most = 3) => Math.max(1, Math.min(most, Math.floor((seconds - 25) / 15)));
+export function stepErrors(sp, n, facts = 0) {
+  const E = [], beats = (sp?.shots || []).map(s => String(s.beat || '').toLowerCase()), shows = beats.map((b, i) => (b === 'show' ? i : -1)).filter(i => i >= 0);
+  const why = String(sp?.why || '').trim(), two = /\b(and|while|whereas|also|as well as)\b|;/i.exec(why);
+  if (!why) E.push(soft('say the one reason that answers the question in "why" (one plain sentence); every step serves it'));
+  else if (two) E.push(soft(`"why" holds two reasons joined by "${two[0]}" ("${why}"): keep the one that answers the question, in one short plain sentence, and drop every shot that only serves the other`));
+  if (shows.length > n) E.push(soft(`${shows.length} steps (shots ${shows.map(i => i + 1).join(', ')} are "show"), at most ${n}: keep the step${n > 1 ? 's' : ''} the one why cannot do without, drop the other ideas, however interesting, and give the time to what stays`));
+  beats.forEach((b, i) => { if ((b === 'why' || b === 'so') && !['show', 'why', 'so'].includes(beats[i - 1])) E.push(soft(`shot ${i + 1} ("${b}") follows no "show" shot: first show the thing happen, then say why, then what it means for the question`)); });
+  for (const i of shows) if (!['why', 'so'].includes(beats[i + 1])) E.push(soft(`the step in shot ${i + 1} is shown and then left: stay with it for a "why" or a "so" shot (same place, same thing, closer or slower) before anything new`));
+  (sp?.shots || []).forEach((s, i) => { if (i && !/^\W*(so|but|because)\b/i.test(String(s.link || ''))) E.push(soft(`shot ${i + 1}: "link" must start with "so", "but" or "because": if only "and" or "also" fits, the shot is a new topic, so leave it out`)); });
+  beats.forEach((b, i) => { if (b === 'picture' && sp.shots[i].device !== 'graph') E.push(soft(`shot ${i + 1} is the "picture" beat, so its "device" is "graph": the engine then leaves a silence after each of its lines`)); });
+  const used = new Set((sp?.shots || []).flatMap(s => s.facts || []));
+  if (facts && used.size > facts + 1) E.push(soft(`the story uses ${used.size} facts, at most ${facts}: keep those the one why needs; the sheet is there to choose from, not to cover`));
+  return E;
+}
+// the spine keeps to its one question: asked to the viewer, and with no second topic running along. A name of two words ("carbon dioxide") that
+// comes back in three shots and is in neither the question nor the why is one (run 20261213-183155 had it in four of nine shots)
+export function focusErrors(sp, request = '') {
+  const E = [], q = String(sp?.question || ''), pairs = t => { const w = toks(t); return w.slice(1).flatMap((b, i) => (w[i].length > 3 && b.length > 3 && !STOP.has(w[i]) && !STOP.has(b) ? [`${w[i]} ${b}`] : [])); };
+  if (q && !/\b(you|your|we|our|us)\b/i.test(q)) E.push(soft(`"question" ("${q}") asks about the subject, not the viewer: ask it about their own life with "you" or "your" ("How does your kettle know when to stop?")`));
+  const home = new Set(pairs(`${q} ${sp?.why || ''} ${String(request).split(/(?<=[.!?])\s|\n/)[0]}`)), n = new Map();
+  for (const s of sp?.shots || []) for (const t of new Set(pairs(s.point || ''))) if (!home.has(t)) n.set(t, (n.get(t) || 0) + 1);
+  const second = [...n].filter(([, c]) => c >= 3).sort((a, b) => b[1] - a[1])[0];
+  if (second) E.push(soft(`"${second[0]}" is in the points of ${second[1]} shots, but neither the question nor the why is about it: that is a second topic. Tell the story without it, and leave out the shots and facts that are only there for it`));
+  return E;
+}
+// "how much against how much": two or more facts speak of a curve, and the Reel is long enough to show one
+export const wantsPicture = (f, seconds) => seconds >= 60 && (f?.facts || []).filter(x => /\b(curve|graph|plot|plateau|sigmoid(?:al)?|s-shaped|levels? off|steep(?:ly|er)?|saturat\w*|exponential\w*)\b/i.test(x.text)).length >= 2;
+// its lines: short sentences, no side topic, and an end that answers the opening question in the question's own words
+const ASKING = new Set('how why what when where which who does do did is are was were can could will would your you its it the and that this know'.split(' '));
+export function roomErrors(shots, most = 0) {
+  const E = [], narr = shots.map(s => (s.lines || []).filter(l => l.who === 'narrator').map(l => String(l.text || '')));
+  narr.forEach((ls, i) => ls.forEach(t => {
+    for (const q of t.split(/(?<=[.!?])\s+/)) if (most && words(q) > Math.floor(most * 1.25)) E.push(soft(`shot ${i + 1}: "${q}" has ${words(q)} words; at most ${most}: one idea per sentence, so cut it in two or say less`));
+    const m = /\b(and also|also|another (?:thing|reason|fact)|by the way|fun fact|in addition|what is more)\b/i.exec(t); if (m) E.push(soft(`shot ${i + 1}: "${m[0]}" brings in a side topic: every line follows from the last by "so" or "but"`));
+  }));
+  const ask = narr.flat().find(t => t.includes('?')), q = ask ? [...new Set(toks(ask.split('?')[0]).filter(w => w.length > 2 && !ASKING.has(w) && !STOP.has(w)))] : [], end = toks((narr.at(-1) || []).join(' '));
+  // the viewer's own life at both ends (the failed run opened and closed inside a lung capillary)
+  const you = i => /\b(?:you|your|yours|you're|we|our|us)\b/i.test((narr.at(i) || []).join(' ').replace(/’/g, "'"));
+  if (narr.length > 2 && !(you(0) && you(-1))) E.push(soft(`shot ${you(0) ? narr.length : you(-1) ? 1 : `1 and shot ${narr.length}`} never say${you(0) || you(-1) ? 's' : ''} "you" or "your": ask about the viewer's own life, in their world, and answer there`));
+  if (!narr[0]?.some(t => t.includes('?'))) E.push(soft('shot 1 asks no question: open with the one question the reel answers'));
+  else if (q.length && q.filter(w => end.some(x => sameWord(x, w))).length * 2 < q.length) E.push(soft(`the last shot does not answer the opening question in its own words (${q.join(', ')}): say them again with the answer`));
+  return E;
+}
+
+// "story: one why" is spoken in everyday words: the sheet's own long words ("affinity", "pressure", "dissolves") are the textbook's. The
+// name of the subject (a word of the request's title line) stays, and one or two are no reason to ask again
+export function textbookErrors(shots, f, request = '') {
+  const title = toks(String(request).split(/(?<=[.!?])\s|\n/)[0]), sheet = new Set((f?.facts || []).flatMap(x => toks(x.text)).filter(w => w.length >= 8));
+  const said = [...new Set(shots.flatMap(s => (s.lines || []).filter(l => l.who === 'narrator').flatMap(l => toks(l.text))))];
+  const bad = said.filter(w => [...sheet].some(x => sameWord(w, x)) && w.length >= 8 && !title.some(t => sameWord(w, t)) && !LONG_BUT_PLAIN.has(w));
+  return bad.length > 2 ? [soft(`these words are the fact sheet's, not the viewer's: ${bad.map(w => `"${w}"`).join(', ')}. The facts give the truth, not the wording: say the same thing the way you would to a twelve-year-old ("hard to hold", not "low affinity"), and leave out what then has no place in the story`)] : [];
+}
+const LONG_BUT_PLAIN = new Set('anything everything something somewhere everywhere everyone yourself children together different another because through without sometimes usually actually important question remember morning mountain thousand hundreds thousands millions'.split(' '));
+
 // a review's lines may take the script this far over its word budget (1.15 = 15%); past it they are refused
 export const OVER_MARGIN = 1.15;
 // a review's new lines for shot i (asset_reel.mjs applyNotes) through the script's line checks, so a note cannot bring back what the
@@ -543,7 +608,12 @@ export function createWriter(E) {
   const shotRange = () => E.range(ck().shots) || [5, 9];
   const beatsOf = () => E.list(ck().beats), needBeats = () => E.list(ck()['required beats']);
   const wps = cast => E.wpsOf(cast ? { cast } : null);
-  const budgetFor = (shots, cast) => Math.floor((seconds - E.padOf(shots)) * wps(cast));
+  const budgetFor = (shots, cast) => Math.min(Math.floor((seconds - E.padOf(shots)) * wps(cast)), wordCap(seconds, ck()));
+  // "story: one why": one question, one reason, few steps that each get room (stepErrors); a shorter reel gets fewer steps, not a faster voice
+  const ONEWHY = () => String(ck().story || '').toLowerCase() === 'one why';
+  // the request of a Reel that answers one question is often a title with a line under it that names three topics (run 20261213-183155)
+  const BRIEF = () => `Brief${ONEWHY() ? ' (it names the subject area and is no list to cover: one part of it, explained well, is the whole job, and the rest stays out)' : ''}: ${briefFor(brief)}`;
+  const stepLimit = () => stepsFor(seconds, +ck()['steps at most'] || 3);
   // with supplied facts M3 sees aliases for the caller's ids in everything it reads, and its answers are mapped back to real ids
   // (the fact sheet's own answer in checkSheet, every other answer here); without supplied facts nothing changes
   const AL = aliasable(E.supplied) ? E.supplied : null;
@@ -557,13 +627,16 @@ export function createWriter(E) {
   // Soft problems (craft: a pointless repeat, a jump back in time, a hype word) are fixed while tries remain; an answer
   // whose only problems are soft is kept after the last try (logged), so a hard-to-please check never stops the run.
   async function ask(step, system, messages, check, tries = 4) {
-    let keep = null;
+    let keep = null, softly = 0;
     for (let a = 1; a <= tries; a++) {
       const text = await m3(`${step}#${a}`, system, messages, 32000);
       let o, errs; try { o = parse(text, step); errs = await check(o); } catch (e) { errs = [e.message]; }
       messages.push({ role: 'assistant', content: text || '(empty)' });
       if (!errs.length) return o;
       if (errs.every(e => e.soft) && (!keep || errs.length <= keep.n)) keep = { o, n: errs.length, errs };
+      // "story: one why" asks for a lot of craft: an answer with nothing hard wrong is asked for better once, not until the tries run out
+      // (run 20261213-180619 paid for five spines over one fact too many)
+      if (errs.every(e => e.soft) && ++softly > 1 && ONEWHY()) break;
       log(`${step} rejected: ${errs.slice(0, 4).join('; ')}`);
       if (a < tries) messages.push({ role: 'user', content: `Fix these problems and return the complete JSON:\n- ${errs.join('\n- ')}` });
     }
@@ -593,7 +666,7 @@ export function createWriter(E) {
   async function writeFacts() {
     const saved = E.ckLoad('facts.json'); if (saved) { log('facts: restored from checkpoint'); return JSON.parse(saved); }
     if (AL) log(`facts: supplied ids shown to M3 as ${AL.map((x, i) => `${aliasOf(i)}=${x.id}`).join(' ')}`);
-    const system = () => `${factsPrompt()}\n\n${E.guide('about', 'story')}${E.refBlock()}`;
+    const system = () => `${factsPrompt()}${ONEWHY() ? `\n\n${E.prompt('factswhy')}` : ''}\n\n${E.guide('about', 'story')}${E.refBlock()}`;
     const check = checkSheet, clean = cleanSheet;
     let f = clean(await ask('facts', system(), [{ role: 'user', content: `Brief: ${briefFor(brief)}${suppliedNote()}\nReturn only the JSON object.` }], check));
     if (!f) throw new Error('no usable fact sheet');
@@ -626,8 +699,11 @@ export function createWriter(E) {
 
   // ---------- spine ----------
   function spineErrors(sp, f) {
-    const Er = [], [smin, smax] = shotRange(), n = sp?.shots?.length;
-    if (!Array.isArray(sp?.shots) || n < smin || n > smax) return [`need ${smin} to ${smax} shots, got ${n}`];
+    const Er = [], [smin, smax] = shotRange(), n = sp?.shots?.length, craft = msg => (ONEWHY() ? soft(msg) : msg);
+    // with "story: one why" the first shot asks and the last answers whatever they are called, and a shot or two off the range is no reason to stop
+    if (ONEWHY() && Array.isArray(sp?.shots) && n > 2 && sp.shots.every(s => s && typeof s === 'object')) { const bs = beatsOf(); if (bs.includes('question')) sp.shots[0].beat = 'question'; if (bs.includes('answer')) sp.shots[n - 1].beat = 'answer'; }
+    if (!Array.isArray(sp?.shots) || n < (ONEWHY() ? smin - 1 : smin) || n > (ONEWHY() ? smax + 2 : smax)) return [`need ${smin} to ${smax} shots, got ${n}`];
+    if (n < smin || n > smax) Er.push(soft(`need ${smin} to ${smax} shots, got ${n}`));
     // the story says what it is for before its beats, so each beat can serve it (scripts were fact lists with filler)
     if (!String(sp.idea || '').trim() || !String(sp.takeaway || '').trim()) Er.push('first say what the story is for: "idea" (its one central idea: the question it answers) and "takeaway" (what the viewer should come away with); every shot serves them');
     // they are free text the script is written to, like the sheet's answer: their numbers must be facts on the sheet
@@ -636,7 +712,7 @@ export function createWriter(E) {
     const ids = new Set(f.facts.map(x => x.id)), beats = beatsOf();
     sp.shots.forEach((s, i) => {
       if (!s.point) Er.push(`shot ${i + 1} needs "point"`);
-      if (beats.length && !beats.includes(String(s.beat || '').toLowerCase())) Er.push(`shot ${i + 1} needs "beat": one of ${beats.join(', ')}`);
+      if (beats.length && !beats.includes(String(s.beat || '').toLowerCase())) Er.push(craft(`shot ${i + 1} needs "beat": one of ${beats.join(', ')} (it has ${JSON.stringify(s.beat ?? null)})`));
       if (!DEVICES[s.device]) Er.push(`shot ${i + 1}: "device" must be one of ${Object.keys(DEVICES).join(', ')}`);
       if (!(+s.hold >= 0 && +s.hold <= 2)) s.hold = Math.max(0, Math.min(2, +s.hold || 0));
       for (const id of s.facts || []) if (!ids.has(id)) Er.push(`shot ${i + 1} uses fact "${id}", which is not in the sheet`);
@@ -650,11 +726,16 @@ export function createWriter(E) {
       else if (!top || y > top.y) top = { y, i, when: s.when };
     });
     const have = new Set(sp.shots.map(s => String(s.beat || '').toLowerCase()));
-    if (beats.length) needBeats().filter(b => !have.has(b)).forEach(b => Er.push(`no shot covers the "${b}" beat; the template requires it`));
+    if (beats.length) needBeats().filter(b => !have.has(b)).forEach(b => Er.push(craft(`no shot covers the "${b}" beat; the template requires it`)));
     const p = +sp.payoff_shot;
     if (!(p >= 2 && p <= n)) Er.push(`"payoff_shot" must be a shot from 2 to ${n} (the one that answers the question), got ${sp.payoff_shot}`);
     else if (!(sp.shots[p - 1].facts || []).includes(f.payoff)) Er.push(`the payoff shot (${p}) must use the payoff fact ${f.payoff}`);
     if ((sp.shots[0].facts || []).includes(f.payoff)) Er.push(`the hook (shot 1) uses the payoff fact ${f.payoff}: the hook opens the question and holds the answer back for the payoff shot`);
+    if (ONEWHY()) {
+      Er.push(...stepErrors(sp, stepLimit(), +ck()['facts at most'] || 0), ...focusErrors(sp, requestOf(brief)));
+      if (beats.includes('picture') && wantsPicture(f, seconds) && !have.has('picture')) Er.push(soft('no shot has the "picture" beat, and the facts say how much of one thing goes with how much of another: add one after the last step, with "device": "graph" (drop a shot that only adds a detail if there are too many)'));
+      if (String(ck().journey || '') === 'strip' && sp.shots.every(s => s.place == null)) Er.push(soft('no shot has a "place": give every shot one as in the example JSON, the same one or two plain words in all shots of a step, and "" where there is none'));
+    }
     const holds = sp.shots.reduce((a, s) => a + (+s.hold || 0), 0);
     if (holds > 3.5) Er.push(soft(`the holds add up to ${holds.toFixed(1)} s; keep them on the reveal and the answer, at most 3 s in all`));
     return Er;
@@ -664,11 +745,11 @@ export function createWriter(E) {
   async function writeSpine(f, redo) {
     const saved = !redo && E.ckLoad('spine.json'); if (saved) { log('spine: restored from checkpoint'); return JSON.parse(saved); }
     const [smin, smax] = shotRange(), beats = beatsOf();
-    const system = `${E.prompt('spine').replace('{{DEVICES}}', DEVICE_TEXT).replace('{{DEVICE_NAMES}}', Object.keys(DEVICES).join(', '))}\n\n${storyGuide()}${beats.length ? `\n\nBEATS: give every shot a "beat" from: ${beats.join(', ')}. Required: ${needBeats().join(', ') || 'none'}.` : ''}`;
+    const system = `${E.prompt('spine').replace('{{DEVICES}}', DEVICE_TEXT).replace('{{DEVICE_NAMES}}', Object.keys(DEVICES).join(', '))}\n\n${ONEWHY() ? `${E.prompt('spinewhy')}\n\n` : ''}${storyGuide()}${beats.length ? `\n\nBEATS: give every shot a "beat" from: ${beats.join(', ')}. Required: ${needBeats().join(', ') || 'none'}.` : ''}`;
     // as many shots as the word budget carries at about 10 words a shot, within the template's range (14 fixed shots left 7 words
     // a shot for a 96-word budget, and no fit could cut the draft that far)
-    const carry = Math.max(smin, Math.min(smax, Math.floor(E.budget / 10))), lo = Math.min(Math.max(smin, 6), carry), hi = Math.min(smax, Math.max(smin, 8), carry);
-    const user = `Brief: ${briefFor(brief)}\nTarget length: ${seconds} seconds: ${lo === hi ? lo : `${lo} to ${hi}`} shots, about ${E.budget} spoken words in all (at least about 10 words a shot: plan no more shots than the words can carry).\n\nFACT SHEET\nQuestion: ${f.question}\nAnswer: ${f.answer}\nPayoff fact: ${f.payoff}\nYardstick: ${f.yardstick || '(none)'}\n${factList(f)}\n\nReturn only the JSON object.`;
+    const each = ONEWHY() ? 14 : 10, carry = Math.max(smin, Math.min(smax, Math.floor(E.budget / each))), lo = ONEWHY() ? Math.max(smin, carry - 2) : Math.min(Math.max(smin, 6), carry), hi = ONEWHY() ? carry : Math.min(smax, Math.max(smin, 8), carry);
+    const user = `${BRIEF()}\nTarget length: ${seconds} seconds: ${lo === hi ? lo : `${lo} to ${hi}`} shots, about ${E.budget} spoken words in all (at least about ${ONEWHY() ? Math.min(each, Math.floor(E.budget / hi)) : each} words a shot: plan no more shots than the words can carry).${ONEWHY() ? ` At most ${stepLimit()} step${stepLimit() > 1 ? 's' : ''} ("show" shots) in a reel this long.` : ''}${ONEWHY() && beats.includes('picture') ? (wantsPicture(f, seconds) ? ' These facts are about how much of one thing goes with how much of another: after the last step, plan one "picture" shot (device "graph") that shows it as a curve.' : ' The "picture" beat is optional: leave it out, these facts need no chart.') : ''}\n\nFACT SHEET\nQuestion: ${f.question}\nAnswer: ${f.answer}\nPayoff fact: ${f.payoff}\nYardstick: ${f.yardstick || '(none)'}\n${factList(f)}\n\nReturn only the JSON object.`;
     const messages = [{ role: 'user', content: user }];
     if (redo) messages.push({ role: 'assistant', content: JSON.stringify(redo.sp) }, { role: 'user', content: `The scriptwriter wrote this script on your spine:\n\n${redo.script}\n\nA test viewer who knows nothing about the topic and asked for this reel watched it ("answers_request": whether it answers the request as asked; "lost": where it lost the thread):\n${JSON.stringify(redo.viewer, null, 1)}\n\nThe fact checker found: ${redo.fix.length ? JSON.stringify(redo.fix, null, 1) : 'nothing wrong'}.\n\nBuild the spine again so the story answers the request as asked (a "why" needs its cause, a "how far" its distance) and the viewer can follow it from the question to the answer: reorder, merge, split, add or cut shots, and change their points, facts and links, as the story needs. Return the complete JSON.` });
     const step = redo ? 'spine-revise' : 'spine', sp = await ask(step, system, messages, o => spineErrors(o, f), redo ? 3 : 4);
@@ -710,7 +791,7 @@ export function createWriter(E) {
     if (shots.some(s => !Array.isArray(s.lines) || !s.lines.length)) return Er; // every problem else goes back in one round
     if (SCRIPT()) { Er.push(...verbatimErrors(shots)); }
     else {
-      Er.push(...repeatErrors(shots));
+      Er.push(...repeatErrors(shots)); if (ONEWHY()) Er.push(...roomErrors(shots, +ck()['words per sentence'] || 0), ...(f ? textbookErrors(shots, f, requestOf(brief)) : []));
       const first = shots[0].lines[0].text;
       // a question is no definition ("Why is a day on Venus longer than its year?" and "How big is the Sun?" were sent back as one)
       if (!/\?\s*$/.test(first) && /^((an?|the)\s+)?[\w-]+(\s+[\w-]+)?\s+(is|are|was|were|means|refers to|removes|describes|is defined as)\b/i.test(first)) Er.push(`shot 1 opens with a definition ("${first}"). Open with a hook instead (a surprising fact, a striking image or a question the viewer wants answered) and give the definition in the next line`);
@@ -744,7 +825,7 @@ export function createWriter(E) {
     // an overrun is not sent back: with thinking off M3 cannot count while rewriting the whole script (it returned the same 116 words
     // for a 102 budget twice, and a hard cap at 1.3x failed the atom run with "no usable script"), so fitWords cuts any draft to length
     const allowed = budgetFor(shots, o.cast), rate = wps(o.cast);
-    if (!SCRIPT() && total < allowed * 0.8) { const msg = `the lines total only ${total} words, so the reel would run about ${Math.round(E.padOf(shots) + total / rate)} s instead of ${seconds} s. Use ${Math.ceil(allowed * 0.85)} to ${allowed} words.`; Er.push(total < allowed * 0.7 ? msg : soft(msg)); }
+    if (!SCRIPT() && total < allowed * 0.8) { const msg = `the lines total only ${total} words, so the reel would run about ${Math.round(E.padOf(shots) + total / rate)} s instead of ${seconds} s. Use ${Math.ceil(allowed * 0.85)} to ${allowed} words.`; Er.push(total < allowed * 0.7 && !ONEWHY() ? msg : soft(msg)); }
     return Er;
   }
   // a script brief: every scripted line appears once, word for word, in order (numbers and symbols may become words)
@@ -762,7 +843,7 @@ export function createWriter(E) {
     L.filter(l => !S.some(s => sameLine(s.text, l.text))).forEach(l => Er.push(`shot ${l.shot} has a line that is not in the script: "${l.text}"; every line must be a script line, word for word`));
     return Er;
   }
-  const scriptSystem = () => `${E.prompt('script').replace('{{VOICES}}', E.voiceGuide).replace('{{FEELS}}', E.feels)}\n\n${storyGuide()}`;
+  const scriptSystem = () => `${E.prompt('script').replace('{{VOICES}}', E.voiceGuide).replace('{{FEELS}}', E.feels)}\n\n${ONEWHY() ? `${E.prompt('scriptwhy')}\n\n` : ''}${storyGuide()}`;
 
   // cut an over-budget script to length: a small call (fit.txt) rewrites the shots to exact word targets, up to 3 rounds; a shot's
   // cut is taken only if it is shorter, has no digits, keeps its speakers and still says its cue word, and the whole cut script is
@@ -869,7 +950,7 @@ export function createWriter(E) {
       const long = shots.map((s, i) => [i, countWords(s)]).filter(([, n]) => n > 6), pool = long.reduce((a, [, n]) => a + n, 0), share = Math.max(0, pool - (total - allowed)) / pool;
       const req = long.map(([i, n]) => [i, n, Math.max(4, Math.floor(n * share))]).filter(([, n, t]) => t < n).map(([i, n, t]) => ({ shot: i + 1, target_words: t, now_words: n, keep: [shots[i].cue?.word].filter(Boolean), lines: shots[i].lines.map(l => ({ who: l.who, text: l.text, tone: l.tone })) }));
       if (!req.length) break;
-      cur = await editShots(`${step}#${round}`, 'fit', req, cur, (s, lines) => lines.reduce((a, l) => a + words(l.text), 0) < countWords(s) && !newNumbers(lines, f, s).length, `${sp?.idea ? `\n\nWHAT THE STORY IS FOR: ${sp.idea}\nThe viewer should come away with: ${sp.takeaway}` : ''}${harder}`, false, pass > 1 ? ['low', 'off'] : null);
+      cur = await editShots(`${step}#${round}`, 'fit', req, cur, (s, lines) => lines.reduce((a, l) => a + words(l.text), 0) < countWords(s) && !newNumbers(lines, f, s).length, `${ONEWHY() ? '\n\nThis reel speaks to one person: keep every "you" and "your" ("your milk", never "the milk"), above all in the first and the last shot.' : ''}${sp?.idea ? `\n\nWHAT THE STORY IS FOR: ${sp.idea}\nThe viewer should come away with: ${sp.takeaway}` : ''}${harder}`, false, pass > 1 ? ['low', 'off'] : null);
     }
     // a shot whose cut breaks a hard check (a hook that lost its question) gets its draft back; the other shots keep their cuts
     const hard = x => scriptErrors(x, sp, f).filter(e => !e.soft).length;
@@ -890,7 +971,7 @@ export function createWriter(E) {
     let user;
     if (sp) {
       const est = sp.shots.map(s => ({ hold: s.hold, lines: [{}] })), allowed = budgetFor(est, null);
-      user = `Brief: ${briefFor(brief)}\nTarget length: ${seconds} seconds. Word budget for ALL spoken lines together: about ${allowed} words (the narrator speaks about ${wps(null)} words a second), about ${Math.floor(allowed / sp.shots.length)} a shot on average: a shot takes the words its point needs, an explaining shot more and a punch shot fewer, in one to three sentences.\n\nWHAT THE STORY IS FOR: ${sp.idea || f.question}\nThe viewer should come away with: ${sp.takeaway || f.answer}\n\nFACT SHEET (the only claims you may use; every number you say is one of its numbers, rounding is fine; it holds more than the story needs, so use only what the spine's shots need)\nQuestion: ${f.question}\nAnswer: ${f.answer}\nYardstick: ${f.yardstick || '(none)'}\n${factList(f)}\n\nSPINE\n${JSON.stringify({ shots: sp.shots.map((s, i) => ({ shot: i + 1, beat: s.beat, point: s.point, facts: s.facts, link: s.link, device: s.device, hold: s.hold, ...(s.when ? { when: s.when } : {}) })), payoff_shot: sp.payoff_shot, callback: sp.callback }, null, 1)}${note}\n\nReturn only the JSON object.`;
+      user = `${BRIEF()}\nTarget length: ${seconds} seconds. Word budget for ALL spoken lines together: about ${allowed} words (the narrator speaks about ${wps(null)} words a second), about ${Math.floor(allowed / sp.shots.length)} a shot on average: a shot takes the words its point needs, an explaining shot more and a punch shot fewer, in one to three sentences.\n\nWHAT THE STORY IS FOR: ${sp.idea || f.question}\nThe viewer should come away with: ${sp.takeaway || f.answer}${ONEWHY() && sp.why ? `\nThe one why every shot serves: ${sp.why}` : ''}\n\nFACT SHEET (the only claims you may use; every number you say is one of its numbers, rounding is fine; it holds more than the story needs, so use only what the spine's shots need)\nQuestion: ${f.question}\nAnswer: ${f.answer}\nYardstick: ${f.yardstick || '(none)'}\n${factList(f)}\n\nSPINE\n${JSON.stringify({ shots: sp.shots.map((s, i) => ({ shot: i + 1, beat: s.beat, ...(ONEWHY() && s.place ? { place: s.place } : {}), point: s.point, facts: s.facts, link: s.link, device: s.device, hold: s.hold, ...(s.when ? { when: s.when } : {}) })), payoff_shot: sp.payoff_shot, callback: sp.callback }, null, 1)}${note}\n\nReturn only the JSON object.`;
     } else {
       const beats = beatsOf();
       user = `Brief (a SCRIPT): ${brief}\n\nThe brief is a SCRIPT: keep every spoken line verbatim and in order (numbers and symbols written as words for the voice). Use ${ck().shots || '8 to 12'} shots, one per beat of the script (usually 1 to 3 lines each). There is no spine, so also give each shot "beat"${beats.length ? ` (from: ${beats.join(', ')}; required: ${needBeats().join(', ') || 'none'})` : ''}, "point" (what the viewer gets from it), "device" (from: ${Object.keys(DEVICES).join(', ')}) and "hold" (seconds of silent screen time after its lines, 0 normally). Also give "payoff_shot" at the top level. Word budget for ALL lines together: at most ${E.budget} words.\nReturn only the JSON object.`;
@@ -954,7 +1035,7 @@ export function createWriter(E) {
   // and its new facts join the sheet before the spine is built again (QC4 Olympus: "taller than any mountain on Earth" with no Earth
   // mountain on the sheet, the first sheet's Everest calc having been rejected; the rebuilt spine could not answer from the same sheet)
   async function answerFacts(f, v) {
-    const system = `${factsPrompt()}\n\n${E.guide('about', 'story')}${E.refBlock()}`, had = new Set(f.facts.map(x => x.text));
+    const system = `${factsPrompt()}${ONEWHY() ? `\n\n${E.prompt('factswhy')}` : ''}\n\n${E.guide('about', 'story')}${E.refBlock()}`, had = new Set(f.facts.map(x => x.text));
     const f2 = await ask('facts-answer', system, [{ role: 'user', content: `Brief: ${briefFor(brief)}${suppliedNote()}\nReturn only the JSON object.` }, { role: 'assistant', content: JSON.stringify(f) },
       { role: 'user', content: `A test viewer who made this request watched a reel made from your sheet. It does not answer the request: ${v.answers_request}${v.want ? `. They still want: ${v.want}` : ''}. Add the facts that answer needs: from the REFERENCE with its quote, or "general" for a well-known standard value (a height, a size or a distance every textbook gives), and derived ones from those; keep every fact you have. When neither can give it, say so in "missing". Return the complete JSON object, with "need" empty.` }], checkSheet);
     if (E.supplied && f2) { // the new sheet is settled like the first (a derived fact built on an unsupplied one goes with it); an unusable one is not taken
@@ -1033,9 +1114,9 @@ export function createWriter(E) {
         if (fixed.length) { review.factcheck2 = { ...review.factcheck2, problems: (review.factcheck2?.problems || []).filter(p => !fixed.includes(p)) }; review.fixed2 = fixed; }
         log(`fact check of the revision: ${fixed.length} fixed, ${(review.factcheck2?.problems || []).length} left`);
       }
-      story = { title: o.title, idea: sp.idea, takeaway: sp.takeaway, question: sp.question || f.question, answer: sp.answer || f.answer, ...(String(f.missing || '').trim() ? { missing: f.missing } : {}), callback: sp.callback, music: { ...(o.music || {}), payoff_shot: +sp.payoff_shot },
+      story = { title: o.title, idea: sp.idea, ...(sp.why ? { why: sp.why } : {}), takeaway: sp.takeaway, question: sp.question || f.question, answer: sp.answer || f.answer, ...(String(f.missing || '').trim() ? { missing: f.missing } : {}), callback: sp.callback, music: { ...(o.music || {}), payoff_shot: +sp.payoff_shot },
         cast: o.cast, voice_model: E.voiceModel, wps: wps(o.cast), facts: f.facts, payoff: f.payoff, review: { ...review, revised, ...(rebuilt ? { spine_rebuilt: true } : {}) },
-        shots: sp.shots.map((s, i) => ({ beat: s.beat, point: s.point, facts: s.facts, link: i ? s.link : 'hook', device: s.device, hold: Math.max(0, Math.min(2, +s.hold || 0)), lines: o.shots[i].lines, cue: o.shots[i].cue, see: o.shots[i].see })) };
+        shots: sp.shots.map((s, i) => ({ beat: s.beat, point: s.point, facts: s.facts, link: i ? s.link : 'hook', device: s.device, hold: Math.max(0, Math.min(2, +s.hold || 0)), lines: o.shots[i].lines, ...(ONEWHY() && s.place ? { place: s.place } : {}), cue: o.shots[i].cue, see: o.shots[i].see })) };
     }
     story.shots.forEach(s => s.lines.forEach(l => { if (l.gap_before != null) l.gap_before = Math.max(0, Math.min(1.5, +l.gap_before || 0)); }));
     E.ckSave('script.json', story); E.ckSave('script.md', scriptMd(story));

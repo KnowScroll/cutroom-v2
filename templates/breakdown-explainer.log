@@ -46,3 +46,58 @@ fixes (system):
 - stage: fresh canvas state every frame (unbalanced save leaked zoom into the next frame and compounded); save/restore count check in shots and assets; assets may not paint their whole box (corners must stay empty); validation pages use a CPU canvas (Chrome switched GPU->CPU after a few readbacks mid-validation: that anti-aliasing change was every "not deterministic" craft rejection); video render keeps the 2.3x faster GPU canvas
 - engine: speech rate 2.7 words/s (measured 2.5-2.9; 2.1 made reels 10 s short); no craft pass on director revisions; hook regex article optional; rejected craft code saved to the work dir; cost_report.mjs + <out>-cost.txt per reel (tokens and cost per phase, draft/fix/craft split)
 open: wide subjects in a 9:16 frame leave an empty band (needs a placement rule for wide heroes); glows drawn as big ellipses
+
+== rebuild  2026-12-13  issue #141, after the owner rejected the oxygen Reel (run 20261213-160012)  |  hand-written sample, no model has followed the new template yet
+diagnosis: owner's point -> what shows it -> cause
+- "don't like the colours": every shot is pink lobes on near-black navy -> TEMPLATE: "dark field (deep navy ...)", glow, grid, particles
+- "graph does not show what it means": shot 4's axes say "%" and "S", "FLAT" points at nothing, the dot moves while the molecule does nothing -> ENGINE: "labels: from narration" refused every real axis name ("O2 saturation", "PO2 mmHg", "oxygen pressure" ...) and h.graph has no axis names; TEMPLATE: no rule on when or how to use a graph
+- "graph is missing legends": two unnamed curves in shot 6 -> ENGINE: h.graph draws one line and no legend
+- "the story telling is not there": seven statements in a row, none caused by the one before -> TEMPLATE: hook, where, parts, function, why, steps, outcome is a tour of parts; MODEL: it had the question in its fact sheet and did not ask it
+- "the starting, what the Reel is about": first line "Haemoglobin carries your oxygen", first frame four lobes and a name -> TEMPLATE: "one surprising fact or a question" lets the question go, nothing asks for a stake
+- "proper timeline": no sign of where we are; LUNGS still on screen in the next place -> TEMPLATE and ENGINE: no device for it
+- "the background, what does it mean": four named fields, one navy; muscle looks like a lentil -> TEMPLATE: one dark field for every place
+- "does not look good": lobes with ringed pits read as eyes, jagged edges, a small molecule "for context", the curve through the molecule -> MODEL drew them; TEMPLATE said nothing against them, and its ghosted context pulls against its own 50 to 80% rule
+fixes (template): question, stake and one traveller; steps that cause each other; journey strip; a ground per place; light ink-outlined look with fixed colour jobs and contrast rules (the owner chose it over a dark glowing one); recipes with boxes and timed beats; at most one chart, after the viewer has seen it happen; mistakes list
+fixes (engine, opt-in): "journey: strip", "charts: explained", "caption plate: on", h.chart, h.tag, h.board (docs/design.md 4.2)
+sample 1: 54.9 s, 8 shots, passes every plan, kit, asset and shot check and all seven frame gates. Fails two audio gates: voice pitch spread 2.6 st of 4 (free Windows voice) and music fit (procedural music)
+lessons from the sample:
+- a place that only breathes fails the static_band and alive gates: its flow must be big enough to see, also below the captions
+- a lasting flow driven by the cue time counts as a change that never lands: run it on lt and fade it in on the cue
+- two lobes in one blue looked like one; neighbours take turns in hero and hero2
+
+sample 2, after the owner's words on sample 1 ("the look is much better; the story needs to be better; it is too fast, it should explain one thing more")
+- measured on sample 1: 141 words in 54.9 s (2.57 a second), 0.12 s between lines, six ideas of about 7 s -> cause: the template asked for 7 or 8 beats with a new point in each and 40 to 55 s; nothing set the silence
+- fixes (template + engine): one question and one why; a step is shown, then explained, then tied to the question; at most 3 steps and 6 facts; 70 to 80 s; at most 2.1 words a second; 0.5 s between lines, 1.3 s after each change; views wide, middle, close; the chart one axis at a time, its dot moves once; a puzzle shot before the steps
+- cut from the story: carbon dioxide, the ride through the blood, the red cell
+- result: 74.5 s, 10 shots, 156 words (2.09 a second), two steps that mirror each other (30 s in all), then the chart as a summary (13 s). Every plan, kit, asset and shot check and all seven frame gates pass; the same two audio gates fail (free voice, procedural music)
+- lesson: oxygen drawn as a chain on top of the runner read as a necklace; a round window on the thigh shows it arriving inside the muscle
+sample 3, after the review of #150; the owner approved sample 2's pace and story ("proper speed and proper explanation"), so both stay: its script and numbers are now the template's reference
+- the colour swap for a blue traveller was refused by the template's own palette check (contrast 1.6, needs 2.5) -> plum hero; a test reads every palette from the template
+- 30 and 45 s could not pass the plan step (one step, but at least 2 stops) -> the strip is left out when there are no places; tests run an obedient plan at 30, 45, 75 and 90 s
+- the plan tests showed one more trap: a hero that is one part of the brief's thing (the disc in the kettle) must name the whole in its description -> said in the plan prompt
+- the chart stood on the muscle while its dot was at the lungs -> a ground that is no place. That ground must move: a still one gave an 11.4 s gap in the alive gate and 13 s of same_view (limit 14)
+- puzzle: the hero is 360 to 440 px and whole in its half; tags clear of the hero and off the foot; "the shape changes again", as the fact sheet says
+- shorter: each rule once; 12% smaller even with the reference script and a machine example added
+- result: 74.9 s, 10 shots, 158 words (2.11 a second); every plan, kit, asset and shot check and all seven frame gates pass; the same two audio gates fail (free voice, procedural music)
+== run 20261213-180619  2026-12-13  MiniMax-M3, oxygen, 75 s, $0.093  |  ended at the plan step, nothing drawn
+- four storyboards refused; tries 3 and 4 for one shot on the other stop's background -> code now repairs it (engine/plan_repair.mjs); what it cannot repair costs the strip, not the run
+- five spines paid for over a seventh fact, four scripts over one 17-word sentence -> near misses pass, soft problems are asked for once
+- right shape, wrong voice: "lowering oxygen affinity", no viewer, two whys joined by "while", carbon dioxide back as a second topic -> cause: the request and the facts are in textbook words, the sheet's question and payoff came from them, and nothing said that facts are not wording. The prompts now say so, with this script's lines beside the approved ones; three soft checks tell the two scripts apart
+next: a run by the model on this commit, then one on a machine
+
+== run 20261213-183155  2026-12-13  MiniMax-M3, oxygen, 75 s, $0.21  |  stopped at the stills: drawings far below the sample
+- no "stop", "view" or "chart" on any shot, half of each palette -> cause: the example JSON in plan.txt did not have them, the prose after it did. They are in the example now, and the request already holds the stops and views the script settles
+- places almost empty -> cause: the kit's own wall, sacs and fibres were all coded but drew nothing (h.rr given ctx first, h.rng(8) used as a number, beginPath() again before fill()), and no check saw it; our message "add drifting particles" then asked for the dots. Such calls now come back with their line
+- molecule on a wire frame with oxygen beside it, grey floor shadow -> ready solids with seats and a worked example in the kit and asset prompts; the base lines asking for shadows, glow and three tones are taken out for this template
+- carbon dioxide in four of nine shots, question not about the viewer -> the request is a subject area, not a list to cover; two new soft checks
+- "carbon dioxide takes its place" passed the fact check twice -> the checker judged its own paraphrase; it now quotes the line
+prompt size, tokens a call before -> after (without the reference): plan 7120 -> 6396, kit 1675 -> 2093, asset 2003 -> 2092, shot 5287 -> 4951, sheet 1764 -> 1248, spine 4209 -> 4368. A first cut like run 2's (about 47 calls) reads about 9,500 tokens less; its cost is mostly output
+free check: a kit and assets written from the prompts and helpers only, for oxygen and for a kettle, pass every check; pictures in studio/refs/breakdown-explainer/. Written by the template's author, not by the small model: the next paid run is the real test
+next: a run by the model on this commit, then one on a machine
+
+== re-review 2026-12-14  |  no run
+- a story with no "why" shot still ended in "no usable plan" -> the close view falls back to a "so" or "show" shot, and views are settled after one request
+- the sand-coloured hills behind sample 3's chart looked out of place -> a chart's ground is one flat pale field with a slight grain. Sample 3 was not rendered again
+- the good lines in the prompts were the approved oxygen script, so an oxygen run could copy its answer -> they are a fridge and a kettle now, and so is the reference script in "story" (same shape: two mirrored steps; 9 shots and 145 words, no chart, since nothing in it turns on how fast something changes). The fridge script has not been made into a Reel
+the script the owner approved (samples 2 and 3), kept here because the template no longer shows it:
+question "How does your blood know where to drop its oxygen? Your legs need it now." / puzzle "It rides on this: haemoglobin, with four seats. In your lungs, it must hold on. In your legs, it must let go. How can one thing do both?" / show "In your lungs, oxygen is everywhere. But the first is hard to grab." / why "When it lands, the whole shape changes. Now the others are easier to fill." / so "So the next three slip in. Each one helps the next." / show "But in a working muscle, oxygen is scarce. So one slips off." / why "Then the shape changes again. Now the rest are harder to hold." / so "So they go too. Same trick, in reverse." / picture "As a picture: right is more oxygen around. Up is more seats filled. In the lungs, full. In the muscle, they empty fast." / answer "So your blood doesn't know where to drop its oxygen. It drops it wherever oxygen runs low. Right where you need it."

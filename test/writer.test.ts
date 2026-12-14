@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
+import { promptFor } from '../engine/prompt_example.mjs';
 import {
   createWriter,
   factErrors,
@@ -18,6 +19,9 @@ import {
   spokenErrors,
   shotTimes,
   silenceOf,
+  roomErrors,
+  stepErrors,
+  wordCap,
   type Fact,
   type FactSheet,
   type Message,
@@ -1040,6 +1044,200 @@ await test('lead and tail are set per template, and by default a cut no longer l
     const speech = secs.flat().reduce((a, b) => a + b, 0);
     assert.ok(near(silenceOf(shots, pad), total - speech));
   }
+});
+
+// #141: the owner found the first oxygen reel too fast: 141 words in 54.9 s, 0.12 s between its lines, six ideas of 7 s each
+await test('breath and land leave silence between lines and after the change; the word cap counts the whole film', () => {
+  const pad = padding({ breath: '0.5', land: '1.3' });
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+  const gaps = (s: Parameters<typeof shotTimes>[0], p = pad): number[] => {
+    const t = shotTimes(s, [2, 2, 2], p, false);
+    return [...t.lines.slice(1).map((l, i) => l.start - (t.lines[i]?.end ?? 0)), t.dur - (t.lines.at(-1)?.end ?? 0)]; // prettier-ignore
+  };
+  const said = [{ text: 'When it lands, the shape changes.', gap_before: 0.1 }, { text: 'Now the rest are easy.', gap_before: 0.1 }]; // prettier-ignore
+  const [after = 0, tail = 0] = gaps({ lines: said, cue: { word: 'shape changes' } });
+  assert.ok(near(after, 1.3) && near(tail, padding({}).tail), `${String(after)} ${String(tail)}`);
+  const [before = 0, end = 0] = gaps({ lines: said, cue: { word: 'easy' } });
+  assert.ok(near(before, 0.5) && near(end, 1.3), `${String(before)} ${String(end)}`);
+  // a chart waits after every line
+  assert.ok(
+    gaps({ lines: said, device: 'graph', cue: { word: 'easy' } }).every((g) => near(g, 1.3)),
+  );
+  // without the settings nothing changes: the line's own pause and the default tail
+  const [own = 0, rest = 0] = gaps({ lines: said, cue: { word: 'shape changes' } }, padding({}));
+  assert.ok(near(own, 0.1) && near(rest, padding({}).tail));
+  assert.equal(wordCap(75, { 'words per second': '2.1' }), 157);
+  assert.equal(wordCap(75, {}), Infinity);
+});
+
+await test('one why: few steps that are each shown and explained, linked by so or but, from few facts', () => {
+  const s = (beat: string, link = 'so: next', facts = ['f1']) => ({ beat, link, facts });
+  const good = [s('question', 'hook'), s('puzzle', 'but: how'), s('show'), s('why', 'because: it bends'), s('so'), s('show', 'but: elsewhere'), s('so'), s('answer')]; // prettier-ignore
+  const problems = (shots: object[], n = 3, facts = 6) =>
+    stepErrors({ why: 'its grip follows the oxygen around it', shots }, n, facts);
+  assert.deepEqual(problems(good), []);
+  const many = problems(good, 1);
+  assert.equal(many.length, 1);
+  assert.match(String(many[0]), /2 steps \(shots 3, 6 are "show"\), at most 1/);
+  assert.equal(typeof many[0], 'object', 'too many steps is asked for, and never ends a run');
+  const all = (shots: object[]) => problems(shots).map(String).join('\n');
+  assert.match(
+    all([s('question'), s('show'), s('show'), s('so'), s('answer')]),
+    /shot 2 is shown and then left/,
+  );
+  assert.match(all([s('question'), s('why'), s('answer')]), /shot 2 \("why"\) follows no "show"/);
+  assert.match(all([...good.slice(0, -1), s('answer', 'and also: more')]), /must start with "so"/);
+  const facts = good.map((x, i) => ({ ...x, facts: [`f${String(i)}`] }));
+  assert.match(all(facts), /uses 8 facts, at most 6/);
+  // one over is near enough: the first paid run was sent back six times for a seventh fact
+  assert.doesNotMatch(
+    all(facts.map((x, i) => (i ? x : { ...x, facts: ['f1'] }))),
+    /facts, at most/,
+  );
+  for (const two of ['heat bends it and it snaps', 'one opens, while the other shuts'])
+    assert.match(
+      stepErrors({ why: two, shots: good }, 3).map(String).join('\n'),
+      /holds two reasons/,
+    );
+  assert.match(stepErrors({ shots: good }, 3).map(String).join('\n'), /the one reason/);
+});
+
+await test('one why: the spine and script steps are told so, with fewer steps in a shorter reel; other templates are not', async () => {
+  const paced = { story: 'one why', 'steps at most': '3', 'words per second': '2.1' };
+  const spineAt = async (checks: Record<string, string>, seconds: number, budget: number) => {
+    const answers: Record<string, unknown> = {
+      facts: SHEET,
+      spine: { ...SPINE, why: 'atoms are small' },
+    };
+    const calls: { step: string; system: string; user: string }[] = [];
+    await assert.rejects(
+      runWriter(answers, BRIEF, checks, {
+        seconds,
+        budget,
+        range: () => [6, 10],
+        m3: (step, system, messages) => {
+          calls.push({ step, system, user: JSON.stringify(messages[0]) });
+          const answer = answers[step.replace(/#\d+$/, '')];
+          return answer ? Promise.resolve(JSON.stringify(answer)) : Promise.reject(new Error(step));
+        },
+      }),
+    );
+    const call = calls.find((c) => c.step.startsWith('spine'));
+    assert.ok(call, calls.map((c) => c.step).join(' '));
+    return call;
+  };
+  const long = await spineAt(paced, 78, 157);
+  assert.match(long.system, /PROMPT spinewhy/);
+  assert.match(long.user, /8 to 10 shots, about 157 spoken words.*At most 3 steps/);
+  const short = await spineAt(paced, 45, 86);
+  assert.match(short.user, /: 6 shots, about 86 spoken words.*At most 1 step /);
+  // 30 s: six beats are needed, so the words a shot follow from the budget and not the other way round
+  const tiny = await spineAt(paced, 30, 50);
+  assert.match(tiny.user, /: 6 shots, about 50 spoken words.*at least about 8 words a shot/);
+  const other = await spineAt({}, 45, 86);
+  assert.doesNotMatch(other.system, /spinewhy/);
+  assert.match(other.user, /6 to 8 shots.*at least about 10 words a shot/);
+  assert.doesNotMatch(other.user, /steps? \(/);
+});
+
+await test("one why: the script request names each shot's place, and the sheet is completed by the same rules it was made by", async () => {
+  const noAnswer = { ...VIEWER, answers_request: 'no: it never says why', want: 'why' };
+  const placed = {
+    ...SPINE,
+    why: 'atoms are small',
+    shots: SPINE.shots.map((s, i) => ({ ...s, place: i === 1 ? 'GRAIN' : '' })),
+  };
+  const answers = { ...passed(), spine: placed, viewer: noAnswer, 'facts-answer': SHEET, 'spine-revise': placed }; // prettier-ignore
+  const { calls } = await runWriter(answers, BRIEF, { story: 'one why' });
+  const asked = calls.find((c) => c.step === 'script#1')?.messages[0]?.content ?? '';
+  assert.equal(asked.match(/"place": "GRAIN"/g)?.length, 1, asked);
+  assert.match(calls.find((c) => c.step === 'facts-answer#1')?.system ?? '', /PROMPT factswhy/);
+  const other = await runWriter(answers);
+  const plainAsked = other.calls.find((c) => c.step === 'script#1')?.messages[0]?.content ?? '';
+  assert.doesNotMatch(plainAsked, /"place"/);
+  const system = other.calls.find((c) => c.step === 'facts-answer#1')?.system ?? '';
+  assert.doesNotMatch(system, /factswhy/);
+});
+
+await test('one why: an answer with only soft problems costs one more request, not four', async () => {
+  const run = async (checks: Record<string, string>) => {
+    const steps: string[] = [];
+    const answers: Record<string, unknown> = {
+      facts: SHEET,
+      // nothing hard is wrong: two reasons in one sentence, links without "so", a step left alone
+      spine: { ...SPINE, why: 'atoms are small and sand is big', shots: SPINE.shots.map((s) => ({ ...s, link: 'and then', hold: 1.5 })) }, // prettier-ignore
+    };
+    await assert.rejects(
+      runWriter(answers, BRIEF, checks, {
+        m3: (step) => {
+          steps.push(step);
+          const answer = answers[step.replace(/#\d+$/, '')];
+          return answer ? Promise.resolve(JSON.stringify(answer)) : Promise.reject(new Error(step));
+        },
+      }),
+    );
+    return steps.filter((s) => s.startsWith('spine'));
+  };
+  assert.deepEqual(await run({ story: 'one why' }), ['spine#1', 'spine#2']);
+  // every other template keeps its four tries
+  assert.deepEqual(await run({}), ['spine#1', 'spine#2', 'spine#3', 'spine#4']);
+});
+
+await test('one why: the picture beat is a graph, and a chart shot pauses after every line', () => {
+  const s = (beat: string, device?: string) => ({ beat, device, link: 'so: next', facts: ['f1'] });
+  const all = (device: string) =>
+    stepErrors(
+      { why: 'heat bends it', shots: [s('question'), s('show'), s('so'), s('picture', device)] },
+      3,
+    )
+      .map(String)
+      .join('\n');
+  assert.match(all('process'), /shot 4 is the "picture" beat, so its "device" is "graph"/);
+  assert.equal(all('graph'), '');
+  const pad = padding({ lead: '0', tail: '0', breath: '0.5', land: '1.3' });
+  const lines = ['Right is more heat.', 'Up is more bend.', 'It bends fast.'].map((text) => ({
+    who: 'narrator',
+    text,
+  }));
+  const starts = (more: object) =>
+    shotTimes({ lines, cue: { word: 'fast' }, ...more }, [1, 1, 1], pad, false).lines.map((l) =>
+      Number(l.start.toFixed(2)),
+    );
+  assert.deepEqual(starts({}), [0, 1.5, 3]);
+  assert.deepEqual(starts({ chart: {} }), [0, 2.3, 4.6]);
+  assert.deepEqual(starts({ device: 'graph' }), [0, 2.3, 4.6]);
+});
+
+await test('one why: short sentences, no side topic, and an end in the words of the question', () => {
+  const s = (...text: string[]) => ({ lines: text.map((t) => ({ who: 'narrator', text: t })) });
+  const ask = s('How does your blood know where to drop its oxygen?');
+  const end = s("So your blood doesn't know. It drops oxygen where it runs low.");
+  const all = (...shots: ReturnType<typeof s>[]) => roomErrors(shots, 14).map(String).join('\n');
+  assert.equal(all(ask, s('When it lands, the whole shape changes.'), end), '');
+  assert.match(
+    all(ask, end, s('And that is how it works.')),
+    /does not answer the opening question/,
+  );
+  assert.match(
+    all(ask, s('It also carries carbon dioxide.'), end),
+    /"also" brings in a side topic/,
+  );
+  assert.match(
+    all(
+      ask,
+      s('The very first one that lands in a seat changes the shape of the whole thing around it.'),
+      end,
+    ),
+    /has 18 words; at most 14/,
+  );
+  // 15 to 17 words are near enough
+  assert.equal(all(ask, s('The first one that lands in a seat changes the shape of the whole thing around it.'), end), ''); // prettier-ignore
+  // the viewer's own life at both ends
+  assert.match(
+    all(s('How does blood drop its oxygen?'), s('It lands.'), end),
+    /shot 1 never says "you"/,
+  );
+  assert.match(all(s('Blood carries oxygen.'), end), /shot 1 asks no question/);
 });
 
 // the writer on a sheet whose payoff fact f7 (shot 4) states `text`; shot 4 says the given lines, its cue word `cue`
@@ -2763,4 +2961,35 @@ await test('supplied facts by text: no sheet that passes without matching fails 
     }
   }
   assert.ok(passed > 20, `only ${String(passed)} sheets passed`);
+});
+
+await test("one why with the caller's own facts: the facts prompt shows their ids and the one-why rules, also when the sheet is completed", async () => {
+  const own = SUPPLIED.map((x, i) => ({ id: `s${String(i + 1)}`, text: x.text }));
+  const ON = { onewhy: true, journey: true, charts: true, view: true, ink: true };
+  const texts = new Map<string, string>();
+  for (const n of ['facts', 'factswhy'])
+    texts.set(n, promptFor(n, (await readFile(path.join(import.meta.dirname, `../engine/prompts/${n}.txt`), 'utf8')).replace(/\r\n/g, '\n'), ON)); // prettier-ignore
+  const calls: Call[] = [];
+  const swap = (id: string): string => ({ f1: 's1', f2: 's2', f5: 's3' })[id] ?? id;
+  const spine = { ...SPINE, why: 'atoms are small', shots: SPINE.shots.map((x) => ({ ...x, facts: x.facts.map(swap) })) }; // prettier-ignore
+  const sheet = { ...SHEET, facts: SHEET.facts.filter((x) => ['f1', 'f2', 'f5'].includes(x.id) || x.source === 'derived').map((x) => (x.source === 'derived' ? x : { id: x.id, text: x.text, source: 'supplied' })) }; // prettier-ignore
+  const ok = checked({ facts: ['s1', 's2', 's3', 'f3', 'f4', 'f6'].map((id) => ({ id, verdict: 'ok' })) }); // prettier-ignore
+  const noAnswer = { ...VIEWER, answers_request: 'no: it never says why', want: 'why' };
+  const answers: Record<string, unknown> = { ...reviewed({ shots: [] }), facts: sheet, spine, viewer: noAnswer, 'facts-answer': sheet, 'spine-revise': spine, factcheck: ok, 'factcheck-2': ok }; // prettier-ignore
+  await runWriter(answers, BRIEF, { story: 'one why' }, {
+    supplied: own,
+    prompt: (n) => texts.get(n) ?? `PROMPT ${n}`,
+    m3: (step, system, messages) => {
+      calls.push({ step, system, messages: messages.map((m) => ({ ...m })) });
+      return Promise.resolve(JSON.stringify(answers[step] ?? answers[step.replace(/#\d+$/, '')]));
+    },
+  }); // prettier-ignore
+  for (const step of ['facts#1', 'facts-answer#1']) {
+    const system = calls.find((c) => c.step === step)?.system ?? '';
+    assert.match(system, /\{"id": "s1", "text".*"source": "supplied" \| "derived"/, step);
+    assert.doesNotMatch(system, /"id": "f1"|"source": "reference" \|/, step);
+    assert.match(system, /THIS TEMPLATE TELLS ONE WHY/, step);
+    assert.match(system, /"question": "How does your kettle know when to stop\?"/, step);
+    assert.match(system, /neither of the two when the REFERENCE is the caller's own list/, step);
+  }
 });
