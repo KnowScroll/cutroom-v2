@@ -34,3 +34,10 @@ epoch 1: onion-sf-e1 ("why onions make you cry", 42.5 s, 9 shots, MiniMax $0.271
 - Flaw: a false hook ("What if cutting an onion had nothing to do with your eyes?") and empty lines ("The documented mechanism explains why chilling slows the reaction.", "So onions don't attack you") -> fix: the hook must be true as asked; every line says the actual thing, never announces it; the payoff answers the hook plainly.
 - Flaw: a wooden sign with no words in the payoff -> fix: never a sign, board, card or label without its words.
 - Flaw: shot 8 (proof card only) rejected 6 times "largest subject 0 px" -> fix: the hero stands beside the proof card at 450 to 600 px. Many acting rejections at 3 s beats -> acting beat 4; 7 poses rejected twice -> fewer beats (8 or 9 shots).
+
+## one why, plain words (2026-12-14, #167): text only, no run
+- Was: 8 or 9 shots, 30 to 45 s, a number in the mechanism every time, effect always. Now: one question, one why, 7 or 8 shots, 40 to 45 s, about 110 words; the number only when a line says it; the fast comic beats stay and are stated as this template's own way.
+- The voice stays at about 3 words a second, so there are no pace lines in the checks.
+- In the mechanism shot things arrive one after another: the object, the arrows, then the icon and number.
+- One example script (why your nose runs in the cold), counted: 8 shots.
+- After review: something clear changes at least every 2.5 s in every shot; the mechanism changes in two or three snaps, each on its word.
