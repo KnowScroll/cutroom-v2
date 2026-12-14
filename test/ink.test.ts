@@ -201,5 +201,23 @@ await test('without "drawing: ink" nothing changes: no new helper, no new check,
   assert.doesNotMatch(r.errors.join('\n'), /no shape to draw|h\.channel/);
 });
 
+await test('#166: the draws-nothing watch runs for a template without "drawing: ink", and the ink rules stay out', async () => {
+  const watched = await openStage();
+  const probe = (code: string) =>
+    watched.page.evaluate(
+      `(() => { const w = window.inkWatch(() => { ${code}; }); return w; })()`,
+    ) as Promise<{ errors: string[]; dots: number }>;
+  const bad = 'ctx.beginPath(); ctx.arc(NaN, 10, 5, 0, 6.28); ctx.fill()';
+  assert.deepEqual((await probe(bad)).errors, [], 'switched off: nothing is watched');
+  await watched.page.evaluate('window.useWatch()');
+  assert.match(
+    (await probe(bad)).errors[0] ?? '',
+    /a value is not a number, so the canvas draws nothing/,
+  );
+  assert.equal(await watched.page.evaluate('window.INK_ON'), undefined);
+  assert.deepEqual(await watched.page.evaluate("['body', 'bit', 'look'].filter(k => k in HK)"), []);
+  await watched.close();
+});
+
 await ink.close();
 await plain.close();

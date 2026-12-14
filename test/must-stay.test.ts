@@ -122,6 +122,9 @@ await test('the question and the answer stay on their board, in no other beat an
   assert.deepEqual(board('question', { ck }), []);
 });
 
-await test('3D and low-poly reels keep the plain retry text', () => {
-  assert.equal(mustStay({ ...base, d3: true }), null);
+await test('3D and low-poly reels keep a short list: the cue word and the director note', () => {
+  assert.deepEqual(mustStay({ ...base, d3: true }), [
+    `the change on the cue word "S" (h.cue("S")): The curve draws itself, settled at least 0.8 s before the shot ends`,
+  ]);
+  assert.equal(mustStay({ ...base, s: { uses: [hero] }, d3: true }), null);
 });

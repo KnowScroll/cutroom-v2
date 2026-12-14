@@ -406,3 +406,16 @@ await test('the recorded textbook story is sent back softly; the approved one is
     assert.deepEqual(roomErrors(shots, 14).map(String), [], name);
   }
 });
+
+await test('#166: a plain template (no switches) gets the form repairs and no colours', () => {
+  const p = {
+    ...storyboard(),
+    style: { palette: { hero: '#123456' }, backgrounds: [{ name: 'room' }] },
+  };
+  p.shots.forEach((s) => {
+    s.background = ' Room ';
+  });
+  const log = repairPlan(p, script.shots, {}).join('\n');
+  assert.match(log, /background/);
+  assert.equal(p.style.palette.hero, '#123456');
+});

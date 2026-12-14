@@ -96,6 +96,7 @@ await test('the spine, facts and script examples ask one question about the view
     );
   assert.match(promptFor('viewer', prompt('viewer'), ON), /parts the reel leaves out are no fault/);
   assert.match(promptFor('factcheck', prompt('factcheck'), ON), /QUOTED: the line's own words/);
+  assert.match(prompt('factcheck'), /QUOTED: the line's own words/); // every template, no switch
 });
 
 await test('nothing the kit, asset and shot steps read asks for what the look forbids', () => {
