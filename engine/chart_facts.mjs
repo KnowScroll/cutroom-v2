@@ -1,0 +1,136 @@
+// cutroom-v2 #155: a declared chart says things about the world ("LUNGS has less OXYGEN PRESSURE than LEGS"), and a model that puts the
+// places at the wrong end of the axis says them backwards. Runs 20261214-054551 (DeepSeek) and -060500 (MiniMax): five of eight charts
+// were drawn with the places the wrong way round and every review passed them. Here a chart becomes plain sentences, one small model
+// call judges them against the script's lines and the facts (the judge must QUOTE what it relies on, and the quote is looked for in
+// the lines and facts: a verdict "false" with no real quote is no verdict), and code settles what is left: swap two places, or drop
+// the chart. A chart never ends a run. The same sentences go to the reviewer (src/review.ts) beside the frames.
+
+import { CHART_SHAPES } from './plan_checks.mjs';
+const text = v => (typeof v === 'string' ? v.trim() : '');
+const num = v => (Number.isFinite(+v) && v !== null && v !== '' ? +v : null);
+const obj = v => v && typeof v === 'object' && !Array.isArray(v);
+const norm = s => String(s || '').toLowerCase().replace(/[’‘]/g, "'").replace(/[^\p{L}\p{N}'\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+
+// a line given as points: sorted [x, y] pairs, or [] (named shapes have none)
+const pointsOf = line => (Array.isArray(line?.points) ? line.points.filter(q => Array.isArray(q) && q.length === 2 && num(q[0]) != null && num(q[1]) != null).map(q => [+q[0], +q[1]]).sort((a, b) => a[0] - b[0]) : []);
+// the way a line climbs: 'up', 'down', 'hump' or null (unclear: it turns more than once, or hardly moves)
+export function directionOf(line) {
+  const pts = pointsOf(line);
+  if (pts.length > 1) {
+    const d = pts.at(-1)[1] - pts[0][1], top = Math.max(...pts.map(q => q[1])), steady = sign => pts.every((q, i) => i === 0 || sign * (q[1] - pts[i - 1][1]) >= -0.03);
+    return d > 0.1 && steady(1) ? 'up' : d < -0.1 && steady(-1) ? 'down' : top - Math.max(pts[0][1], pts.at(-1)[1]) > 0.1 ? 'hump' : null;
+  }
+  const s = line?.shape; return ['rise', 's-curve', 'levels-off', 'speeds-up'].includes(s) ? 'up' : ['fall', 'dies-away'].includes(s) ? 'down' : s === 'hump' ? 'hump' : null;
+}
+// the height of a points line at u (0 to 1 along the bottom): null when it has no points there
+function heightAt(line, u) {
+  const pts = pointsOf(line); if (pts.length < 2 || u < pts[0][0] || u > pts.at(-1)[0]) return null;
+  const j = Math.max(1, pts.findIndex(q => q[0] >= u)), [x0, y0] = pts[j - 1], [x1, y1] = pts[j]; return x1 === x0 ? y1 : y0 + (y1 - y0) * (u - x0) / (x1 - x0);
+}
+// what a points line does between two places: 'up', 'down' or null (flat, or it turns)
+function stretch(line, u0, u1) {
+  const ys = [u0, ...pointsOf(line).filter(q => q[0] > u0 && q[0] < u1).map(q => q[0]), u1].map(u => heightAt(line, u)); if (ys.some(y => y == null)) return null;
+  const d = ys.at(-1) - ys[0]; return d > 0.05 && ys.every((y, i) => i === 0 || y >= ys[i - 1] - 0.02) ? 'up' : d < -0.05 && ys.every((y, i) => i === 0 || y <= ys[i - 1] + 0.02) ? 'down' : null;
+}
+
+// what a declared chart claims, one claim per sentence: {kind: 'x' | 'y' | 'curve', text}. Every sentence is about the axis ends AS WRITTEN
+// (the left end is x.low, the right end x.high), so an axis drawn the other way round never contradicts itself. x: a place is nearer the
+// right end than the next; y: where a single line stands at the two places; curve: which way the line goes (whole, and between places
+// when it is given as points), and nothing for a line that turns more than once
+export function chartClaims(chart) {
+  const c = obj(chart) ? chart : {}, X = text(c.x?.name), Y = text(c.y?.name), out = [];
+  if (!X || !Y) return out;
+  const lo = text(c.x?.low) || 'LOW', hi = text(c.x?.high) || 'HIGH', ylo = text(c.y?.low) || 'LOW', yhi = text(c.y?.high) || 'HIGH', lines = Array.isArray(c.lines) ? c.lines : [];
+  const places = (Array.isArray(c.x?.places) ? c.x.places : []).filter(q => text(q?.name) && num(q?.at) != null).sort((a, b) => a.at - b.at);
+  const one = lines.length === 1 ? lines[0] : null, said = (l, t) => (text(l?.name) && lines.length > 1 ? `${t} (the line ${text(l.name)})` : t);
+  for (let i = 1; i < places.length; i++) {
+    const a = places[i - 1], b = places[i], an = text(a.name), bn = text(b.name);
+    out.push({ kind: 'x', text: `On the chart, ${bn} is nearer ${hi} than ${an} is (the bottom axis, ${X}, runs from ${lo} at its left end to ${hi} at its right end).` });
+    if (one) {
+      const ya = heightAt(one, a.at), yb = heightAt(one, b.at), d = ya != null && yb != null ? yb - ya : { up: 1, down: -1 }[directionOf(one)] || 0;
+      if (Math.abs(d) > 0.05) out.push({ kind: 'y', text: `On the chart, the line stands nearer ${d > 0 ? ylo : yhi} at ${an} than at ${bn} (the upright axis, ${Y}, runs from ${ylo} at the bottom to ${yhi} at the top).` });
+      const st = stretch(one, a.at, b.at); if (st) out.push({ kind: 'curve', text: `On the chart, between ${an} and ${bn} the line goes ${st === 'up' ? `up toward ${yhi}` : `down toward ${ylo}`}.` });
+    }
+  }
+  lines.forEach(l => {
+    const d = directionOf(l);
+    if (d === 'up') out.push({ kind: 'curve', text: said(l, `On the chart, the line goes from ${ylo} toward ${yhi} as it goes from ${lo} toward ${hi} (${Y} against ${X})`) + '.' });
+    else if (d === 'down') out.push({ kind: 'curve', text: said(l, `On the chart, the line goes from ${yhi} toward ${ylo} as it goes from ${lo} toward ${hi} (${Y} against ${X})`) + '.' });
+    else if (d === 'hump') out.push({ kind: 'curve', text: said(l, `On the chart, the line first goes up toward ${yhi} and then comes down again as it goes from ${lo} toward ${hi} (${Y} against ${X})`) + '.' });
+  });
+  return out;
+}
+export const chartSentences = chart => chartClaims(chart).map(q => q.text);
+
+// the two places swapped along the axis (their names stay in order): the right order when exactly two are declared
+export function swappedPlaces(chart) {
+  const pl = chart?.x?.places; if (!Array.isArray(pl) || pl.length !== 2 || pl.some(q => num(q?.at) == null)) return null;
+  const c = structuredClone(chart); [c.x.places[0].at, c.x.places[1].at] = [pl[1].at, pl[0].at]; return c;
+}
+
+// the judge's answer as checks: [{n, kind, sentence, verdict: 'true' | 'false' | 'unknown', quote, say}]. A "false" or "true" needs a
+// quote that is really in the lines or the facts; without one it is "unknown" and never moves the chart
+export function readVerdicts(raw, claims, { lines = [], facts = [] } = {}) {
+  const source = norm([...lines, ...facts].join(' ')), list = Array.isArray(raw?.checks) ? raw.checks : [];
+  return claims.map((q, i) => {
+    // a verdict may be written true / "True " / " false"; a quote may come with its line number ("Line 1: ...", "(line 1)")
+    const r = list.find(x => +x?.n === i + 1) || {}, v = String(r.verdict ?? '').trim().toLowerCase(), quote = text(r.quote).replace(/\(\s*lines?\s*\d+\s*\)|\blines?\s*\d+\s*[:.)-]/gi, ' ').replace(/\s+/g, ' ').trim(), found = norm(quote).length >= 12 && source.includes(norm(quote));
+    const verdict = (v === 'true' || v === 'false') && found ? v : 'unknown';
+    return { n: i + 1, kind: q.kind, sentence: q.text, verdict, quote: found ? quote : '', say: text(r.say), ...(verdict !== r.verdict && v ? { was: v } : {}) };
+  });
+}
+
+// the chart is right only when the judge said true about exactly it (a real quote), about the order of every pair of places too, and false
+// about nothing: the curve's sentence stays true when the places are swapped, so it alone proves nothing
+export const judgedRight = checks => checks.some(q => q.verdict === 'true') && checks.every(q => q.verdict !== 'false' && (q.kind !== 'x' || q.verdict === 'true'));
+
+// what to do with a chart whose sentences were judged: keep it (nothing false), swap its two places when the bottom-axis sentence is false
+// and the swapped order was not called false before (tried: the declarations called false; the caller judges the swap), else drop it
+export function settleChart(chart, checks, tried = new Set()) {
+  const wrong = checks.filter(q => q.verdict === 'false');
+  if (!wrong.length) return { action: 'keep', chart };
+  const swapped = swappedPlaces(chart);
+  if (swapped && wrong.some(q => q.kind === 'x') && !tried.has(JSON.stringify(swapped))) return { action: 'swap', chart: swapped, wrong };
+  return { action: 'drop', chart: null, wrong };
+}
+
+// the message that sends a contradicted chart back once, with the right order when there are two places
+export function contradiction(shot, chart, checks) {
+  const wrong = checks.filter(q => q.verdict === 'false'), s = settleChart(chart, checks);
+  const way = s.action === 'swap' ? ` The places are the wrong way round: ${s.chart.x.places.map(q => `"${q.name}" at ${q.at}`).join(' and ')} is the right order ("at" is how much of the bottom axis is in that place, the more the further right).` : ' Change the places, the names or the line so every sentence is true, or take the chart out.';
+  return `shot ${shot}'s chart says what the script and the facts contradict: ${wrong.map(q => `${q.sentence.replace(/\.$/, '')} is false${q.say ? `: ${q.say}` : ''} (${q.quote ? `"${q.quote}"` : 'see the facts'})`).join(' ')}${way}`;
+}
+
+// the shots' own words and the facts, for the judge
+export function judgeInput(chart, { lines = [], facts = [] } = {}) {
+  const claims = chartClaims(chart);
+  return { claims, user: `SCRIPT LINES (every line the reel says)\n${lines.map(l => `- ${l}`).join('\n')}\n\nFACTS\n${facts.map(f => `- ${f}`).join('\n')}\n\nSENTENCES ABOUT THE CHART\n${claims.map((q, i) => `${i + 1}. ${q.text}`).join('\n')}\n\nReturn only the JSON object.` };
+}
+
+// the chart a notes round or a template round keeps: {shot, key, chart} saved when it was judged right; it is kept only while the
+// shot's own lines and the facts are the ones it was judged against
+export const chartKey = (shotLines, facts) => { let h = 5381; for (const ch of norm([...shotLines, '|', ...facts].join(' '))) h = ((h << 5) + h + ch.charCodeAt(0)) | 0; return String(h >>> 0); };
+export function keptChart(saved, shots, facts) {
+  if (!obj(saved) || !obj(saved.chart) || !Number.isInteger(saved.shot)) return null;
+  const s = shots[saved.shot]; if (!s) return null;
+  return saved.key === chartKey((s.lines || []).map(l => l.text), facts) ? saved : null;
+}
+
+// a director's correction of a chart (review notes: {"x": {"places": [...]}, "dot": "..."}): its fields replace the declared ones
+export function applyChartNote(chart, note) {
+  if (!obj(note) || !obj(chart)) return null;
+  const c = structuredClone(chart);
+  for (const k of ['x', 'y']) if (obj(note[k])) {
+    c[k] = { ...(c[k] || {}) };
+    for (const f of ['name', 'low', 'high']) if (text(note[k][f])) c[k][f] = text(note[k][f]);
+    if (k === 'x' && note.x.places !== undefined) {
+      // a place that is no {name, at} makes the whole note unusable, never a chart with fewer places
+      if (!Array.isArray(note.x.places) || !note.x.places.every(q => text(q?.name) && num(q?.at) != null)) return null;
+      c.x.places = note.x.places.map(q => ({ name: text(q.name), at: +q.at }));
+    }
+  }
+  // a line's shape (the named shapes only) is corrected by its place in the list; the points of a line given a shape are dropped
+  if (Array.isArray(note.lines)) note.lines.forEach((l, i) => { if (obj(l) && CHART_SHAPES.includes(l.shape) && obj(c.lines?.[i])) { c.lines = c.lines.map(x => ({ ...x })); c.lines[i].shape = l.shape; delete c.lines[i].points; } });
+  if (text(note.dot)) c.dot = text(note.dot);
+  return c;
+}

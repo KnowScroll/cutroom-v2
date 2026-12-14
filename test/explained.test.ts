@@ -343,7 +343,13 @@ await test('stage: a chart without names or legend, too small, on the subject, n
     );
     assert.match(
       await errors(
-        shot(`h.chart(60, 330, 960, 560, lt); ${BELOW}`, { chart: { ...CHART, dot: 'HERO' } }),
+        // a shot that passes its own progress keeps control of all of it: here no `at`, so no dot
+        shot(
+          `h.chart(60, 330, 960, 560, lt - 0.1, { axes: [lt - 0.1, lt - 1.2], lines: [lt - 2] }); ${BELOW}`,
+          {
+            chart: { ...CHART, dot: 'HERO' },
+          },
+        ),
       ),
       /moving dot \("HERO"\) that is never drawn/,
     );
@@ -369,6 +375,42 @@ await test('stage: the chart is built one part at a time: one axis, the other, t
       /the curve starts before both axes are up/,
     );
     assert.equal(await errors('axes: [lt - 0.1, lt - 1.5], lines: [lt - 2.2]'), '');
+  });
+});
+
+await test('stage: a chart with no timing is drawn completely by the engine: axes, curve, then the dot and its one move', async () => {
+  await withStage(async (stage) => {
+    const auto = `h.chart(60, 330, 960, 560, lt - 0.1); ${BELOW}`;
+    const place = (name: string, at: number) => ({ name, at });
+    const at = (...p: [string, number][]): Chart => ({
+      ...CHART,
+      dot: 'HERO',
+      x: { ...CHART.x, places: p.map(([n, a]) => place(n, a)) },
+    });
+    const charts: [string, Chart][] = [
+      ['two places', at(['LUNGS', 0.75], ['MUSCLE', 0.25])],
+      ['one place', at(['LUNGS', 0.75])],
+      ['three places', at(['LUNGS', 0.8], ['BLOOD', 0.5], ['MUSCLE', 0.2])],
+      ['no places', at()],
+      ['no dot and no places', { ...CHART, x: { ...CHART.x, places: [] } }],
+      ['places, no dot named', CHART],
+    ];
+    for (const [what, chart] of charts) {
+      const r = await validateShot(stage, shot(auto, { chart }));
+      assert.deepEqual(r.errors, [], what);
+    }
+    // the dot goes along the curve in one move from the first place to the second, and the thing below can follow it
+    const probe = `const c = h.chart(60, 330, 960, 560, lt - 0.1); h.asset('hero', 540, 1150, 0.7 + 0.1 * c.moved); if (lt > 8.5 && (c.moved !== 1 || c.u !== 0.25)) throw new Error('the dot stands at ' + c.u + ', moved ' + c.moved);`;
+    assert.deepEqual(
+      (await validateShot(stage, shot(probe, { chart: charts[0]?.[1] ?? CHART }))).errors,
+      [],
+    );
+    // with three places the one move goes from the first to the last: the journey ends there
+    const last = probe.replace('c.u !== 0.25', 'Math.abs(c.u - 0.2) > 1e-9');
+    assert.deepEqual(
+      (await validateShot(stage, shot(last, { chart: charts[2]?.[1] ?? CHART }))).errors,
+      [],
+    );
   });
 });
 
@@ -609,4 +651,35 @@ await test('breakdown-explainer: its checks, recipes and words fit each other', 
       }
     }
   }
+});
+
+await test('stage: a chart the engine draws itself fits a short shot (3 to 4.5 s): every step is shortened and the dot has moved before the end', async () => {
+  await withStage(async (stage) => {
+    const chart: Chart = {
+      ...CHART,
+      dot: 'HERO',
+      x: {
+        ...CHART.x,
+        places: [
+          { name: 'LUNGS', at: 0.75 },
+          { name: 'MUSCLE', at: 0.25 },
+        ],
+      },
+    };
+    // the last frame the shot draws has the dot at the second place; nothing the engine draws itself is refused
+    const probe = `const c = h.chart(60, 330, 960, 560, lt - 0.1); h.asset('hero', 540, 1150, 0.7 + 0.1 * c.moved); if (lt > sh.dur - 0.25 && (c.moved !== 1 || c.u !== 0.25)) throw new Error('the dot stands at ' + c.u + ', moved ' + c.moved + ' at ' + lt);`;
+    for (const dur of [3, 3.5, 4, 4.5]) {
+      const lines = [{ who: 'narrator', text: LINES[0] ?? '', start: 0.2, end: dur - 0.3 }];
+      const r = await validateShot(stage, shot(probe, { chart, dur, lines }));
+      assert.deepEqual(r.errors, [], `${String(dur)} s`);
+    }
+  });
+});
+
+await test('stage: o.at passed alone draws the axes and the curve on their own timing, the dot where o.at says', async () => {
+  await withStage(async (stage) => {
+    const chart: Chart = { ...CHART, dot: 'HERO', x: { ...CHART.x, places: [{ name: 'LUNGS', at: 0.75 }, { name: 'MUSCLE', at: 0.25 }] } }; // prettier-ignore
+    const alone = `const c = h.chart(60, 330, 960, 560, lt - 0.1, { at: 0.5 }); h.asset('hero', 540, 1150, 0.7); if (lt > 7 && c.u !== 0.5) throw new Error('the dot stands at ' + c.u);`;
+    assert.deepEqual((await validateShot(stage, shot(alone, { chart }))).errors, []);
+  });
 });

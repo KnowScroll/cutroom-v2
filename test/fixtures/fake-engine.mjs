@@ -161,6 +161,9 @@ ensure('plan.json', {
   template: flag('--template'),
 });
 ensure('kit.js', `// kit (cut ${cut})`);
+// #155: a chart an earlier plan had judged right (the engine keeps it across template rounds)
+if (process.env['FAKE_ENGINE_CHART_OK'] === '1')
+  ensure('chart-ok.json', { shot: 1, key: '1', chart: { x: { name: 'X' } } });
 for (const id of workAssets) {
   ensure(`asset_${id}.js`, `// asset ${id} (cut ${cut})`);
   ensure(`asset_${id}.preview`, 'preview');

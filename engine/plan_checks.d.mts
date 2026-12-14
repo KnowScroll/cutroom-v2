@@ -155,3 +155,4 @@ export function withoutGraph(text: string): string;
 export function carried(list: unknown[] | undefined): string;
 // true when the errors say the drawing draws nothing in its first state (it runs, so it is the last resort to ship)
 export function drawsNothing(errors: string[]): boolean;
+export const CHART_SHAPES: readonly string[];

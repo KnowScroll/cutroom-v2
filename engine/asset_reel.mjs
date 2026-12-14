@@ -22,7 +22,8 @@ import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, 
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
 import { orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
-import { missingFields, planStart, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
+import { missingFields, planStart, plainShot, repairCharts, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
+import { applyChartNote, chartKey, chartSentences, contradiction, judgedRight, judgeInput, keptChart, readVerdicts, settleChart } from './chart_facts.mjs'; // #155: a declared chart is judged against the script and the facts
 
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
 const argv = process.argv.slice(2), flag = k => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
@@ -333,18 +334,65 @@ async function productionPlan(story) {
   const messages = [{ role: 'user', content: `Brief: ${brief}\nTitle: ${story.title}${story.question ? `\nThe question the reel answers: ${story.question}\nThe answer: ${story.answer}` : ''}\nSpeakers besides the narrator: ${speakers.join(', ') || 'none'}\n\nSCRIPT (final; line numbers are the line indexes for sfx)\n${JSON.stringify(script, null, 1)}${facts ? `\n\nFACT SHEET\n${facts}` : ''}${planStart(story.shots, { journey: EXPLAIN('journey'), view: !!checks()['close hero width'], charts: EXPLAIN('charts') })}\n\nReturn only the JSON object.` }];
   const fixes = { ink: INK(), journey: EXPLAIN('journey'), charts: EXPLAIN('charts'), view: !!checks()['close hero width'], labels: checks().labels === 'from narration', checks: checks(), story: story.shots, said: story.shots.flatMap(q => q.lines.map(l => l.text)), facts: (story.facts || []).map(f => f.text), max: +checks()['charts at most'] || 2 };
   const mends = fixes.journey || fixes.charts || fixes.view; let kept = null, asked = 0, wanted = false;
-  const settle = p => { for (const l of settlePlan(p, fixes)) log(`plan settled: ${l}`); return mergePlan(story, p); };
+  // #155: the chart a earlier plan of this Reel had judged right (chart-ok.json) is kept while the shot's lines and the facts are the same
+  const held = fixes.charts ? (() => { try { return keptChart(JSON.parse(ckLoad('chart-ok.json') || 'null'), story.shots, fixes.facts); } catch { return null; } })() : null;
+  if (held) { RIGHT.add(JSON.stringify(held.chart)); log(`plan: the chart of shot ${held.shot + 1} was judged right in an earlier plan and is kept`); messages[0].content = messages[0].content.replace(/\n\nReturn only the JSON object\.$/, `\n\nALREADY JUDGED RIGHT against the facts: shot ${held.shot + 1}'s "chart" is exactly ${JSON.stringify(held.chart)}: copy it as it is, and no other shot has a chart.\n\nReturn only the JSON object.`); }
+  // a reviewer who found a chart wrong (src/job.ts writes chart-wrong.json: {"<shot>": reason}) is heard by the next plan, whatever else it keeps
+  const said = !fixes.charts ? [] : (() => { try { return Object.entries(JSON.parse(ckLoad('chart-wrong.json') || '{}')); } catch { return []; } })();
+  if (said.length) messages[0].content = messages[0].content.replace(/\n\nReturn only the JSON object\.$/, `\n\nA REVIEWER FOUND A CHART WRONG: ${said.map(([k, why]) => `shot ${k}: ${String(why).slice(0, 600)}`).join(' ')} Declare that chart again so that every sentence about it is true to the script and the facts, or declare none.\n\nReturn only the JSON object.`);
+  const done = () => fs.rmSync(path.join(WORK, 'chart-wrong.json'), { force: true });
+  const settle = async p => { for (const l of settlePlan(p, fixes)) log(`plan settled: ${l}`); if (fixes.charts) { for (const l of await settleCharts(p.shots, fixes)) log(`plan settled: ${l}`); rememberChart(p.shots, story.shots, fixes); } done(); return mergePlan(story, p); };
   for (let a = 1; a <= 4; a++) {
     const text = await m3(`plan#${a}`, `${prompt('plan')}${D3MODE() ? `\n\n${prompt(LPMODE() ? 'plan3dlp' : 'plan3d')}` : ''}${PHOTOMODE() ? `\n\n${prompt('planphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('planexplain')}` : ''}\n\n${guide('about', 'look', 'motion', 'plan', 'sound', 'assets', 'shots')}${refBlock()}`, messages);
-    let p, E, plan = null; try { p = extractJson(text); const gone = mends && !wanted ? missingFields(p, story.shots, fixes) : []; if (mends) for (const l of repairPlan(p, story.shots, fixes)) log(`plan repaired: ${l}`); E = checkProduction(p, story); if (gone.length) { wanted = true; E.push(...gone.map(e => Object.assign(new String(e), { soft: true }))); } } catch (e) { E = [e.message]; }
+    let p, E, plan = null; try { p = extractJson(text); if (held && Array.isArray(p?.shots) && p.shots[held.shot]) p.shots.forEach((q, j) => { if (j === held.shot) q.chart = structuredClone(held.chart); else if (q && typeof q === 'object') delete q.chart; }); const gone = mends && !wanted ? missingFields(p, story.shots, fixes) : []; if (mends) for (const l of repairPlan(p, story.shots, fixes)) log(`plan repaired: ${l}`); E = checkProduction(p, story); if (gone.length) { wanted = true; E.push(...gone.map(e => Object.assign(new String(e), { soft: true }))); } } catch (e) { E = [e.message]; }
+    if (!E.length && fixes.charts) E = await chartContradictions(p.shots, fixes);
     if (!E.length) { plan = mergePlan(story, p); if (checks().places === 'wikipedia') E = await placeErrors(plan); }
-    if (!E.length) return plan;
+    if (!E.length) { if (fixes.charts) rememberChart(p.shots, story.shots, fixes); done(); return plan; }
     if (p && E.every(e => e.soft)) { kept = p; if (++asked > 1) { log(`plan: asked once already: ${E.slice(0, 4).join('; ')}`); break; } }
     log(`plan rejected: ${E.slice(0, 4).join('; ')}`);
     messages.push({ role: 'assistant', content: text || '(empty)' }, { role: 'user', content: `Fix these problems and return the complete JSON:\n- ${E.join('\n- ')}` });
   }
-  if (kept) return settle(kept);
+  if (kept) return await settle(kept);
   throw new Error('no usable plan');
+}
+// ---------- the charts judged against the script and the facts (engine/chart_facts.mjs, #155) ----------
+// One small call per distinct chart declaration (cached): the chart's plain sentences are judged against every line and fact, and the judge
+// must quote what it relies on. A contradiction is asked back once (soft); what still contradicts is swapped (two places) or taken out. A chart
+// never ends a run.
+const CJ = new Map(); // JSON of a chart -> its checks
+const RIGHT = new Set(); // JSON of the charts a judge called right (a real quote, nothing false): the only ones ever saved as right
+const FALSE = new Set(); // JSON of the declarations a judge called false: never returned to
+async function judgeChart(chart, src) {
+  const key = JSON.stringify(chart); if (CJ.has(key)) return CJ.get(key); if (RIGHT.has(key)) return []; // right in an earlier plan (chart-ok.json)
+  const { claims, user } = judgeInput(chart, src); let checks = [];
+  if (claims.length) {
+    // a judge that fails (the call, or an answer that is no JSON) judges nothing: the chart is kept but never saved as right; a chart never ends a run
+    try { checks = readVerdicts(extractJson(await m3(`chart-judge#${CJ.size + 1}`, prompt('chartjudge'), [{ role: 'user', content: user }], 4000)), claims, src); } catch (e) { if (e.fatal) throw e; log(`chart judge: no usable answer (${String(e.message).slice(0, 80)}), the chart is kept`); checks = readVerdicts({}, claims, src); }
+    log(`chart judge: ${checks.map(q => q.verdict).join(', ')} for ${claims.length} sentence${claims.length > 1 ? 's' : ''}${checks.filter(q => q.verdict === 'false').map(q => `; false: ${q.sentence.slice(0, 90)} (${q.quote.slice(0, 80)})`).join('')}`);
+  }
+  CJ.set(key, checks); if (judgedRight(checks)) RIGHT.add(key); if (checks.some(q => q.verdict === 'false')) FALSE.add(key); return checks;
+}
+const chartSrc = (shots, f) => ({ lines: f.said, facts: f.facts });
+async function chartContradictions(shots, f) {
+  const E = [];
+  for (const [i, s] of shots.entries()) { if (!s?.chart) continue; const checks = await judgeChart(s.chart, chartSrc(shots, f)); if (checks.some(q => q.verdict === 'false')) E.push(Object.assign(new String(contradiction(i + 1, s.chart, checks)), { soft: true })); }
+  return E;
+}
+// what still contradicts after it was asked once: two places the wrong way round are swapped AND the swapped chart is judged (kept only when
+// the judge says true about it); anything else, or a swap not called true, takes the chart out. Nothing is ever written as a verdict by hand
+async function settleCharts(shots, f) {
+  const out = [];
+  for (const [i, s] of shots.entries()) {
+    if (!s?.chart) continue; const checks = await judgeChart(s.chart, chartSrc(shots, f)), r = settleChart(s.chart, checks, FALSE);
+    if (r.action === 'keep') continue;
+    if (r.action === 'swap') { await judgeChart(r.chart, chartSrc(shots, f)); if (RIGHT.has(JSON.stringify(r.chart))) { s.chart = r.chart; out.push(`shot ${i + 1}'s chart had its places the wrong way round, swapped and judged right: ${r.chart.x.places.map(q => `${q.name} ${q.at}`).join(', ')}`); continue; } }
+    plainShot(s); out.push(`shot ${i + 1}'s chart contradicts the facts (${r.wrong[0].sentence.slice(0, 100)}), so the thing itself is shown`);
+  }
+  return out;
+}
+// a chart a judge called right is saved (shot `at`, else the first such shot): a template round plans from nothing and keeps it while the shot's lines and the facts stay
+function rememberChart(shots, scriptShots, f, at = shots.findIndex(s => s?.chart && RIGHT.has(JSON.stringify(s.chart)))) {
+  if (at >= 0 && shots[at]?.chart && RIGHT.has(JSON.stringify(shots[at].chart))) ckSave('chart-ok.json', { shot: at, key: chartKey((scriptShots[at]?.lines || []).map(l => l.text), f.facts), chart: shots[at].chart });
 }
 // the shots keep the script's line objects (the voice may already be attaching its clips to them)
 function mergePlan(story, p) {
@@ -763,6 +811,29 @@ async function review(plan, tl, dir, round) {
   return { approve: false, summary: 'director returned no usable notes', shots: {}, assets: {}, lines: {} };
 }
 
+// #155: the director may correct a chart's declaration (places, names, dot): the notes' "charts": {"<shot>": {"x": {"places": [...]}, "dot": "..."}}.
+// A correction that cannot be drawn, or that the facts contradict, is ignored (the old chart stays); one that holds is put in the plan and the shot is redrawn
+// against it. plan.json takes it only after the shot was redrawn (returned as {shot number: chart}), so a stopped run repeats both and a finished run,
+// given the same notes again, finds the chart already there and neither judges nor redraws
+async function applyChartNotes(plan, notes) {
+  const applied = {}, f = { said: plan.shots.flatMap(q => q.lines.map(l => l.text)), facts: (plan.story?.facts || []).map(x => x.text) };
+  for (const [k, note] of Object.entries(notes.charts && typeof notes.charts === 'object' ? notes.charts : {})) {
+    const s = plan.shots[+k - 1]; if (!s?.chart) { log(`director chart note for shot ${k} ignored: the shot has no chart`); continue; }
+    const next = applyChartNote(s.chart, note); if (!next) { log(`director chart note for shot ${k} ignored: not a chart`); continue; }
+    const mini = { subject: plan.subject, shots: [{ chart: next }, {}] }; repairCharts(mini);
+    if (JSON.stringify(mini.shots[0].chart) === JSON.stringify(s.chart)) { log(`director chart note for shot ${k}: the chart is already so, nothing to do`); continue; }
+    const bad = chartErrors([{ idea: s.idea, chart: mini.shots[0].chart }], { lines: f.said, facts: f.facts, max: 1 }).filter(e => !/ uses the words? /.test(e));
+    if (bad.length) { log(`director chart note for shot ${k} ignored: ${bad[0]}`); continue; }
+    // the corrected chart is taken only on a real "true" about exactly it: false and unknown both leave the old chart (and the shot) alone
+    const chart = mini.shots[0].chart, checks = await judgeChart(chart, { lines: f.said, facts: f.facts });
+    if (!RIGHT.has(JSON.stringify(chart))) { const no = checks.find(q => q.verdict === 'false'); log(`director chart note for shot ${k} ignored: ${no ? `the facts contradict it (${no.sentence.slice(0, 100)})` : 'no judge said it is right'}, the old chart stays`); continue; }
+    s.chart = chart; applied[k] = chart;
+    rememberChart(plan.shots, plan.shots, { facts: f.facts }, +k - 1);
+    log(`director corrected the chart of shot ${k}: ${chartSentences(chart).join(' ')}`);
+    if (!notes.shots[k]) notes.shots[k] = `The chart's declaration was corrected by the director; h.chart now draws: ${chartSentences(chart).join(' ')} Keep the staging; the dot, the hero's states and every label follow the corrected chart.`;
+  }
+  return applied;
+}
 // the director round's body, shared by --rounds and --apply-notes: change the lines and voice them, redraw the noted assets and shots, save all to the checkpoints, render the next cut into dir
 async function applyNotes(plan, stage, notes, dir) {
   log(`apply notes: ${Object.keys(notes.lines || {}).length} line, ${Object.keys(notes.assets || {}).length} asset, ${Object.keys(notes.shots || {}).length} shot notes -> ${path.basename(dir)}`);
@@ -784,6 +855,7 @@ async function applyNotes(plan, stage, notes, dir) {
   await voiceAll(plan);
   const saved = JSON.parse(ckLoad('plan.json')); saved.shots.forEach((s, i) => { s.lines = plan.shots[i].lines.map(({ _clip, ...l }) => l); }); ckSave('plan.json', saved); // only the lines change in the plan checkpoint; code lives in kit.js, asset_*.js and shot_*.js
   notes.shots = notes.shots || {};
+  const charted = EXPLAIN('charts') ? await applyChartNotes(plan, notes) : {};
   // a shot whose lines changed keeps its code while that code still passes against them (makeShot recheck); when it fails (a cue
   // word no longer said, a label now late) it is redrawn with this note, and a redraw that fails too ships failing (make)
   const recheck = new Set();
@@ -797,6 +869,9 @@ async function applyNotes(plan, stage, notes, dir) {
   const tl = timeline(plan);
   await pool(Object.entries(notes.shots || {}).map(([k, n]) => () => (plan.shots[+k - 1] ? makeShot(plan, stage, tl, +k - 1, n, recheck.has(+k)).then(() => { if (plan.shots[+k - 1].code) ckSave(`shot_${k}.js`, plan.shots[+k - 1].code); }) : null)), 10);
   if (recarried.size) { const keep = JSON.parse(ckLoad('plan.json')); for (const j of recarried) if (keep.shots[j]) { if (plan.shots[j]?.carry?.length) keep.shots[j].carry = plan.shots[j].carry; else delete keep.shots[j].carry; } ckSave('plan.json', keep); }
+  if (Object.keys(charted).length) { const keep = JSON.parse(ckLoad('plan.json')); for (const [k, c] of Object.entries(charted)) keep.shots[+k - 1].chart = c; ckSave('plan.json', keep); }
+  // --until notes: the notes are applied and saved, nothing is rendered or mixed (tests, and a look before the video is made)
+  if (flag('--until') === 'notes') { log('stopped after the notes were applied (--until notes)'); return timeline(plan); }
   fs.mkdirSync(dir, { recursive: true }); if (!NOASSETS) await (D3MODE() ? renderSheets3d(plan, stage, dir) : renderSheets(plan, stage, dir));
   return produce(plan, dir);
 }

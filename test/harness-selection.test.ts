@@ -107,3 +107,19 @@ await test('more fact errors lose to fewer when everything else ties, even again
   };
   assert.equal(bestCut([few, many])?.n, 2);
 });
+
+await test('chart notes (#155) go to the engine for a shot the plan has, and an empty or foreign one is dropped', () => {
+  const out = checkNotes(
+    {
+      charts: {
+        '9': { x: { places: [{ name: 'LUNGS', at: 0.75 }, { name: 'LEGS', at: 0.25 }] } }, // prettier-ignore
+        '2': {},
+        '99': { dot: 'haemoglobin' },
+      },
+    },
+    plan,
+  );
+  assert.deepEqual(Object.keys(out.notes.charts ?? {}), ['9']);
+  assert.ok(out.ignored.some((t) => /chart of shot 2: empty note/.test(t)));
+  assert.ok(out.ignored.some((t) => /chart of shot 99: not in the work plan/.test(t)));
+});

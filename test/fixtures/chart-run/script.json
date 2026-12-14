@@ -1,0 +1,303 @@
+{
+  "title": "How Blood Grabs Oxygen",
+  "idea": "Why haemoglobin grabs oxygen in your lungs but lets it go in your legs: the first oxygen to bind changes its shape so the next three slip in easily, and in the legs the first to leave changes it back so the rest come away — where oxygen is short, that is exactly what happens.",
+  "why": "Binding the first oxygen changes haemoglobin's shape so the other three slots fill easily.",
+  "takeaway": "Haemoglobin does not decide anything: the amount of oxygen around it sets its shape, so it snaps full in your lungs and gives up its load where your muscles need it.",
+  "question": "Why does your blood grab oxygen in your lungs but drop it in your legs?",
+  "answer": "The first oxygen changes haemoglobin's shape so the other three slots fill easily; where oxygen is scarce the first one leaves, the shape flips back, and the rest come away.",
+  "callback": "The last shot returns to you on the hillside, the same picture as the hook, now understood: the air you are breathing is itself what snaps the slots full, and the same shortage down in your legs is what empties them.",
+  "music": {
+    "feel": "Bright, Driving",
+    "bpm": "95-115",
+    "payoff_shot": 10
+  },
+  "cast": {
+    "narrator": {
+      "voice": "Puck"
+    }
+  },
+  "voice_model": "google/gemini-3.8-flash-tts",
+  "wps": 3.02,
+  "facts": [
+    {
+      "id": "claim-e8eaf609dcada8f1732366918dcf76b77b784be5",
+      "text": "Hemoglobin (Hb) is the primary vehicle for transporting oxygen in the blood . Each hemoglobin molecule can carry four oxygen molecules. These molecules of oxygen bind to the globin chain of the heme prosthetic group .",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-795a8b6e5ad99eebb8711ce825d54035ed6fceb5",
+      "text": "When hemoglobin has no bound oxygen, nor bound carbon dioxide , it has the unbound conformation (shape). The binding of the first oxygen molecule induces a change in the shape of the hemoglobin that increases its ability to bind to the other three oxygen molecules.This shape is called R-State or Relaxed State.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-bb016b3ba50b0d28a95a632678c5a2cc55b4ba56",
+      "text": "The shape of the curve results from the interaction of bound oxygen molecules with incoming molecules. The binding of the first molecule is difficult. However, this facilitates the binding of the second, third, and fourth, which is due to the induced conformational change in the structure of the hemoglobin molecule induced by the binding of an oxygen molecule.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-0e95cac03b1fede4e27779e83dac1a41ceeee189",
+      "text": "In its simplest form, the oxyhemoglobin dissociation curve describes the relation between the partial pressure of oxygen (x axis) and the oxygen saturation (y axis). Hemoglobin's affinity for oxygen increases as successive molecules of oxygen bind. More molecules bind as the oxygen partial pressure increases until the maximum amount that can be bound is reached. As this limit is approached, very little additional binding occurs and the curve levels out as the hemoglobin becomes saturated with oxygen. Hence, the curve has a sigmoidal or S-shape.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-0eca8b9bd4d3d551076866393db2e4e668110201",
+      "text": "In the lungs, at the alveolar–capillary interface , the partial pressure of oxygen is typically high, and therefore the oxygen binds readily to hemoglobin that is present. As the blood circulates to other body tissues in which the partial pressure of oxygen is less, the hemoglobin releases the oxygen into the tissue because the hemoglobin cannot maintain its full bound capacity of oxygen in the presence of lower oxygen partial pressures.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-2ce328320de000bc3d43fe604633aca78308ead5",
+      "text": "In the presence of dissolved carbon dioxide, the pH of the blood changes; this causes another change in the shape of hemoglobin, which increases its ability to bind carbon dioxide and decreases its ability to bind oxygen. With the loss of the first oxygen molecule, and the binding of the first carbon dioxide molecule, yet another change in shape occurs, which further decreases the ability to bind oxygen, and increases the ability to bind carbon dioxide.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-afa17589d3a1b12f43c34d9c090d9f136a964c5c",
+      "text": "The oxygen bound to the hemoglobin is released into the blood's plasma and absorbed into the tissues , and the carbon dioxide in the tissues is bound to the hemoglobin.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-a08a63db70ed2e1fbabc96a1af3ee4e74989cb45",
+      "text": "Although binding of oxygen to hemoglobin continues to some extent for pressures about 50 mmHg, as oxygen partial pressures decrease in this steep area of the curve, the oxygen is unloaded to peripheral tissue readily as the hemoglobin's affinity diminishes. The partial pressure of oxygen in the blood at which the hemoglobin is 50% saturated, typically about 26.6 mmHg (3.5 kPa) for a healthy person, is known as the P 50 . The P 50 is a conventional measure of hemoglobin affinity for oxygen.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-dc163e0769d781b1c44cbab27a150206b3e9b431",
+      "text": "The 'steep' portion of the oxyhemoglobin dissociation curve is the range that exists at the systemic capillaries (a small drop in systemic capillary p(O 2 ) can result in the release of large amounts of oxygen for the metabolically active cells).",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-25d11b09a5ba333302fb0740d37ee9c7876aee5c",
+      "text": "Similarly, right shift shows decreased affinity, as would appear with an increase in either body temperature, hydrogen ions, 2,3-bisphosphoglycerate (2,3-BPG) concentration or carbon dioxide concentration.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-5f8420410b6ad538bdd34c72dcc4267269f2ff5e",
+      "text": "The effect of this shift of the curve increases the partial pressure of oxygen in the tissues when it is most needed, such as during exercise, or hemorrhagic shock.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-c550f2d4a4ff86759243ef3488f8fc00f600eb6a",
+      "text": "At pressures above about 60 mmHg, the standard dissociation curve is relatively flat, which means that the oxygen content of the blood does not change significantly even with large increases in the oxygen partial pressure. To get more oxygen to the tissue would require blood transfusions to increase the hemoglobin count (and hence the oxygen-carrying capacity), or supplemental oxygen that would increase the oxygen dissolved in plasma.",
+      "source": "supplied"
+    },
+    {
+      "id": "claim-d48ab3147cb34ad144738fb97f7ae0c4c1fbeaa3",
+      "text": "The oxygen–hemoglobin dissociation curve , also called the oxyhemoglobin dissociation curve or oxygen dissociation curve ( ODC ), is a curve that plots the proportion of hemoglobin in its saturated (oxygen-laden) form on the vertical axis against the prevailing oxygen tension on the horizontal axis. This curve is an important tool for understanding how our blood carries and releases oxygen.",
+      "source": "supplied"
+    }
+  ],
+  "payoff": "claim-0e95cac03b1fede4e27779e83dac1a41ceeee189",
+  "shots": [
+    {
+      "beat": "question",
+      "point": "We see you on a hillside, breathing hard, blood moving under your skin, and the question: why does your blood pick up oxygen here and hand it over down in your legs?",
+      "facts": [],
+      "link": "hook",
+      "device": "statement",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Climbing hard, your blood picks up oxygen in your lungs, drops it in your legs.",
+          "tone": "curious"
+        }
+      ],
+      "place": "LUNGS",
+      "cue": {
+        "word": "lungs",
+        "show": "The hillside opens into a cutaway of the lungs, blood vessels branching in"
+      },
+      "see": "You on a hillside, breathing hard, with a glowing cutaway of your lungs and blood moving under the skin"
+    },
+    {
+      "beat": "meet",
+      "point": "Zoom into one red blood cell: inside sits haemoglobin, a lumpy protein with four little slots for oxygen.",
+      "facts": ["claim-e8eaf609dcada8f1732366918dcf76b77b784be5"],
+      "link": "so: to carry oxygen at all, the blood needs something to hold it",
+      "device": "zoom",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Zoom into one red blood cell: haemoglobin, four slots for oxygen.",
+          "tone": "explanatory"
+        }
+      ],
+      "place": "LUNGS",
+      "cue": {
+        "word": "four",
+        "show": "The haemoglobin's four slots open up like little pockets"
+      },
+      "see": "A red blood cell cut open, showing a lumpy protein with four distinct slots"
+    },
+    {
+      "beat": "puzzle",
+      "point": "Four slots, and every red cell has the same ones; nothing on them says 'fill here, empty there'. So how can the same protein do both?",
+      "facts": ["claim-e8eaf609dcada8f1732366918dcf76b77b784be5"],
+      "link": "but: nothing in the slots tells them where they are",
+      "device": "statement",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Nothing on those slots says fill here, empty there. How does one protein do both?",
+          "tone": "puzzled"
+        }
+      ],
+      "place": "LUNGS",
+      "cue": {
+        "word": "both",
+        "show": "The four slots glow, first in the lungs then in the legs, with question marks between"
+      },
+      "see": "The same haemoglobin shown twice, under LUNGS and under LEGS, with identical empty slots and a question mark between them"
+    },
+    {
+      "beat": "show",
+      "point": "In your lungs the oxygen is plenty, and the first slot fills.",
+      "facts": ["claim-0eca8b9bd4d3d551076866393db2e4e668110201"],
+      "link": "so: the lungs are full of it, and one goes in",
+      "device": "process",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "In your lungs, oxygen is plenty. The first slot fills.",
+          "tone": "plain"
+        }
+      ],
+      "place": "LUNGS",
+      "cue": {
+        "word": "first",
+        "show": "One oxygen molecule drops into the first slot"
+      },
+      "see": "Inside the lungs, oxygen molecules crowd around the haemoglobin, and one slides into the first slot"
+    },
+    {
+      "beat": "why",
+      "point": "That first oxygen changes the protein's shape, and now the other three slots fill easily.",
+      "facts": [
+        "claim-795a8b6e5ad99eebb8711ce825d54035ed6fceb5",
+        "claim-bb016b3ba50b0d28a95a632678c5a2cc55b4ba56"
+      ],
+      "link": "because: one oxygen going in twists the whole protein open",
+      "device": "before-after",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "That first oxygen changes the protein's shape. The other three fill easily.",
+          "tone": "building"
+        }
+      ],
+      "place": "LUNGS",
+      "cue": {
+        "word": "shape",
+        "show": "The protein twists open, and the remaining three slots widen"
+      },
+      "see": "The haemoglobin twisting from a tight lumpy shape into an open relaxed shape, the other three slots filling one after another"
+    },
+    {
+      "beat": "show",
+      "point": "Down in your legs the oxygen is scarce, so the first one slips out.",
+      "facts": ["claim-0eca8b9bd4d3d551076866393db2e4e668110201"],
+      "link": "but: down in the legs there is far less oxygen around",
+      "device": "process",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "In your legs, oxygen is scarce. The first slips out.",
+          "tone": "turning"
+        }
+      ],
+      "place": "LEGS",
+      "cue": {
+        "word": "slips",
+        "show": "One oxygen molecule leaves its slot and drifts into the muscle"
+      },
+      "see": "Inside a leg muscle, the haemoglobin arrives full, and one oxygen molecule slips out into the tissue"
+    },
+    {
+      "beat": "why",
+      "point": "Losing that one changes the shape back, so the other three come away easily and go into the muscle.",
+      "facts": ["claim-bb016b3ba50b0d28a95a632678c5a2cc55b4ba56"],
+      "link": "because: the same shape change now works the other way",
+      "device": "before-after",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Losing that one changes the shape back. The other three come away easily.",
+          "tone": "resolving"
+        }
+      ],
+      "place": "LEGS",
+      "cue": {
+        "word": "back",
+        "show": "The protein twists closed again, and the last three slots loosen"
+      },
+      "see": "The haemoglobin twisting back to its tight shape, the three remaining oxygen molecules leaving and passing into the muscle fibres"
+    },
+    {
+      "beat": "so",
+      "point": "So it is never told where it is: plenty of oxygen fills it, scarce oxygen empties it, right where the muscle is working.",
+      "facts": ["claim-0eca8b9bd4d3d551076866393db2e4e668110201"],
+      "link": "so: the amount of oxygen around it does the deciding",
+      "device": "reveal",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "It is never told. Plenty of oxygen fills it; scarce oxygen empties it.",
+          "tone": "settling"
+        }
+      ],
+      "place": "LEGS",
+      "cue": {
+        "word": "Plenty",
+        "show": "The haemoglobin shown in the lungs, snapping full"
+      },
+      "see": "A split view: lungs on one side snapping the slots full, working leg muscle on the other emptying them"
+    },
+    {
+      "beat": "picture",
+      "point": "Draw the curve: as oxygen pressure rises, filling starts slow, then rushes up, then levels off full — the S shape the shape change makes.",
+      "facts": ["claim-0e95cac03b1fede4e27779e83dac1a41ceeee189"],
+      "link": "so: the shape change is why the curve is an S, not a straight line",
+      "device": "graph",
+      "hold": 0,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Drawn as a curve, that makes an S: slow, rushing up, then level. The S is the shape change, drawn.",
+          "tone": "illustrative"
+        }
+      ],
+      "cue": {
+        "word": "S",
+        "show": "The curve traces into an S shape"
+      },
+      "see": "A blank chart with oxygen pressure along the bottom and saturation up the side, the line rising slow, then steep, then flat, forming an S"
+    },
+    {
+      "beat": "answer",
+      "point": "Back on the hillside, you breathe: the first oxygen changes the shape and pulls the rest in; in your legs the first to leave lets the rest go. The curve that comes out of it is the S you just saw.",
+      "facts": ["claim-0e95cac03b1fede4e27779e83dac1a41ceeee189"],
+      "link": "so: your blood never knows where it is; the oxygen around it does",
+      "device": "reveal",
+      "hold": 1,
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Climbing that hill, breathing hard, your blood does not know. Plenty of oxygen in your lungs snaps it full; scarce oxygen in your legs drops it. The air you breathe decides both.",
+          "tone": "conclusive"
+        }
+      ],
+      "place": "LUNGS",
+      "cue": {
+        "word": "air",
+        "show": "The haemoglobin in the lungs fills, then empties in the legs, both in time with your breathing"
+      },
+      "see": "You on the hillside, breathing, with the haemoglobin slots snapping full on the in-breath and emptying in the legs on the out-breath"
+    }
+  ]
+}
