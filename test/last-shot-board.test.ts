@@ -57,7 +57,13 @@ await test('the repair keeps a shortened text only when it still says the same; 
     mendedText('GRAB OXYGEN IN LUNGS, RELEASE IT IN ACTIVE TISSUE', said),
     'GRAB OXYGEN IN LUNGS',
   );
-  assert.equal(mendedText('SHAPE OPENS WIDE', said), 'SHAPE OPENS');
+  assert.equal(mendedText('SHAPE OPENS WIDE', said), '', 'no punctuation: not cut');
+  assert.equal(mendedText('CARBON DIOXIDE CHANGES ITS GRIP', said), '');
+  assert.equal(
+    mendedText('OXYGEN OUT, CARBON DIOXIDE IN', ['oxygen', 'carbon', 'dioxide']),
+    '',
+    'two short halves set against each other',
+  );
   assert.equal(mendedText('SHAPE OPENS', ['shape']), '', 'one word left');
   assert.equal(mendedText('NOT FULL', ['full']), '', 'the negation is dropped');
   assert.equal(mendedText('THREE SITES OPEN', ['three']), '', 'a lone THREE says nothing');
@@ -220,7 +226,7 @@ await test('script: only the picture shot may say curve or graph in a "charts: e
   }));
   const E = graphWordErrors(shots).map(String);
   assert.equal(E.length, 1, E.join(' | '));
-  assert.match(E[0] ?? '', /^shot 9 \("answer"\) says "curve" in its lines/);
+  assert.match(E[0] ?? '', /^shot 9 \("answer"\) says "the curve" in its lines/);
   assert.deepEqual(
     graphWordErrors([
       { beat: 'picture', lines: [{ who: 'narrator', text: 'This curve shows it.' }] },
@@ -231,6 +237,24 @@ await test('script: only the picture shot may say curve or graph in a "charts: e
     graphWordErrors([{ beat: 'show', lines: [{ who: 'narrator', text: 'Read the eye chart.' }] }]),
     [],
   );
+  // "curve" counts as a noun only, never as the verb ("gravity curves the path of light")
+  for (const text of ['Gravity curves the path of light.', 'Space curves around the black hole.'])
+    assert.deepEqual(
+      graphWordErrors([{ beat: 'show', lines: [{ who: 'narrator', text }] }]),
+      [],
+      text,
+    );
+  for (const text of [
+    'Now the curve shifts right.',
+    'Look at this curve.',
+    'That curve rises.',
+    'A whole curve moves.',
+  ])
+    assert.equal(
+      graphWordErrors([{ beat: 'show', lines: [{ who: 'narrator', text }] }]).length,
+      1,
+      text,
+    );
 });
 
 // ---- the stage ----

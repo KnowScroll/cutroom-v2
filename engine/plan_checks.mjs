@@ -210,9 +210,13 @@ export function boardTextErrors(shots) {
 // and no negation dropped ("NOT FULL" is never "FULL"). Whether the cut took the text's verb cannot be told without a word list: not judged
 const NEGATION = /\b(?:not|never|no|nor|without|none|neither)\b|n['\u2019]t\b/i;
 const meaningful = t => labelWords(t).filter(w => w.length > 2 && !LABEL_OK.test(w));
+// A text is cut only at its punctuation, so what stays is a whole phrase the plan wrote; a text with no punctuation, or two short phrases set
+// against each other ("OXYGEN OUT, CARBON DIOXIDE IN"), is not cut
 export function mendedText(text, said) {
-  const run = saidRun(text, said); if (!run) return '';
-  if (run.split(/\s+/).length < 2 || meaningful(run).length * 2 < meaningful(text).length || (NEGATION.test(text) && !NEGATION.test(run))) return '';
+  const parts = String(text).split(/\s*[,;:\u2013\u2014.!?]+\s*/).filter(Boolean), n = t => t.split(/\s+/).length;
+  if (parts.length < 2 || (parts.length === 2 && parts.every(t => n(t) <= 3))) return '';
+  const run = parts.filter(t => !unsaidWords(t, said).length).sort((a, b) => n(b) - n(a))[0] ?? ''; if (!run) return '';
+  if (n(run) < 2 || meaningful(run).length * 2 < meaningful(text).length || (NEGATION.test(text) && !NEGATION.test(run))) return '';
   return run;
 }
 // the longest stretch of a text's words that the lines say (the same word rule), without a dangling comma; '' when no word of it is said

@@ -52,7 +52,7 @@ export interface BoardShot extends CarryShot {
 }
 // one message per board, tag or label text a shot's idea or demo orders whose words its lines never say (#182); same word rule as the stage
 export function boardTextErrors(shots: BoardShot[]): string[];
-// saidRun, kept only when it still says the same: two words or more, half of the original's meaningful words, no negation dropped; '' otherwise
+// the longest whole phrase (cut at punctuation) the lines say, kept only when it still says the same: two words or more, half of the original's meaningful words, no negation dropped; '' otherwise
 export function mendedText(text: string, said: string[]): string;
 // the longest stretch of a text's words that the said words cover; '' when none
 export function saidRun(text: string, said: string[]): string;

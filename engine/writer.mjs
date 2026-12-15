@@ -339,7 +339,7 @@ export function graphWordErrors(shots) {
   const E = [];
   shots.forEach((s, i) => {
     if (String(s.beat || '').toLowerCase() === 'picture') return;
-    const say = (s.lines || []).map(l => String(l.text).replace(/\b(?:eye|seating|flow|org|star|birth) charts?\b/gi, '')).join(' '), m = /\b(?:graphs?|charts?|curves?|axes)\b/i.exec(say);
+    const say = (s.lines || []).map(l => String(l.text).replace(/\b(?:eye|seating|flow|org|star|birth) charts?\b/gi, '')).join(' '), m = /\b(?:graphs?|charts?|axes|(?:the|this|that|a|an|its|whole|same|each|one|our|your|their|oxygen|dissociation|saturation|binding|sigmoid)\s+curves?|curves?\s+(?:shifts?|rises?|levels?|falls?|sits?|moves?|flattens?|steepens?))\b/i.exec(say);
     if (m) E.push(soft(`shot ${i + 1} ("${s.beat}") says "${m[0]}" in its lines, but only the "picture" shot shows a graph: say it about the thing itself ("it holds oxygen less tightly"), not about a curve or a graph`));
   });
   return E;
