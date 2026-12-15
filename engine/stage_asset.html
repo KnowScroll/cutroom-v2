@@ -1170,7 +1170,7 @@ const at = (e, code) => {
   return ' (your code line ' + mine.n + ': `' + src.trim().slice(0, 160) + '`' + inside + ')';
 };
 const hint = m => /non-finite/.test(m) ? '. A number passed here is NaN or Infinity: look for a division by zero, a param or kit field that is undefined, or a misspelt variable' : /reading '\d+'/.test(m) ? '. You indexed into something that is undefined: check that the array or object exists (and has that many items) before indexing it' : '';
-const compileKit = code => { const f = new Function('h', `"use strict";\n${code}\nreturn makeKit(h);`); return hk => { for (const k in CACHE) delete CACHE[k]; return f(hk); }; };
+const compileKit = code => { const f = new Function('h', `"use strict";\n${code}\nreturn makeKit(h);`); return hk => { for (const k in CACHE) delete CACHE[k]; const kit = f(hk); return window.readyKit ? window.readyKit(kit) : kit; }; };
 const compileAsset = code => new Function('ctx', 'p', 'h', 'kit', `"use strict";\n${code}\nreturn drawAsset(${argsFor(code, 'drawAsset', ['ctx', 'p', 'h', 'kit'])});`);
 const compileShot = code => new Function('ctx', 'lt', 'sh', 'h', 'kit', `"use strict";\n${code}\nreturn draw(${argsFor(code, 'draw', ['ctx', 'lt', 'sh', 'h', 'kit'])});`);
 const kfont = (size, weight = 800) => { try { return KIT.font(size, weight); } catch { return `${weight} ${size}px "Selawik", Arimo`; } };
@@ -1343,6 +1343,7 @@ function setupCode(tl) {
   TL = tl; window.FIELD_ON = FIELD.test(tl.field || ''); SPECS = {}; ASSETS = {}; SHOTS = {}; PIXEL = Math.max(0, Math.round(+tl.pixel || 0));
   window.useWatch(); // the draws-nothing watch runs for every template
   if (tl.ink) window.useInk(); // "drawing: ink" in the template's checks: the drawing helpers of engine/ink.js
+  if (tl.ready) window.useReady(tl.ready); // "ready drawings: on" (engine/ready.js): h.ready, and the matched places replace the kit's own
   if (tl.d3 && typeof D3 !== 'undefined' && D3) D3.setup(tl.d3); // 3D reels (renderer: three or lowpoly): sets, cast and props for h.d3 (engine/stage3d.js, stage3d_lowpoly.js); before the kit, which comes from h.d3.kit()
   for (const k in QUOTES) delete QUOTES[k]; (tl.quotes || []).forEach(q => { if (q && q.id && q.text) QUOTES[q.id] = q; }); // reference quotes (h.quote); photos load separately (loadPhotos)
   (tl.assets || []).forEach(a => { SPECS[a.id] = a; if (a.code) try { ASSETS[a.id] = compileAsset(a.code); } catch { } });
@@ -1902,6 +1903,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
 };
 </script>
 <script src="ink.js"></script>
+<script src="ready.js"></script>
 <script src="three.js"></script>
 <script src="stage3d.js"></script>
 <script src="stage3d_lowpoly.js"></script>

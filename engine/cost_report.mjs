@@ -45,6 +45,7 @@ export function report(summary) {
     out.push(line(k, by[k]));
     for (const kind of ['draft', 'fix', 'craft', 'review']) if (by[`${k}|${kind}`] && Object.keys(by).filter(x => x.startsWith(k + '|')).length > 1) out.push(line(`  ${kind}`, by[`${k}|${kind}`]));
   }
+  if (summary.ready && (Object.keys(summary.ready.things || {}).length || Object.keys(summary.ready.places || {}).length)) out.push(`ready drawings (no model call): things ${Object.values(summary.ready.things || {}).join(', ') || 'none'}; places ${Object.values(summary.ready.places || {}).join(', ') || 'none'}`);
   const speech = summary.speech_usd || 0, music = summary.music_usd || 0, a = summary.audio;
   out.push(line(summary.model?.includes('/') ? 'TOTAL OpenRouter' : 'TOTAL MiniMax', by.TOTAL || { calls: 0, input: 0, cached: 0, output: 0, usd: 0, seconds: 0 }));
   out.push(`voice (${summary.voice_model || 'hexgrad/kokoro-82m'}): $${speech.toFixed(4)}    music (${a?.music?.source || 'synth'}): $${music.toFixed(4)}    reel total: $${((by.TOTAL?.usd || 0) + speech + music).toFixed(4)}    (M3 time is summed per call; calls run in parallel, so it is more than the wall time)`);

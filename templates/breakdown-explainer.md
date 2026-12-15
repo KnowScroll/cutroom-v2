@@ -146,6 +146,7 @@ Mistakes to avoid (each one happened):
 ## checks
 asset text: none
 drawing: ink
+ready drawings: on
 background detail: 4
 length: 70 - 80
 shots: 6 - 10
