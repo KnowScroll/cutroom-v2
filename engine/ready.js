@@ -242,12 +242,12 @@ const starColour = t => {
   for (let i = 1; i < S.length; i++) if (t <= S[i][0]) return mix(S[i - 1][1], S[i][1], (t - S[i - 1][0]) / (S[i][0] - S[i - 1][0]));
   return S[S.length - 1][1];
 };
-const glowingBall = (r, col, t, corona) => {
-  const hot = mix(col, '#ffffff', 0.55), br = 1 + 0.08 * Math.sin(t * 2.1);
-  glowDisc(r * (1 + 0.3 * corona), col, br * (0.8 + 0.6 * corona));
-  solid(discPath(r), col, LW);
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, hot); g.addColorStop(0.6, rgba(hot, 0.35)); g.addColorStop(1, rgba(hot, 0)); ctx.fillStyle = g; ctx.fill(discPath(r));
-  shine(r * 0.35, -r * 0.38, r * 0.22, r * 0.12, -0.6, 0.5);
+const glowingBall = (r, col, t, corona, warm) => {
+  // lit all over, its own light: a near-white core going to its colour at the rim, a clear glow, no highlight
+  const core = mix(col, '#fffdf0', 0.92), mid = mix(col, warm || '#ffffff', warm ? 0.8 : 0.5), br = 1 + 0.08 * Math.sin(t * 2.1);
+  glowDisc(r * (1 + 0.3 * corona), mix(col, warm || '#ffffff', 0.3), br * (1.2 + 0.8 * corona));
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, core); g.addColorStop(0.62, mid); g.addColorStop(1, col);
+  const d = discPath(r); ctx.fillStyle = g; ctx.fill(d); if (LW > 0) stroke(d, LW, ink());
 };
 
 thing('earth', {
@@ -298,7 +298,7 @@ thing('sun', {
   cannot: ['eclipse*', 'sunrise*', 'sunset*', 'sunspot*', 'flare*', 'prominence*', 'layers'], names: ['sun', 'the sun', 'our sun'], filler: [], w: 800, h: 800, radius: 272, animated: true,
   description: 'The Sun, drawn by the engine: a bright yellow-white disc lit all over, with a hot core and a wide glow. Param: corona.',
   params: [{ name: 'corona', type: 'number', description: 'how far its glow reaches, 0 close to 1 wide (default 0.5)' }], states: [{ corona: 0 }, { corona: 0.5 }, { corona: 1 }],
-  draw(p) { glowingBall(272, soft() ? tagc('sun', '#ffcf40') : C('follow', '#ffcf40'), motion(p), fit(p.corona, 0.5, 0, 1)); return {}; },
+  draw(p) { glowingBall(272, mix(soft() ? tagc('sun', '#ffcf40') : C('follow', '#ffcf40'), '#ffc83a', 0.6), motion(p), fit(p.corona, 0.5, 0, 1), '#fff2a8'); return {}; },
 });
 
 thing('star', {
