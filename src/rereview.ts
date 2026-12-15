@@ -30,7 +30,7 @@ export interface RereviewResult {
  * cut's `reel-v<n>/reel.mp4`, the gates, rejections and shipped-failing steps are the ones recorded in run.json. Writes
  * `review-<n>-rerun.json` and `review-<n>-rerun/` into the run folder and nothing else: run.json, the original review
  * and the cut are untouched, and an existing rerun is never overwritten. One M3 call (a second only for an unusable
- * answer or an approve the gates forbid).
+ * answer or an approve the gates forbid), and one more that checks its must-fix notes against the full-size frames (D30).
  */
 export async function rereviewCut(input: {
   runDir: string;

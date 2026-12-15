@@ -931,9 +931,10 @@ function sampleBehind(t, c, T) {
   const n = px.length, avg = [0, 1, 2].map(k => px.reduce((u, q) => u + q[k], 0) / n), sh = rgbaOf(c.shadowColor), shadow = sh && sh[3] > 0.15 && (c.shadowBlur > 0 || c.shadowOffsetX || c.shadowOffsetY) ? sh : null;
   t.cr = { fill: hexOf(fill), behind: hexOf(avg), share: px.filter(q => ratioOf(fill, q) < 1.5).length / n, ratio: ratioOf(fill, avg), shadowRatio: shadow ? ratioOf(fill, shadow) : 0 };
 }
+let NAMED = false;
 function trackText(c, text, x, y, mw, kind) {
   const T = TRACK || ASSET_TRACK; // ASSET_TRACK: validateAsset collects an asset's own text while it draws the asset alone
-  if (!T) return;
+  if (!T || (T === TRACK && IN_ASSET > 0 && NAMED)) return; // the name on a plain shape made by code (engine/simple.mjs) is part of the thing
   if (!Number.isFinite(+x) || !Number.isFinite(+y)) { (T.nan = T.nan || []).push(String(text)); return; } // drawn at NaN: never shows
   const m = c.measureText(String(text)), tf = c.getTransform(), size = parseFloat((c.font.match(/(\d+(?:\.\d+)?)px/) || [0, 0])[1]) * Math.hypot(tf.a, tf.b);
   const al = c.textAlign, w = m.width, x0 = al === 'center' ? x - w / 2 : (al === 'right' || al === 'end') ? x - w : x;
@@ -989,7 +990,7 @@ function placeAsset(id, x, y, s = 1, params = {}) {
     if (!IN_ASSET && ctx === CTX0 && R > 0 && R < 3.5 && RS < 10) dot = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2, col: u.col, key: `${id}|${sig}`, seen: sb };
     if (who && !AUTO[who]) AUTO[who] = [(box.x0 + box.x1) / 2, box.y0];
     if (TRACK) { const sx = Math.hypot(tf.a, tf.b), sy = Math.hypot(tf.c, tf.d); TRACK.assets.push(tr = { seq: ++DRAW_SEQ, id, who, front: !!params.front, sig, box, dot: dot && [dot.x, dot.y], seen: dot ? { x0: dot.x - DOT_R, x1: dot.x + DOT_R, y0: dot.y - DOT_R, y1: dot.y + DOT_R } : sb, u, tf, w: spec.w * sx, h: spec.h * sy, cx: tf.e, cy: tf.f, alpha: ctx.globalAlpha, act: JSON.stringify(Object.fromEntries(Object.entries(params).filter(([k, v]) => typeof v === 'string' && k !== 'mouth' && k !== 'who'))) }); } }
-  let got; if (!IN_ASSET) ASSET_ID = ++ASSET_SEQ; IN_ASSET++; try { got = fn(ctx, { ...params, t: CUR.lt + (params.dt || 0) }, HK, KIT); } catch (e) { if (STRICT) { ctx.restore(); throw e; } } finally { IN_ASSET--; }
+  let got; if (!IN_ASSET) { ASSET_ID = ++ASSET_SEQ; NAMED = !!spec.named; } IN_ASSET++; try { got = fn(ctx, { ...params, t: CUR.lt + (params.dt || 0) }, HK, KIT); } catch (e) { if (STRICT) { ctx.restore(); throw e; } } finally { IN_ASSET--; }
   ctx.restore();
   if (dot) { dot.alpha = ctx.globalAlpha; if (IN_SHOT && DOTS) DOTS.push({ ...dot, tr }); else drawDot(dot); } // in a shot, drawn when it ends (flushDots)
   // returned in the caller's coordinates: the drawn part of the box (a dot's ring), and every [x, y] point the drawing returns (head, hands)

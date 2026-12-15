@@ -65,18 +65,24 @@ const withLine = p => { LW = p && p.line != null ? fit(p.line, soft() ? 0 : 7, 0
 const motion = p => (window.READY_HOLD ? 0 : num(p && p.t, 0));
 
 // ---------- haemoglobin: four lobes, each with a bite cut out of its outer edge where oxygen sits ----------
-// seats 0 to 4 (a fraction: the next oxygen is on its way in); loose 0 tight and compact, 1 loose and open (the shape after the first oxygen)
+// seats 0 to 4 (a fraction: the next oxygen is on its way in or out). Its shape follows the seats and nothing else (#191): run 20261215-155748 was
+// told its shape apart from its oxygen and drew it opening while the oxygen left, the opposite of what happens. 0 tight and compact, 1 open; the big
+// steps are the first oxygen in and the first one out, so one oxygen is enough to see the change
+const OPEN = [0, 0.45, 0.5, 0.55, 1], openOf = n => { const i = Math.min(3, Math.floor(n)); return lerp(OPEN[i], OPEN[i + 1], n - i); };
+// level: the param a simple scene made by code moves (engine/simple.mjs), from lo to hi, and the words of a line
+// that send it up or down, unless another thing (other) is what binds or leaves just before them
 thing('haemoglobin', {
   cannot: ['carbon monoxide'], names: ['haemoglobin', 'hemoglobin', 'hb', 'haemoglobin molecule', 'hemoglobin molecule', 'haemoglobin carrier', 'hemoglobin carrier'], filler: ['molecule', 'protein'], w: 720, h: 700, animated: true,
-  description: 'Haemoglobin, drawn by the engine: four blue lobes in two colours, each with a round bite cut out of its outer edge (a seat) where one oxygen pair sits. Params: seats, loose. h.asset returns seat1, seat2, seat3, seat4 as [x, y] (the seats fill in that order: top right, bottom left, top left, bottom right), where an oxygen arrives. It draws the oxygen in its seats itself, and its way in and out: never draw a ball, a ring or a mark on a seat. To load it move seats from 0 to 4; to release one move seats from 4 to 3 over a second and the oxygen flies off by itself. To send it to a place instead, set seats to 3 at once and move two small balls from that seat to the place.',
+  description: 'Haemoglobin, drawn by the engine: four blue lobes in two colours, each with a round bite cut out of its outer edge (a seat) where one oxygen pair sits. Param: seats. Its shape follows the seats by itself: tight and narrow when empty, it opens wide as oxygen binds and tightens again as oxygen leaves, so to show its shape change move seats. h.asset returns seat1, seat2, seat3, seat4 as [x, y] (the seats fill in that order: top right, bottom left, top left, bottom right), where an oxygen arrives. It draws the oxygen in its seats itself, and its way in and out: never draw a ball, a ring or a mark on a seat. To load it move seats from 0 to 4; to release one move seats from 4 to 3 over a second and the oxygen flies off by itself. To send it to a place instead, set seats to 3 at once and move two small balls from that seat to the place.',
   params: [
-    { name: 'seats', type: 'number', description: 'how many of its four seats hold oxygen, 0 to 4 (a fraction: the next one is on its way in or out, drawn outside its seat)' },
-    { name: 'loose', type: 'number', description: 'how loose its shape is, 0 tight and compact (hard to fill), 1 loose and open (easy to fill); left out: 1. It says nothing of how hard it holds oxygen: only the shape' },
+    { name: 'seats', type: 'number', description: 'how many of its four seats hold oxygen, 0 to 4 (a fraction: the next one is on its way in or out, drawn outside its seat). More oxygen opens its shape, less tightens it' },
   ],
-  states: [{ seats: 0, loose: 0 }, { seats: 2, loose: 1 }, { seats: 4, loose: 1 }],
+  old: ['loose'], // shots drawn before #191 pass it; it changes nothing
+  level: { param: 'seats', lo: 0, hi: 4, other: /\b(dioxide|co2|acid|protons?|monoxide)\b/i, up: /\b(bind|bound|fill|full|load|grab|catch|pick|take|attach|collect)\w*/gi, down: /\b(oxygen (?:molecules? )?leav|releas|unload|drop|los[et]|empt|deliver|give\w* (up|away)|gives? it|let\w* (it |oxygen |them )?go|less tight|less oxygen)\w*/gi },
+  states: [{ seats: 0 }, { seats: 1 }, { seats: 4 }],
   draw(p) {
     const held = window.READY_HELD ? window.READY_HELD() : null; // #188: beside a chart of the oxygen held, the seats are what the chart's dot reads
-    const seats = held == null ? fit(p.seats, 0, 0, 4) : Math.floor(held * 4) + clamp(((held * 4) % 1 - 0.4) / 0.3), g = fit(p.loose, 1, 0, 1), t = motion(p);
+    const seats = held == null ? fit(p.seats, 0, 0, 4) : Math.floor(held * 4) + clamp(((held * 4) % 1 - 0.4) / 0.3), g = held == null && p.seats == null ? 1 : openOf(seats), t = motion(p); // no seats given (the stage measuring the drawing for its overlap checks): its full size
     // #188: the two shapes differ enough to be seen at any size (a quarter narrower, seats half closed and turned), or the story's "changes shape" shows nothing
     const d = lerp(104, 156, g), R = lerp(152, 170, g), cup = lerp(46, 72, g), tilt = lerp(-0.5, 0.07, g), br = 1 + 0.01 * Math.sin(t * 2.2) * (0.5 + g);
     ctx.save(); ctx.scale(br, br);
@@ -124,6 +130,7 @@ thing('red_blood_cell', {
     { name: 'cut', type: 'number', description: '0 closed, 1 cut open so its inside shows (0.5: half way)' },
     { name: 'load', type: 'number', description: 'how many oxygens each haemoglobin inside holds, 0 to 4 (shows only once it is cut open)' },
   ],
+  level: { param: 'load', lo: 0, hi: 4, other: /\b(dioxide|co2|acid|protons?|monoxide)\b/i, with: { cut: 1 }, up: /\b(bind|fill|full|load|grab|catch|pick|take|attach|collect|carr[yi])\w*/gi, down: /\b(oxygen (?:molecules? )?leav|releas|unload|drop|los[et]|empt|deliver|give\w* (up|away)|let\w* (it |oxygen |them )?go)\w*/gi },
   states: [{ cut: 0, load: 0 }, { cut: 1, load: 0 }, { cut: 1, load: 4 }],
   draw(p) {
     const cut = fit(p.cut, 0, 0, 1), load = fit(p.load, 0, 0, 4), t = motion(p), red = C('blood', mix(C('strong', '#c8321f'), paper(), 0.42)), pale = mix(red, paper(), 0.7);
@@ -136,7 +143,7 @@ thing('red_blood_cell', {
     clip2(inner, () => {
       // the far wall of the inside, a little darker along the top
       ctx.fillStyle = rgba(ink(), 0.08 * e); ctx.fillRect(-400, cy - iy - 4, 800, iy * 0.55);
-      if (e > 0.02) { const s = e * (0.62 + 0.0), items = [[-160, cy - 30, 0.42, 0.3], [165, cy - 36, 0.42, 0.6], [0, cy + 50, 0.42, 0.9]]; for (const [x, y, k, ph] of items) { ctx.save(); ctx.translate(x, y + 5 * Math.sin(t * 1.3 + ph * 6)); ctx.scale(k * s, k * s); THINGS.haemoglobin.draw({ seats: load, loose: load > 0.5 ? 1 : 0, t: t + ph, line: LW ? LW * 1.4 : 0 }); ctx.restore(); } }
+      if (e > 0.02) { const s = e * (0.62 + 0.0), items = [[-160, cy - 30, 0.42, 0.3], [165, cy - 36, 0.42, 0.6], [0, cy + 50, 0.42, 0.9]]; for (const [x, y, k, ph] of items) { ctx.save(); ctx.translate(x, y + 5 * Math.sin(t * 1.3 + ph * 6)); ctx.scale(k * s, k * s); THINGS.haemoglobin.draw({ seats: load, t: t + ph, line: LW ? LW * 1.4 : 0 }); ctx.restore(); } }
     });
     if (!LW) stroke(inner, 5, mix(red, ink(), 0.3));
     shine(-215, -150, 92, 26, -0.55, 0.5);
@@ -149,6 +156,7 @@ thing('lungs', {
   cannot: ['one lung', 'single lung', 'left lung', 'right lung', 'diaphragm*'], except: ['above the diaphragm', 'below the diaphragm', 'under the diaphragm'] , names: ['lungs', 'lung', 'lung tissue', 'pair of lungs', 'both lungs', 'lungs tissue', 'human lungs'], filler: [], w: 820, h: 900, animated: true,
   description: 'A pair of lungs, drawn by the engine: the windpipe, two branches and the tree of airways inside two pink lobes. Param: breath.',
   params: [{ name: 'breath', type: 'number', description: 'how full of air the lungs are, 0 empty and small to 1 full and wide' }],
+  level: { param: 'breath', lo: 0, hi: 1, up: /\b(breath\w* in|inhal|fill|expand)\w*/gi, down: /\b(breath\w* out|exhal|empt|deflat)\w*/gi },
   states: [{ breath: 0 }, { breath: 1 }],
   draw(p) {
     const b = fit(p.breath, 0.5, 0, 1), t = motion(p), s = 1 + 0.035 * Math.sin(t * 1.6) * 0.5, k = 0.9 + 0.1 * b, flesh = C('lung', mix(C('strong', '#c8321f'), paper(), lerp(0.42, 0.6, b))), air = mix(paper(), flesh, 0.18);
@@ -191,6 +199,7 @@ thing('heart', {
   cannot: ['valve*','chamber*','cut','cuts','cutting','cutaway*','cross section*','atri*','ventricle*'], names: ['heart', 'human heart', 'heart muscle'], filler: [], w: 700, h: 780, animated: true,
   description: 'A heart, drawn by the engine: the real shape with its big vessels on top (red to the body, blue from it). Param: squeeze.',
   params: [{ name: 'squeeze', type: 'number', description: 'how squeezed it is, 0 relaxed and wide to 1 squeezed and small' }], states: [{ squeeze: 0 }, { squeeze: 1 }],
+  level: { param: 'squeeze', lo: 0, hi: 1, up: /\b(squeez|contract|pump|beat|push)\w*/gi, down: /\b(relax|refill)\w*/gi },
   draw(p) {
     const b = fit(p.squeeze, 0, 0, 1), t = motion(p), sq = 1 - 0.07 * b, red = C('strong', '#c8321f'), flesh = mix(red, paper(), 0.16), blue = C('hero2', '#5b7cf0'), art = mix(red, paper(), 0.05);
     ctx.save(); const pu = 1 + 0.012 * Math.sin(t * 2.4); ctx.scale(sq * pu, (1 - 0.1 * b) * pu);
@@ -218,6 +227,7 @@ thing('muscle_cell', {
   cannot: ['smooth*', 'cardiac', 'heart'], names: ['muscle cell', 'muscle fibre', 'muscle fiber', 'muscle cells', 'myocyte'], filler: [], w: 900, h: 420, animated: true,
   description: 'A muscle cell, drawn by the engine: one long orange cell with dark cross stripes and purple nuclei along its edge. Param: contract.',
   params: [{ name: 'contract', type: 'number', description: 'how contracted it is, 0 relaxed and long to 1 contracted, shorter and fatter, its stripes closer' }], states: [{ contract: 0 }, { contract: 1 }],
+  level: { param: 'contract', lo: 0, hi: 1, up: /\b(contract|shorten|pull)\w*/gi, down: /\b(relax|lengthen)\w*/gi },
   draw(p) {
     const c = fit(p.contract, 0, 0, 1), t = motion(p), orange = C('muscle', mix(C('strong', '#c8321f'), '#ffb07a', 0.5)), dark = mix(orange, ink(), 0.38), nuc = C('nucleus', mix(C('hero', '#3f46c8'), '#c070c0', 0.5));
     const L = lerp(430, 340, c), Hh = lerp(120, 170, c), q = smooth([[-L, 0], [-L * 0.8, -Hh * 0.6], [-L * 0.4, -Hh * 0.95], [0, -Hh], [L * 0.4, -Hh * 0.95], [L * 0.8, -Hh * 0.6], [L, 0], [L * 0.8, Hh * 0.6], [L * 0.4, Hh * 0.95], [0, Hh], [-L * 0.4, Hh * 0.95], [-L * 0.8, Hh * 0.6]]);
@@ -508,7 +518,7 @@ window.useReady = spec => {
     // while a shot is being checked, a param the drawing does not have is an error that names the real ones (it would silently draw the
     // default); in the final render it is ignored. t, dt, line, who, mouth, flip, front, pose and glow belong to the stage or the template, not to the drawing
     if (typeof STRICT !== 'undefined' && STRICT && typeof IN_SHOT !== 'undefined' && IN_SHOT) {
-      const own = t.params.map(q => q.name), bad = Object.keys(p).filter(k => !own.includes(k) && !STAGE_PARAMS.includes(k));
+      const own = t.params.map(q => q.name), bad = Object.keys(p).filter(k => !own.includes(k) && !(t.old || []).includes(k) && !STAGE_PARAMS.includes(k));
       if (bad.length) throw new Error(`the ready drawing "${id}" has no param ${bad.map(k => `"${k}"`).join(', ')}; its params are: ${own.join(', ')}`);
     }
     // in the soft look every thing is drawn so that half the longest side of what is drawn is 272 px at scale 1 (the template's R / 272 rule)

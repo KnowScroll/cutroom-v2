@@ -91,11 +91,12 @@ await test('approve true with only polish notes, no blocking FAIL, no fact error
   assert.equal(isApproved(cutOf(polish, passing(gates))), true);
 });
 
-await test('approve false is never approved, even when every note is polish (B1)', async () => {
+await test('code decides, not the review\'s own "approve": a "no" with only polish notes is approved (D30)', async () => {
   const { review, gates } = await recorded('haemoglobin-cut3');
   const no = cleanYes(review, { approve: false });
   assert.deepEqual(mustFixNotes(no), []);
-  assert.equal(isApproved(cutOf(no, passing(gates))), false);
+  assert.equal(isApproved(cutOf(no, passing(gates))), true);
+  assert.equal(isApproved(cutOf(no, gates)), false, 'a blocking gate FAIL still blocks');
 });
 
 await test('every lines note is must_fix whatever the severity map says (B2)', async () => {
@@ -108,27 +109,26 @@ await test('every lines note is must_fix whatever the severity map says (B2)', a
   assert.equal(isApproved(cutOf(withLines, passing(gates))), false);
 });
 
-await test('a polish note with a defect word counts as must_fix; look-alike words do not (B3)', async () => {
+await test('a polish note that names a defect that is never small counts as must_fix; small ones do not (B3, D30)', async () => {
   const { review, gates } = await recorded('haemoglobin-cut3');
   const note = (text: string): Review =>
     cleanYes(review, { notes: { shots: { '1': text } }, severity: { 'shot 1': 'polish' } });
   for (const text of [
-    'the title is clipped at the left edge',
-    'the label clipped by the frame',
-    'text is cut off',
-    'one label Overlaps another',
-    'overlapping tags',
     'text is unreadable',
+    'the label is Illegible',
     'the shot is frozen',
     'a blank frame at the end',
+    'an empty box stands beside the cell',
     'wrong number on the gauge',
     'a wrong label under the sun',
-    'a wrong place for Spain',
   ]) {
     assert.deepEqual(mustFixNotes(note(text)), ['shot 1'], text);
   }
   for (const text of [
     'show the eclipse larger',
+    'the leaf slightly overlaps the cell wall',
+    'the cloud is cut off by the frame edge, move it in a little',
+    'the empty sky could hold a second bird',
     'a blanket of stars behind',
     'the clipboard prop is too big',
     'add follow-through to the swing',
@@ -139,29 +139,16 @@ await test('a polish note with a defect word counts as must_fix; look-alike word
   }
 });
 
-await test('a review that carries a template patch is not approved (f)', async () => {
+await test('a template patch, usable or not, does not block a cut (D30)', async () => {
   const { review, gates } = await recorded('haemoglobin-cut3');
   const patch = [{ section: 'look', op: 'append' as const, text: 'x', reason: 'y' }];
-  const r = cleanYes(review, { template_patch: patch });
-  assert.deepEqual(mustFixNotes(r), ['template patch']);
-  assert.equal(isApproved(cutOf(r, passing(gates))), false);
-});
-
-await test('a review whose patch entries could not be used is not approved either (#129)', async () => {
-  const { review, gates } = await recorded('haemoglobin-cut3');
   const unusable = [{ entry: { section: 'look' }, problem: 'template_patch[0]: has no text' }];
-  const r = cleanYes(review, { unusable_patches: unusable });
-  assert.deepEqual(mustFixNotes(r), ['template patch']);
-  assert.equal(isApproved(cutOf(r, passing(gates))), false);
+  const r = cleanYes(review, { template_patch: patch, unusable_patches: unusable });
+  assert.deepEqual(mustFixNotes(r), []);
+  assert.equal(isApproved(cutOf(r, passing(gates))), true);
   assert.equal(
-    isApproved(cutOf(cleanYes(review), passing(gates))),
-    true,
-    'the control: without them it is',
-  );
-  assert.equal(
-    Review.parse(JSON.parse(JSON.stringify(r))).unusable_patches?.length,
-    1,
-    'read back from review-N.json',
+    isApproved(cutOf({ ...r, wrong_template: 'draws only maps' }, passing(gates))),
+    false,
   );
 });
 
@@ -199,7 +186,7 @@ await test('one must_fix note blocks; a note with no severity entry counts as mu
   assert.equal(isApproved(cutOf(missing, passing(gates))), false);
 });
 
-await test('wrong_template blocks; a "no" with no note at all is not approved, a "yes" with none is', async () => {
+await test('wrong_template blocks; with no note at all a reviewed cut is approved, an unreviewed one is not', async () => {
   const { review, gates } = await recorded('haemoglobin-cut3');
   const polish = cleanYes(review);
   assert.equal(
@@ -207,8 +194,7 @@ await test('wrong_template blocks; a "no" with no note at all is not approved, a
     false,
   );
   const bare = { ...review, notes: {}, severity: undefined, template_patch: undefined };
-  assert.equal(isApproved(cutOf({ ...bare, approve: false }, passing(gates))), false);
-  assert.equal(isApproved(cutOf({ ...bare, approve: true }, passing(gates))), true);
+  assert.equal(isApproved(cutOf(bare, passing(gates))), true);
   assert.equal(isApproved(cutOf(null, passing(gates))), false);
 });
 

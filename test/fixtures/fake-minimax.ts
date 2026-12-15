@@ -20,6 +20,8 @@ export interface FakeRequest {
 export interface FakeMiniMax {
   url: string;
   requests: FakeRequest[];
+  /** The checks of must-fix notes against the full-size frames (src/notecheck.ts), answered by `noteCheck`. */
+  noteChecks: FakeRequest[];
   close: () => Promise<void>;
 }
 
@@ -67,25 +69,35 @@ export function streamBody(chunks: string[], usage: Record<string, unknown>): st
   ];
 }
 
-/** Serves `script` one step per request (the last step repeats), or the step a function picks from the request body. */
+/** The note check that drops nothing. */
+const keepAll: Step = { kind: 'stream', chunks: ['{"checks": []}'], usage: {} };
+
+/**
+ * Serves `script` one step per request (the last step repeats), or the step a function picks from the request body. The
+ * check of a review's must-fix notes is answered by `noteCheck` and takes no step of the script.
+ */
 export async function startFakeMiniMax(
   script: Step[] | ((raw: string) => Step),
+  noteCheck: Step = keepAll,
 ): Promise<FakeMiniMax> {
   const requests: FakeRequest[] = [];
+  const noteChecks: FakeRequest[] = [];
   const server = createServer((req, res) => {
     let raw = '';
     req.setEncoding('utf8');
     req.on('data', (d: string) => (raw += d));
     req.on('end', () => {
-      requests.push({
+      const checksNotes = raw.includes('A reviewer looked at small frames');
+      (checksNotes ? noteChecks : requests).push({
         authorization: req.headers.authorization,
         url: req.url,
         headers: req.headers,
         raw,
         body: JSON.parse(raw) as unknown,
       });
-      const step =
-        typeof script === 'function'
+      const step = checksNotes
+        ? noteCheck
+        : typeof script === 'function'
           ? script(raw)
           : script[Math.min(requests.length - 1, script.length - 1)];
       if (step === undefined || step.kind === 'reset') {
@@ -109,6 +121,7 @@ export async function startFakeMiniMax(
   return {
     url: `http://127.0.0.1:${String(port)}/anthropic/v1/messages`,
     requests,
+    noteChecks,
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => {

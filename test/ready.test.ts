@@ -487,7 +487,7 @@ const stillOf = async (code: string, background: string) => {
   const ck = {
     hero: 'haemoglobin',
     heroBox: await hold.page.evaluate(
-      `window.validateAsset(${JSON.stringify(tl.assets[0]?.code)}, ${JSON.stringify({ id: 'haemoglobin', w: 720, h: 700, states: [{ seats: 0 }] })}, ${JSON.stringify(KIT)}).box`,
+      `window.validateAsset(${JSON.stringify(tl.assets[0]?.code)}, ${JSON.stringify({ id: 'haemoglobin', w: 720, h: 700, states: lib.THINGS.haemoglobin?.states })}, ${JSON.stringify(KIT)}).box`,
     ),
     heroWidth: [0.5, 0.85],
     heroCentreY: [900, 1060],
@@ -525,7 +525,7 @@ await test('a ready hero doing nothing for 8 s is flagged by the still-picture c
 await test('a param the ready drawing does not have is an error naming the real ones while a shot is checked', async () => {
   const r = await stillOf(doing('slots_filled: 2'), 'lungs');
   assert.equal(r.errors.length, 1);
-  assert.match(r.errors[0] ?? '', /no param "slots_filled".*seats, loose/);
+  assert.match(r.errors[0] ?? '', /no param "slots_filled".*: seats/);
   const ok = await stillOf(doing('seats: 2, line: 0'), 'lungs');
   assert.deepEqual(ok.errors, []);
 });

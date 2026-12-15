@@ -210,6 +210,17 @@ if (notesFile) {
     if (s && nl.length > 0 && list('FAKE_ENGINE_LINES_KEPT').includes(k))
       log(`shot${k}: its lines changed and its code still passes every check; kept`);
   }
+  // #191: what a second must-fix note made simple: by code, named in plan.json
+  for (const [k, why] of Object.entries(notes.simplify?.shots ?? {})) {
+    plan.shots[Number(k) - 1].simple = { why };
+    write(path.join(work, `shot_${k}.js`), `// shot ${k} made simple in cut ${cut}`);
+  }
+  for (const a of plan.assets) {
+    const why = notes.simplify?.assets?.[a.id];
+    if (why === undefined) continue;
+    a.simple = { why };
+    write(path.join(work, `asset_${a.id}.js`), `// asset ${a.id} made simple in cut ${cut}`);
+  }
   write(planFile, plan);
   const redraw = (file, id, note) => {
     if (keep.includes(id)) {

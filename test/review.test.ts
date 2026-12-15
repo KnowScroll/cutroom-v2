@@ -171,6 +171,23 @@ const valid = {
 };
 const approved = { ...valid, approve: true, summary: 'Ready.', notes: {} };
 
+const fakeRecord = {
+  n: 1,
+  dir: 'reel-v1',
+  template: 'alpha',
+  template_sha: 'a',
+  voice_model: 'heygen',
+  film_s: 1,
+  wall_s: 1,
+  engine_cost: {},
+  gates: [],
+  review: null,
+  notes_applied: null,
+  patch_applied: null,
+  engine_rejections: [],
+  credits: '',
+};
+
 const usage = { input_tokens: 9000, output_tokens: 400 };
 const answer = (o: unknown): Step => ({ kind: 'stream', chunks: [JSON.stringify(o)], usage });
 
@@ -193,9 +210,15 @@ async function review(
   g: readonly Gate[] = gates,
   which: CutResult = cut,
   failing: readonly ShippedStep[] = ownFailing,
-): Promise<{ result: ReviewResult | Error; bodies: z.infer<typeof Body>[]; outDir: string }> {
+  noteCheck?: Step,
+): Promise<{
+  result: ReviewResult | Error;
+  bodies: z.infer<typeof Body>[];
+  noteChecks: z.infer<typeof Body>[];
+  outDir: string;
+}> {
   const outDir = await mkdtemp(path.join(root, 'out-'));
-  const fake = await startFakeMiniMax(script);
+  const fake = await startFakeMiniMax(script, noteCheck);
   try {
     const m3 = createM3({ apiKey: 'k', endpoint: fake.url, retryWaitsMs: [5] });
     let result: ReviewResult | Error;
@@ -212,7 +235,8 @@ async function review(
     } catch (e) {
       result = e instanceof Error ? e : new Error(String(e));
     }
-    return { result, bodies: fake.requests.map((r) => Body.parse(r.body)), outDir };
+    const read = (rs: readonly { body: unknown }[]) => rs.map((r) => Body.parse(r.body));
+    return { result, bodies: read(fake.requests), noteChecks: read(fake.noteChecks), outDir };
   } finally {
     await fake.close();
   }
@@ -339,7 +363,10 @@ await test('the packet: asset sheet, one strip per shot, every gate line, facts,
   assert.equal(r.reasked, false);
   assert.deepEqual(
     r.calls.map((c) => [c.step, c.tokens_in, c.tokens_out]),
-    [['review-1', 9000, 400]],
+    [
+      ['review-1', 9000, 400],
+      ['review-1-notes', 0, 0],
+    ],
   );
   assert.ok(r.usd > 0);
 });
@@ -505,28 +532,84 @@ await test('two severity keys that collapse to one: must_fix wins', async () => 
   }
 });
 
-await test('approve false with no must_fix note is asked once more; a contradiction that remains is kept (B1)', async () => {
-  const contradiction = {
+await test('approve false with only polish notes is not asked again: code decides (D30)', async () => {
+  const taste = {
     ...valid,
     notes: { shots: { '2': 'a nicer composition' } },
     template_patch: undefined,
     severity: { 'shot 2': 'polish' },
   };
-  const fixed = { ...contradiction, severity: { 'shot 2': 'must_fix' } };
-  const r = await review([answer(contradiction), answer(fixed)], []);
-  assert.equal(r.bodies.length, 2);
-  const [, again] = r.bodies;
-  assert.ok(again !== undefined);
-  assert.match(
-    lastUser(again),
-    /Mark the note that blocks publication must_fix, or set approve true/,
-  );
-  assert.equal(ok(r.result).reasked, true);
-  assert.deepEqual(ok(r.result).review.severity, { 'shot 2': 'must_fix' });
+  const r = await review([answer(taste)], []);
+  assert.equal(r.bodies.length, 1);
+  assert.equal(r.noteChecks.length, 0, 'no must-fix note, so nothing to check');
+  assert.equal(ok(r.result).reasked, false);
+  assert.equal(isApproved(CutRecord.parse({ ...fakeRecord, review: ok(r.result).review })), true);
+});
 
-  const stubborn = await review([answer(contradiction), answer(contradiction)], []);
-  assert.equal(stubborn.bodies.length, 2, 'asked once only');
-  assert.equal(ok(stubborn.result).review.approve, false);
+await test('must-fix notes are checked once, all in one call, with full-size frames; a contradicted one is dropped (D30)', async () => {
+  const check = (checks: unknown): Step => answer({ checks });
+  const sent = { ...valid, notes: { ...valid.notes, lines: undefined }, template_patch: undefined };
+  const contradicted = { key: 'shot 2', verdict: 'contradicted', frames_show: 'the row fits' };
+  const r = await review(
+    [answer(sent)],
+    [],
+    cut,
+    [],
+    check([contradicted, { key: 'asset earth', verdict: 'true', frames_show: 'a plain ball' }]),
+  );
+  const done = ok(r.result);
+  assert.equal(r.noteChecks.length, 1, 'one call for both notes');
+  const [body] = r.noteChecks;
+  assert.ok(body !== undefined);
+  const blocks = packet(body);
+  const text = blocks.map((b) => b.text ?? '').join('\n');
+  assert.match(text, /NOTE "shot 2": 0\.1-0\.4 s: the Earth row runs off/);
+  assert.match(text, /NOTE "asset earth"/);
+  assert.match(text, /Shot 2 at 0\.10 s:/, 'the times the note names');
+  assert.match(text, /Shot 2 at 0\.40 s:/);
+  const frame = path.join(r.outDir, 'review-1', 'shot2-0.10s.jpg');
+  const data = (await readFile(frame)).toString('base64');
+  assert.ok(blocks.some((b) => b.source?.data === data));
+  assert.deepEqual(done.review.notes.shots, {});
+  assert.deepEqual(
+    done.review.notes.assets,
+    valid.notes.assets,
+    'a note the frames bear out stays',
+  );
+  assert.deepEqual(mustFixNotes(done.review), ['asset earth']);
+  assert.deepEqual(Object.keys(done.review.dropped_notes ?? {}), ['shot 2']);
+  const saved = JSON.parse(await readFile(done.file, 'utf8')) as { dropped_notes?: unknown };
+  assert.deepEqual(saved.dropped_notes, done.review.dropped_notes);
+
+  for (const [what, checks] of [
+    ['unclear', [{ ...contradicted, verdict: 'unclear' }]],
+    ['no reason given', [{ ...contradicted, frames_show: ' ' }]],
+    ['another key', [{ ...contradicted, key: 'shot 1' }]],
+    ['unusable', 'yes'],
+  ] as const) {
+    const kept = ok((await review([answer(sent)], [], cut, [], check(checks))).result).review;
+    assert.deepEqual(mustFixNotes(kept), ['shot 2', 'asset earth'], what);
+    assert.equal(kept.dropped_notes, undefined, what);
+  }
+});
+
+await test('fact errors, changed lines and gate FAILs are never dropped by the check (D30)', async () => {
+  const sent = { ...valid, fact_errors: ['shot 2: the line says 100 Earths; true: 109'] };
+  const all = ['shot 2', 'lines 1', 'asset earth', 'fact error 1', 'shipped_failing'];
+  const r = await review(
+    [answer(sent)],
+    gates,
+    cut,
+    ownFailing,
+    answer({ checks: all.map((key) => ({ key, verdict: 'contradicted', frames_show: 'fine' })) }),
+  );
+  const done = ok(r.result).review;
+  assert.deepEqual(done.fact_errors, sent.fact_errors);
+  assert.deepEqual(mustFixNotes(done), ['lines 1']);
+  const [body] = r.noteChecks;
+  assert.ok(body !== undefined);
+  assert.doesNotMatch(JSON.stringify(body.messages), /100 Earths|How many Earths fit/);
+  assert.equal(isApproved(CutRecord.parse({ ...fakeRecord, gates, review: done })), false);
 });
 
 await test('rereviewCut reviews a recorded cut again into review-<n>-rerun.json and never overwrites', async () => {
@@ -583,11 +666,7 @@ await test('rereviewCut reviews a recorded cut again into review-<n>-rerun.json 
     assert.equal(done.blockingFails, 1, 'the recorded shipped_failing still blocks');
     assert.equal(done.approved, false);
     assert.deepEqual(done.restated, [], 'passed through from the review');
-    assert.deepEqual(
-      done.mustFix,
-      ['lines 1', 'template patch'],
-      'lines are always must_fix; a patch blocks',
-    );
+    assert.deepEqual(done.mustFix, ['lines 1'], 'lines are always must_fix; a patch is not');
     assert.ok(existsSync(path.join(runDir, 'review-1-rerun', 'shot1.jpg')), 'frames from the reel');
     assert.ok(!existsSync(path.join(runDir, 'review-1.json')), 'no original review was touched');
     const [body] = fake.requests.map((r) => Body.parse(r.body));
@@ -650,23 +729,6 @@ await test('a fact error whose true part restates the claim is asked once more; 
   assert.equal(ok(fine.result).review.first_fact_errors, undefined, 'only kept after a re-ask');
 });
 
-const fakeRecord = {
-  n: 1,
-  dir: 'reel-v1',
-  template: 'alpha',
-  template_sha: 'a',
-  voice_model: 'heygen',
-  film_s: 1,
-  wall_s: 1,
-  engine_cost: {},
-  gates: [],
-  review: null,
-  notes_applied: null,
-  patch_applied: null,
-  engine_rejections: [],
-  credits: '',
-};
-
 // Job 6 (20261213-141647): the review twice returned template_patch entries without "reason" and the job died (#129).
 const patchOf = (o: Record<string, unknown>): Record<string, unknown> => ({
   section: 'shots',
@@ -692,7 +754,7 @@ await test('a missing, null or blank reason gets a default and the entry stays, 
   assert.equal(ok(named.result).review.template_patch?.[0]?.reason, 'edge');
 });
 
-await test('an unusable patch entry is never asked again: recorded at once, the rest of the review kept, never approved (#129)', async () => {
+await test('an unusable patch entry is never asked again: recorded at once, the rest of the review kept (#129)', async () => {
   const P = patchOf({});
   const cases: [string, unknown[]][] = [
     ['replace without old', [patchOf({ op: 'replace' })]],
@@ -710,9 +772,7 @@ await test('an unusable patch entry is never asked again: recorded at once, the 
     assert.equal(r.review.approve, true, what);
     assert.equal(r.review.unusable_patches?.length, 1, what);
     assert.equal(r.review.template_patch?.length, entries.length - 1, what);
-    assert.deepEqual(mustFixNotes(r.review), ['template patch'], what);
-    const rec = { ...fakeRecord, review: r.review };
-    assert.equal(isApproved(CutRecord.parse(rec)), false, `${what}: not approved`);
+    assert.deepEqual(mustFixNotes(r.review), [], what);
   }
 });
 
@@ -728,12 +788,7 @@ await test('a template_patch that is not a list is one unusable entry, never a r
     assert.equal(bodies.length, 1, String(sent));
     assert.deepEqual(r.review.template_patch, [], String(sent));
     assert.deepEqual(r.review.unusable_patches?.[0]?.entry, sent);
-    assert.deepEqual(mustFixNotes(r.review), ['template patch'], String(sent));
-    assert.equal(
-      isApproved(CutRecord.parse({ ...fakeRecord, review: r.review })),
-      false,
-      String(sent),
-    );
+    assert.deepEqual(mustFixNotes(r.review), [], String(sent));
   }
   for (const sent of [null, '', '  ']) {
     const r = ok(
@@ -773,7 +828,7 @@ await test('a patch entry does not use the one retry: a later flaw is still aske
   const flawed = { ...bad, scores: { ...bad.scores, hook: 9 } };
   const t = ok((await review([answer(flawed), answer(bad)], [], cut, [])).result);
   assert.equal(t.review.unusable_patches?.length, 1);
-  assert.deepEqual(mustFixNotes(t.review), ['template patch']);
+  assert.deepEqual(mustFixNotes(t.review), []);
 });
 
 await test('a malformed approve, scores, notes or fact_errors is still refused, even beside a tolerated patch (#129)', async () => {

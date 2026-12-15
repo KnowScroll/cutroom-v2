@@ -22,8 +22,9 @@ import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, 
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
 import { createMake } from './make.mjs';
-import { applyReady } from './ready.mjs'; // #183: ready-made drawings of common things and places
-import { STILL, askStillOnce, orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, boardTextErrors, bgCrops, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
+import { applyReady, library, takeReady } from './ready.mjs';
+import { actionOf, simplifyPlan, shotCandidates, shot3dCandidates, plainAsset, plainProp, plainKit, readyMatch } from './simple.mjs'; // #183: ready-made drawings of common things and places
+import { STILL, askStillOnce, orderErrors, cannotRun, drawsNothing, carried, placeErrors, subjectErrors, carryLabelErrors, boardTextErrors, bgCrops, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
 import { missingFields, planStart, plainShot, plainStory, repairCharts, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
 import { applyChartNote, chartKey, chartSentences, contradiction, flippedSimple, judgedRight, judgeInput, keptChart, readVerdicts, settleChart, simpleChart, useTexts } from './chart_facts.mjs'; // #155: a declared chart is judged against the script and the facts
 
@@ -400,10 +401,6 @@ async function chartContradictions(shots, f) {
 // #176: a chart the judge refused (a false place, dot or movement, or an answer nobody could read twice) becomes its simple form, made by code from the same
 // axes and line: still, no dot, two marks and one sentence. The line alone is judged as one question; if that is false and the quote says so, the line is
 // turned over and asked again once; when the line cannot be confirmed either way there is no graph, since a wrong simple graph would still teach something false
-// the errors that are about the chart itself (not where the hero or a label stands next to it)
-const CHART_ERROR = /^(the plan declares a chart|the chart (has|never)|the chart \([^)]*\) leaves|line \d+ of the chart)|moving dot|h\.chart/i;
-// plan.json takes the chart a shot now has (the checkpoint written at the plan step has the one the model declared)
-function saveChart(i, chart, idea) { const saved = ckLoad('plan.json'); if (!saved) return; const p = JSON.parse(saved); if (p.shots?.[i]) { p.shots[i].chart = chart; if (idea) { p.shots[i].idea = idea; delete p.shots[i].demo; } ckSave('plan.json', p); } }
 // the storyboard of a shot whose chart became the simple one: the moving-dot staging is replaced, not added to
 const simpleIdea = () => `A simple still chart, and below it the thing itself doing what the lines say. The chart: ${SIMPLE_NOTE}`;
 const SIMPLE_NOTE = 'it is a still picture the engine draws whole (the axes, the line, two marks and perhaps one sentence under it). Call h.chart(60, 330, 960, 560, lt - 0.1) and pass no options: nothing on it moves, there is no dot, and moved stays 0. Its card is taller than 560 px: 620 px with no sentence, up to 748 at most, so it ends at y 950 to 1078. Read its bottom from c.box.y1. The hero stands below it with its centre at y 1200 to 1310 (the hero band of this shot).';
@@ -459,9 +456,8 @@ const bannedIn = c => { const s = codeOnly(c); for (const m of s.matchAll(new Re
 // --look-images a.jpg,b.jpg: frames of a reference reel shown to the kit, asset and shot steps as the look to match (reference-lab test 3)
 const LOOK_IMAGES = (flag('--look-images') || '').split(',').filter(Boolean).map(f => img(`data:image/jpeg;base64,${fs.readFileSync(f).toString('base64')}`));
 const LOOK_NOTE = 'Reference frames from the reel whose LOOK to match: drawing style, pixel size, outlines, shading, texture, palette relations, type and UI. Match the look only. Never copy its subject, objects, text, numbers, handles or layout.';
-// keep: only shots pass it (the lines of what must stay, from the shot's own data). A shot whose first two tries are rejected is then asked
-// to be drawn again simpler (try 3, engine/prompts/simpler.txt) and gets one more try (4) to fix what is left; the kit and the assets stay at 3.
-const make = createMake({ LOOK_IMAGES, LOOK_NOTE, bannedIn, cannotRun, ckSave, drawsNothing, extractCode, img, log, m3, orderErrors, prompt, simplerRequest });
+// one try and one retry with the errors; then the simple version made by code (#191, engine/simple.mjs)
+const make = createMake({ LOOK_IMAGES, LOOK_NOTE, bannedIn, cannotRun, ckSave, drawsNothing, extractCode, img, log, m3, orderErrors });
 
 function mouthEnv(pcm) {
   const hop = Math.round(SR / 30), n = Math.ceil(pcm.length / hop), rms = new Float32Array(n);
@@ -511,7 +507,7 @@ function timeline(plan) {
   // one background shown shot after shot gets another crop of the same place (#182); only where the static_band gate blocks and the template draws ink (its ground is at y 1300), never in 3D
   if (INK() && !D3MODE() && !/^\s*-?\s*gate\s+static_band\s*:\s*(?:off|info)\b/im.test(TPL.own.checks || '')) bgCrops(shots).forEach((c, k) => { if (c) shots[k].bgCrop = c; });
   // "host zoom: 0.03" in a template's checks: the host's slow push-in over each shot (stage_asset.html render; off by default)
-  return { W: 1080, H: 1920, fps: 30, total: +t.toFixed(3), pixel: +checks()['pixel grid'] || 0, captions: checks().captions || '', ...(checks()['caption plate'] === 'on' ? { plate: true } : {}), ...(INK() ? { ink: true } : {}), ...(readyPlan ? { ready: readyPlan } : {}), ...(FIELD() ? { field: FIELD() } : {}), zoom: +checks()['host zoom'] || 0, ...(plan.journey ? { journey: plan.journey } : {}), kit: plan.kit, assets: plan.assets.map(a => ({ id: a.id, w: a.w, h: a.h, code: a.code, poses: a.poses ? a.poses.map(p => p.name) : null })), shots, ...(D3MODE() ? { d3: d3Data(plan) } : {}), ...(PHOTOMODE() ? { photos: photoData(plan), quotes: plan.quotes || [] } : {}) };
+  return { W: 1080, H: 1920, fps: 30, total: +t.toFixed(3), pixel: +checks()['pixel grid'] || 0, captions: checks().captions || '', ...(checks()['caption plate'] === 'on' ? { plate: true } : {}), ...(INK() ? { ink: true } : {}), ...(readyPlan ? { ready: readyPlan } : {}), ...(FIELD() ? { field: FIELD() } : {}), zoom: +checks()['host zoom'] || 0, ...(plan.journey ? { journey: plan.journey } : {}), kit: plan.kit, assets: plan.assets.map(a => ({ id: a.id, w: a.w, h: a.h, code: a.code, poses: a.poses ? a.poses.map(p => p.name) : null, ...(a.simple && !a.ready ? { named: true } : {}) })), shots, ...(D3MODE() ? { d3: d3Data(plan) } : {}), ...(PHOTOMODE() ? { photos: photoData(plan), quotes: plan.quotes || [] } : {}) };
 }
 // the found photos as JPEG bytes for the stage (it never touches the network), read once
 const PHOTO_B64 = {};
@@ -555,7 +551,7 @@ const assetCatalog = plan => plan.assets.map(a => ({ id: a.id, kind: a.kind, des
 // instead of asking for a redraw: the box is just a size label for placing it, and M3 often guesses it wrong for lying poses
 const fitValidate = (page, a, plan) => async c => {
   // "asset text: none" (template checks): any text drawn inside an asset is rejected here, where the asset can be redrawn
-  const run = spec => page.evaluate((code, sp, kit, ck) => window.validateAsset(code, sp, kit, ck), c, spec, plan.kit, { assetText: checks()['asset text'] || null });
+  const run = spec => page.evaluate((code, sp, kit, ck) => window.validateAsset(code, sp, kit, ck), c, spec, plan.kit, { assetText: (!a.simple && checks()['asset text']) || null }); // a plain shape carries its name
   const r = await run(a), outside = x => !x.ok && x.ext && x.errors.every(e => /^in state .* it draws from x/.test(e));
   if (!outside(r)) return r;
   // only a size error is refitted: a drawing whose centre lies outside its box is misplaced (drawn in frame coordinates),
@@ -621,12 +617,13 @@ function applyPoses(plan, P) {
     a.poses = (kept ? JSON.parse(kept) : e.poses).map(p => ({ name: p.name, look: p.look, shots: p.shots }));
     if (e.box?.w > 0 && e.box?.h > 0) { a.w = Math.round(e.box.w); a.h = Math.round(e.box.h); }
     a.params = [{ name: 'pose', type: 'string', description: `one of: ${a.poses.map(p => p.name).join(', ')}` }, ...(a.params || []).filter(p => p.name !== 'pose')];
+    a.looks = a.states; // as planned: who each look is (the simple scene picks the one the line names)
     a.states = a.poses.map(p => ({ ...(a.states?.[0] || {}), pose: p.name })); // each pose keeps the planned params (a ball's flag), so the sheet shows the real thing
   }
 }
 
 // save: checkpoint the result (first drawings and sprite-sheet fixes; redraws from director notes are checkpointed too)
-async function makeAsset(plan, stage, a, notes = null, save = !notes) {
+async function makeAsset(plan, stage, a, notes = null, save = !notes, must = false) {
   if (keepReady(a, `left as it is${notes ? ' (a review note cannot redraw it)' : ''}`)) return;
   // a character with many poses: draw the character with its 3 most-used poses first (full attention on the identity),
   // then add the rest to that code from the same inner functions. Ten poses in one go lost the face and the craft.
@@ -640,8 +637,8 @@ async function makeAsset(plan, stage, a, notes = null, save = !notes) {
       const validate = fitValidate(page, a, plan);
       const rest = all.slice(3);
       const user = `This drawAsset for "${a.id}" is approved: keep its head, face, hair, body, limbs, outfit and its existing poses (${core.map(p => p.name).join(', ')}) exactly as they are.\n\nAdd these poses to it, built ONLY from the same inner functions, so it is the same character:\n${rest.map(p => `- ${p.name}: ${p.look}`).join('\n')}\n\nEvery pose stays inside the ${a.w}x${a.h} box; the face stays visible.\n\nApproved code:\n\`\`\`js\n${modelCode}\n\`\`\`\n\nReturn the complete drawAsset with all ${all.length} poses.`;
-      const r = await make(`asset:${a.id}-poses`, `${prompt('draw')}\n\n${guide('look', 'assets')}`, user, validate, null, null);
-      if (r.code) { a.code = r.code; if (r.preview) a._preview = r.preview; }
+      const r = await make(`asset:${a.id}-poses`, `${prompt('draw')}\n\n${guide('look', 'assets')}`, user, validate, null, null, { simple: async () => ({ code: modelCode, core: true }) });
+      if (r.code && !r.simple) { a.code = r.code; if (r.preview) a._preview = r.preview; }
       else { a.code = modelCode; setPoses(core); log(`asset ${a.id}: extra poses failed; keeping ${core.map(p => p.name).join(', ')}`); }
       if (save) { ckSave(`asset_${a.id}.js`, a.code); if (a._preview) ckSave(`asset_${a.id}.preview`, a._preview); ckSave(`asset_${a.id}.poses.json`, a.poses); }
     } finally { await page.close(); }
@@ -653,19 +650,70 @@ async function makeAsset(plan, stage, a, notes = null, save = !notes) {
     const poseRule = a.poses ? `\n\nPOSES: p.pose is one of the poses listed in "poses"; draw each exactly as its look says. Write the head, face, hair, body, limbs and outfit ONCE as inner functions and build every pose from them, so the character is the same person in every pose. Expression, eyes and mouth params work in every pose. Every pose stays inside the ${a.w}x${a.h} box (the check draws each one).` : '';
     const user = `Art style: ${JSON.stringify(plan.style)}\n\n${kitApi(plan)}\n\nThe asset to draw:\n${JSON.stringify({ ...a, code: undefined, _preview: undefined }, null, 2)}${poseRule}${notes ? `\n\nThe art director reviewed the current version and asks:\n${notes}\n\nCurrent code:\n\`\`\`js\n${a.code}\n\`\`\`` : ''}\n\nWrite drawAsset.`;
     // no craft pass here: one sprite-sheet review of every pose of every asset replaces the per-asset passes
-    const r = await make(`asset:${a.id}${notes ? '-rev' : ''}`, `${prompt('draw')}\n\n${guide('look', 'assets')}`, user, validate, null, a.code);
+    const r = await make(`asset:${a.id}${notes ? '-rev' : ''}`, `${prompt('draw')}\n\n${guide('look', 'assets')}`, user, validate, null, a.code, { simple: why => simpleAsset(plan, page, a, why), must });
     if (r.code) { a.code = r.code; if (r.preview) a._preview = r.preview; if (save) { ckSave(`asset_${a.id}.js`, a.code); if (a._preview) ckSave(`asset_${a.id}.preview`, a._preview); } }
   } finally { await page.close(); }
 }
 
-async function makeProp3d(plan, stage, a, notes = null, save = !notes) {
+async function makeProp3d(plan, stage, a, notes = null, save = !notes, must = false) {
   const page = await stage.newPage();
   try {
     const validate = c => page.evaluate((code, spec, d3) => window.validateProp3d(code, spec, d3), c, { id: a.id, size: a.size, parts: a.parts }, d3Data(plan));
     const user = `Palette (colour names for k): ${JSON.stringify(plan.style.palette)}\n\n${LPMODE() ? 'The subject to build' : 'The prop to build'}: ${JSON.stringify({ id: a.id, description: a.description, size_m: a.size, ...(LPMODE() ? { inside_parts_to_name: a.parts } : {}) })}${notes ? `\n\nThe director reviewed it and asks:\n${notes}\n\nCurrent code:\n\`\`\`js\n${a.code}\n\`\`\`` : ''}\n\nWrite buildAsset.`;
-    const r = await make(`asset:${a.id}${notes ? '-rev' : ''}`, `${prompt(LPMODE() ? 'draw3dlp' : 'draw3d')}\n\n${guide('look', 'assets')}`, user, validate, LPMODE() ? 'These are your subject rendered by the engine at 270 x 480 (front left, front right, and sliced open down the middle). Judge it like a viewer: is the outer silhouette the real thing with its real proportions, and when sliced, do the named inside parts sit where they really are, big and clearly separate in colour?' : null, a.code);
+    const r = await make(`asset:${a.id}${notes ? '-rev' : ''}`, `${prompt(LPMODE() ? 'draw3dlp' : 'draw3d')}\n\n${guide('look', 'assets')}`, user, validate, LPMODE() ? 'These are your subject rendered by the engine at 270 x 480 (front left, front right, and sliced open down the middle). Judge it like a viewer: is the outer silhouette the real thing with its real proportions, and when sliced, do the named inside parts sit where they really are, big and clearly separate in colour?' : null, a.code, { simple: why => simpleAsset(plan, page, a, why), must });
     if (r.code) { a.code = r.code; if (r.preview) a._preview = r.preview; if (save) { ckSave(`asset_${a.id}.js`, a.code); if (a._preview) ckSave(`asset_${a.id}.preview`, a._preview); } }
   } finally { await page.close(); }
+}
+// ---------- #191: the simple version of a scene, a drawing or the kit, made by code (engine/simple.mjs), checked like a drawn one ----------
+// each takes the first layout that passes; with none, nothing changes and the caller ships its best try in the line the shipped_failing gate counts.
+// What became simple and why is kept in plan.json (shots[i].simple, assets[k].simple, simple_kit), where the harness reads it
+const savePlan = f => { const t = ckLoad('plan.json'); if (t) { const p = JSON.parse(t); f(p); ckSave('plan.json', p); } };
+const SIMPLE_SHOT = ['background', 'idea', 'uses', 'chart', 'cue', 'carry', 'demo', 'see', 'view', 'simple'], SIMPLE_ASSET = ['w', 'h', 'params', 'states', 'description', 'animated', 'ready', 'simple'];
+const copyKeys = (to, from, keys) => { for (const k of keys) if (from[k] === undefined) delete to[k]; else to[k] = from[k]; };
+async function simpleShot(plan, page, tl, i, why) {
+  if (NOASSETS) return false;
+  const s = plan.shots[i], sh = tl.shots[i], prev = plan.shots[i - 1], was = { ...s }, prevCarry = prev?.carry, n = i + 1, again = !!s.simple;
+  const chartOf = () => { if (s.chart) sh.chart = s.chart; else delete sh.chart; };
+  simplifyPlan(plan, i, why, pinnedIn(plan, i).length > 0); chartOf();
+  const { validate, own, ck, mine } = await shotChecker(plan, page, tl, i), boxes = {};
+  // where the subject is drawn in its box, in the states this shot shows (the hero's size rule reads all its states, as shotChecker does)
+  if (!D3MODE()) for (const id of s.uses) { const a = plan.assets.find(x => x.id === id), act = actionOf(a, s, i, plan), all = a === plan.assets[0] && (own['hero width'] || own['hero size']); boxes[id] = await page.evaluate((code, spec, kit) => window.validateAsset(code, spec, kit).box, a.code, all ? a : { ...a, states: [act.from, ...act.moves.map(m => m.to)] }, plan.kit); }
+  const steps = plan.shots.map((x, j) => [String(x.beat || '').toLowerCase(), j]).filter(([b]) => b === 'step').map(([, j]) => j);
+  const tries = D3MODE() ? shot3dCandidates({ plan, i, lowpoly: LPMODE(), sliced: LPMODE() && list(ck['slice beats']).includes(String(s.beat || '').toLowerCase()), step: steps.indexOf(i) + 1, steps: steps.length })
+    : shotCandidates({ plan, i, checks: ck, own, boxes, strip: EXPLAIN('journey') && plan.journey?.length > 1, pins: mine, pics: plan.pics });
+  const refused = [];
+  for (const c of tries) {
+    if (c.background) s.background = sh.background = c.background;
+    const r = await validate(c.code); if (!r.ok) { refused.push(r.errors[0]); continue; }
+    s.code = c.code; savePlan(p => { if (p.shots?.[i]) copyKeys(p.shots[i], s, SIMPLE_SHOT); if (p.shots?.[i - 1]) delete p.shots[i - 1].carry; });
+    log(`shot${n}: simple scene made by code (${s.simple.why})`); return true;
+  }
+  log(`shot${n}: no simple scene passes either (${[...new Set(refused)].slice(0, 3).join('; ').replace(/\s+/g, ' ').slice(0, 300)})`);
+  for (const k of Object.keys(s)) if (!(k in was)) delete s[k]; Object.assign(s, was); if (prev && prevCarry) prev.carry = prevCarry; chartOf(); sh.background = s.background;
+  if (again && s.code) { const r = await validate(s.code); if (!r.ok) log(`shot${n}: no attempt passed every check; using the best one that runs (it failed: ${r.errors.slice(0, 2).join('; ').replace(/\s+/g, ' ').slice(0, 200)})`); }
+  return false;
+}
+async function simpleAsset(plan, page, a, why) {
+  const was = { ...a }, options = D3MODE() ? [['a plain solid', () => Object.assign(a, plainProp(a, plan.style.palette, LPMODE()))]]
+    : [...(!a.poses && a.kind !== 'character' && readyMatch(a) ? [['a ready drawing', () => takeReady(a, readyMatch(a), READY_LOOK())]] : []), ['a plain shape with its name on it', () => Object.assign(a, plainAsset(a, plan.style.palette))]];
+  for (const [what, take] of options) {
+    take(); a.simple = { why: String(why).replace(/\s+/g, ' ').slice(0, 300) };
+    if (a.ready) { readyPlan = { ...(readyPlan || { places: {}, look: READY_LOOK() }), things: { ...readyPlan?.things, [a.id]: a.ready } }; await page.evaluate(r => window.useReady(r), readyPlan); }
+    const r = D3MODE() ? await page.evaluate((code, spec, d3) => window.validateProp3d(code, spec, d3), a.code, { id: a.id, size: a.size, parts: a.parts }, d3Data(plan)) : await page.evaluate((code, spec, kit) => window.validateAsset(code, spec, kit, {}), a.code, a, plan.kit);
+    if (r.ok) {
+      savePlan(p => { const x = p.assets?.find(q => q.id === a.id); if (x) copyKeys(x, a, SIMPLE_ASSET); }); if (a.ready) ckSave('ready.json', readyPlan);
+      log(`asset:${a.id}: simple drawing made by code, ${what} (${a.simple.why})`); return { code: a.code, preview: r.preview };
+    }
+    log(`asset:${a.id}: ${what} does not pass either (${r.errors.slice(0, 2).join('; ').slice(0, 200)})`);
+    if (a.ready) { const { [a.id]: _gone, ...things } = readyPlan.things; readyPlan = { ...readyPlan, things }; }
+    for (const k of Object.keys(a)) if (!(k in was)) delete a[k]; Object.assign(a, was);
+  }
+  return null;
+}
+async function simpleKit(plan, page, why) {
+  const code = plainKit(plan.style, INK()), r = await page.evaluate((c, st, k) => window.validateKit(c, st, k), code, plan.style, { bgDetail: +checks()['background detail'] || 0, field: FIELD(), bgSeconds: bgSeconds(plan) });
+  if (!r.ok) { log(`kit: the simple kit does not pass either (${r.errors.slice(0, 2).join('; ').slice(0, 200)})`); return null; }
+  plan.simple_kit = String(why).slice(0, 300); savePlan(p => { p.simple_kit = plan.simple_kit; }); log(`kit: simple kit made by code (${plan.simple_kit})`); return { code, preview: r.preview };
 }
 async function renderSheets3d(plan, stage, dir, name = 'assets') {
   const page = await stage.newPage();
@@ -707,15 +755,16 @@ async function sheetReview(plan, stage, maxRounds = 2) {
 }
 // recheck: the shot's lines changed (applyNotes); its code is kept while it still passes against them, and redrawn only when not
 const shotErrors = {}; // the last errors of a shot no attempt could draw, for the blank-shot line
-async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
-  const page = await stage.newPage(), s = plan.shots[i], sh = tl.shots[i];
-  try {
-    if (PHOTOMODE() && tl.photos?.length) await page.evaluate(p => window.loadPhotos(p), tl.photos);
+const pinnedIn = (plan, i) => (PHOTOMODE() ? [...(plan.pics || []).filter(p => p.shot === i + 1).map(p => ['photo', p.id]), ...(plan.quotes || []).filter(q => q.shot === i + 1).map(q => ['quote', q.id])] : []);
+// #191: everything the stage needs to judge shot i as the plan has it now (a shot made simple is judged by the same checks)
+async function shotChecker(plan, page, tl, i) {
+  const s = plan.shots[i], sh = tl.shots[i];
     const ck = checks(), own = shotChecks(ck, s), strip = EXPLAIN('journey') && plan.journey?.length > 1, hero = NOASSETS ? { id: null } : plan.assets[0];
     const heroBox = hero.code && !D3MODE() ? (await page.evaluate((code, spec, kit) => window.validateAsset(code, spec, kit).box, hero.code, hero, plan.kit)) : null;
     // "subject size: off": shots may hold a quote, a map or a number instead of an asset (documentary reels), so no subject size or opening rule
     // "numbers: said": every number on screen is one the shot's lines say (stage_asset.html validateShot)
     const sc = { hero: ck['subject size'] === 'off' ? null : hero.id, heroBox, acting: +ck['acting beat'] || 0, heroSize: range(ck['hero size']), heroWidth: range(own['hero width']), heroCentreY: range(own['hero centre y']), labels: ck.labels || null, uses: s.uses || [], scenery: plan.assets.filter(a => a.kind === 'scenery').map(a => a.id), carryIn: plan.shots[i - 1]?.carry || [], carryOut: s.carry || [], carryHold: +s.hold || 0, numbers: ck.numbers || null };
+    if (s.simple) sc.acting = 0; // a simple scene has one calm movement on purpose
     if (strip) sc.journey = true; if (EXPLAIN('charts')) sc.charts = true;
     // the hero carried out at a place outside its payoff band: validateShot judges the centre before the move (centre first, carry last)
     const heroOut = sc.heroCentreY && heroCarryOut(s.carry, hero.id), outCy = heroOut && heroOut.y + (heroBox ? heroBox.oy * hero.h * heroOut.scale : 0);
@@ -724,7 +773,7 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
     // "numbers: reference": every number written on screen must appear in the fetched reference or the brief (M3 invented values to fill a beat)
     const validateN = ck.numbers !== 'reference' ? validate0 : async c => { const res = await validate0(c); const bad = numbersNotIn((res.stats && res.stats.shown) || []); if (bad.length) { res.errors = [...res.errors, `the number(s) ${bad.map(b => `"${b}"`).join(', ')} on screen are not in the reference: show only numbers the reference states (with their unit), or leave the number out`]; res.ok = false; } return res; };
     // documentary reels: the photo and quote the storyboard pins in this shot must really be drawn
-    const mine = PHOTOMODE() ? [...(plan.pics || []).filter(p => p.shot === i + 1).map(p => ['photo', p.id]), ...(plan.quotes || []).filter(q => q.shot === i + 1).map(q => ['quote', q.id])] : [];
+    const mine = pinnedIn(plan, i);
     const sliceBeats = list(ck['slice beats']), mustSlice = LPMODE() && sliceBeats.includes(String(s.beat || '').toLowerCase()), mustClose = LPMODE() && list(ck['closed beats']).includes(String(s.beat || '').toLowerCase());
     const validateL = !LPMODE() ? validateN : async c => { const res = await validateN(c); const E = [];
       if (/kit\.panel\(|\.fillText\(|\.strokeText\(/.test(codeOnly(c))) E.push('draw words only with kit.header (the step header) and h.d3.label (the one label on a part): no kit.panel plaques, no ctx.fillText or strokeText');
@@ -734,6 +783,14 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
       if (mustSlice && res.stats && res.stats.lp) { if (res.stats.lp.slice < 0.6) E.push(`this ${s.beat} shot never opens the subject (slice reaches ${res.stats.lp.slice.toFixed(2)} in its second half): pass slice to h.d3.thing, rising from 0 to 1 over 0.6 s on the cue word, e.g. h.d3.thing('<id>', { x, z, slice: h.clamp((lt - h.cue('<word>')) / 0.6) }), and keep it open to the end`); if (!res.stats.lp.labels) E.push(`this ${s.beat} shot labels no part: once the subject is open, call h.d3.label('<thing id>', '<inside part>', '<NAME>', { k: lt - <when it appears> }) after h.d3.render(), every frame to the end of the shot`); }
       if (E.length) { res.errors = [...res.errors, ...E]; res.ok = false; } return res; };
     const validate = !mine.length ? validateL : async c => { const res = await validateL(c); const miss = mine.filter(([f, id]) => !new RegExp(`h\\.${f}\\(\\s*['"\`]${id}['"\`]`).test(c)); if (miss.length) { res.errors = [...res.errors, ...miss.map(([f, id]) => `the storyboard pins the real ${f} "${id}" in this shot: draw it with h.${f}('${id}', ...)`)]; res.ok = false; } return res; };
+  return { validate, sc, ck, own, strip, carryNote, mine };
+}
+async function makeShot(plan, stage, tl, i, notes = null, recheck = false, must = false) {
+  const page = await stage.newPage(), s = plan.shots[i], sh = tl.shots[i];
+  try {
+    if (PHOTOMODE() && tl.photos?.length) await page.evaluate(p => window.loadPhotos(p), tl.photos);
+    if (s.simple) { await simpleShot(plan, page, tl, i, s.simple.why); return; } // once simple it stays so, made again for its new lines
+    const { validate, sc, ck, carryNote } = await shotChecker(plan, page, tl, i);
     // a picture that stands still (#180): a template whose "gate alive" is info asks once for a shot over 5 s in which nothing but the background
     // or the breathing glow changes for more than 3.5 s (the stage measures it, validateShot ck.still). The remark is soft: one more try, never
     // two; the code that passed is kept when the retry fails. The limit STILL (engine/plan_checks.mjs) was set by replaying recorded shots (docs/design.md, #180).
@@ -753,16 +810,7 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
       ? `NO ASSETS IN THIS REEL: h.asset is not available. Draw every character and object yourself with canvas code in this shot, in the art style, following these design notes exactly so they look the same in every shot (same shapes, proportions, colours, outline and face). Where the directions mention an asset or its params, draw that thing yourself in that state, and act the characters with your own drawing (pose, expression, gestures). Speakers and the design that represents each: ${JSON.stringify(cast)}\nDesign notes: ${JSON.stringify(assetCatalog(plan).map(({ id, kind, description, box, params }) => ({ id, kind, description, size: box, states: params.map(p => `${p.name}: ${p.description}`) })))}`
       : `Speakers and the asset that represents each: ${JSON.stringify(cast)}\nAssets (every one is yours to use; the storyboard shows ${JSON.stringify(s.uses || [])} in this shot, and each of those must be visible): ${JSON.stringify(assetCatalog(plan))}`}${evidence}${notes ? `\n\nThe director reviewed this shot and asks:\n${notes}\n\nCurrent code:\n\`\`\`js\n${s.code}\n\`\`\`` : ''}\n\nWrite draw.`;
     const craft = LPMODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: is the subject big and clearly the real thing, does the slice open it where the line explains it and does the one label point at the right part, is the host beside it (never inside it) in a pose that fits the sentence, is the header readable?' : D3MODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: does everyone stand where a person could stand, face whom they deal with, does each camera setup show the right person clearly, do the expressions match the lines, do the insert panels read? Fix staging with positions, facing, poses and camera types.' : 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge staging, hero size, depth, motion and payoff timing against the template directions and the storyboard.';
-    // what must stay when the shot is drawn again simpler (make, try 3); 3D and low-poly reels get a short list (plan_checks mustStay)
-    const keep = mustStay({ s, i, prev: plan.shots[i - 1], notes, hero: sc.hero, scenery: sc.scenery, ck: own, strip, carryNote, carried, speakers: sh.lines.map(l => l.who), mine, d3: D3MODE() });
-    const draw = extra => make(`shot${i + 1}${notes ? '-rev' : ''}`, `${EXPLAIN('charts') ? withoutGraph(prompt('shot')) : prompt(D3MODE() ? 'shot3d' : 'shot')}${PHOTOMODE() ? `\n\n${prompt('shotphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('shotexplain')}` : ''}\n\n${guide('look', 'motion', 'shots')}`, user + extra, still ? still.validate : validate, craft, s.code, keep);
-    const r = await draw('');
-    // #176: a chart the shot's own attempts could not get past the chart checks is drawn again as its simple form (a still picture made by code), never shipped failing.
-    // Everything that depends on the chart (the hero's band, the storyboard, the request) is made again by drawing the shot again; plan.json takes the simple chart after it
-    if (EXPLAIN('charts') && s.chart && !s.chart.simple && r.errors?.some(e => CHART_ERROR.test(e))) {
-      const simple = simpleChart(s.chart);
-      if (simple) { log(`shot${i + 1}: no attempt passed the chart checks (${r.errors.slice(0, 2).join('; ').slice(0, 160)}), so the chart is replaced by its simple form and the shot is drawn again`); s.chart = sh.chart = simple; s.idea = simpleIdea(); delete s.demo; saveChart(i, simple, s.idea); await makeShot(plan, stage, tl, i, notes, recheck); return; }
-    }
+    const r = await make(`shot${i + 1}${notes ? '-rev' : ''}`, `${EXPLAIN('charts') ? withoutGraph(prompt('shot')) : prompt(D3MODE() ? 'shot3d' : 'shot')}${PHOTOMODE() ? `\n\n${prompt('shotphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('shotexplain')}` : ''}\n\n${guide('look', 'motion', 'shots')}`, user, still ? still.validate : validate, craft, s.code, { simple: async why => ((await simpleShot(plan, page, tl, i, why)) ? { code: s.code } : null), must });
     if (r.code) s.code = r.code; else shotErrors[i] = r.errors;
   } finally { await page.close(); }
 }
@@ -881,9 +929,20 @@ async function applyNotes(plan, stage, notes, dir) {
   // change that leaves a carried-out label no line says. Only those label entries go (thing carries stay), and the neighbour that started
   // with a dropped carry-out label is redrawn. plan.json is saved after the shots are (below), so a crashed run repeats this on a rerun
   const { recarried } = overrideCarries(plan.shots, notes.shots, relined, recheck, log);
-  if (!NOASSETS) await pool(Object.entries(notes.assets || {}).map(([id, n]) => () => { const a = plan.assets.find(x => x.id === id); if (keepReady(a, 'the director note is not applied')) return null; if (a && D3MODE() && a.kind === 'character') { log(`director note on 3D character ${id} not applied (the engine builds it from look3d): ${String(n).slice(0, 120)}`); return null; } return a ? (D3MODE() ? makeProp3d(plan, stage, a, n, true) : makeAsset(plan, stage, a, n, true)) : null; }), 8);
-  const tl = timeline(plan);
-  await pool(Object.entries(notes.shots || {}).map(([k, n]) => () => (plan.shots[+k - 1] ? makeShot(plan, stage, tl, +k - 1, n, recheck.has(+k)).then(() => { if (plan.shots[+k - 1].code) ckSave(`shot_${k}.js`, plan.shots[+k - 1].code); }) : null)), 10);
+  if (!NOASSETS) await pool(Object.entries(notes.assets || {}).map(([id, n]) => () => { const a = plan.assets.find(x => x.id === id); if (keepReady(a, 'the director note is not applied')) return null; if (a && D3MODE() && a.kind === 'character') { log(`director note on 3D character ${id} not applied (the engine builds it from look3d): ${String(n).slice(0, 120)}`); return null; } return a ? (D3MODE() ? makeProp3d : makeAsset)(plan, stage, a, n, true, (notes.must || []).includes(`asset ${id}`)) : null; }), 8);
+  // an asset noted as must-fix twice becomes a simple drawing; every shot that shows it is checked again with it
+  for (const [id, why] of NOASSETS ? [] : Object.entries(notes.simplify?.assets || {})) {
+    const a = plan.assets.find(x => x.id === id); if (!a || a.simple || a.ready || (D3MODE() && a.kind === 'character')) { log(`asset ${id}: cannot be made simpler, left as it is`); continue; }
+    const page = await stage.newPage(); let made; try { made = await simpleAsset(plan, page, a, why); } finally { await page.close(); }
+    if (!made) continue; a.code = made.code; if (made.preview) a._preview = made.preview; ckSave(`asset_${id}.js`, a.code); if (a._preview) ckSave(`asset_${id}.preview`, a._preview);
+    for (const [i, s] of plan.shots.entries()) if (s.code && s.code.includes(id) && !notes.shots[i + 1]) { notes.shots[i + 1] = `The asset "${id}" is now a simpler drawing (${a.w}x${a.h}): ${a.description} Keep the staging.`; recheck.add(i + 1); }
+  }
+  const tl = timeline(plan), again = notes.simplify?.shots || {}; for (const k of Object.keys(again)) delete notes.shots[k];
+  await pool(Object.entries(again).map(([k, why]) => async () => {
+    const i = +k - 1, s = plan.shots[i]; if (!s) return; const page = await stage.newPage();
+    try { if (PHOTOMODE() && tl.photos?.length) await page.evaluate(p => window.loadPhotos(p), tl.photos); if (await simpleShot(plan, page, tl, i, why)) ckSave(`shot_${k}.js`, s.code); } finally { await page.close(); }
+  }), 10);
+  await pool(Object.entries(notes.shots || {}).map(([k, n]) => () => (plan.shots[+k - 1] ? makeShot(plan, stage, tl, +k - 1, n, recheck.has(+k), (notes.must || []).includes(`shot ${k}`)).then(() => { if (plan.shots[+k - 1].code) ckSave(`shot_${k}.js`, plan.shots[+k - 1].code); }) : null)), 10);
   if (recarried.size) { const keep = JSON.parse(ckLoad('plan.json')); for (const j of recarried) if (keep.shots[j]) { if (plan.shots[j]?.carry?.length) keep.shots[j].carry = plan.shots[j].carry; else delete keep.shots[j].carry; } ckSave('plan.json', keep); }
   if (Object.keys(charted).length) { const keep = JSON.parse(ckLoad('plan.json')); for (const [k, c] of Object.entries(charted)) keep.shots[+k - 1].chart = plan.shots[+k - 1].chart || c; ckSave('plan.json', keep); }
   // --until notes: the notes are applied and saved, nothing is rendered or mixed (tests, and a look before the video is made)
@@ -938,6 +997,8 @@ async function main() {
       if (!shotsDone) ckSave('ready.json', readyPlan || { places: {}, things: {} });
       for (const a of plan.assets) if (a.ready) { a._preview = null; if (saved.has(a.id)) log(`asset ${a.id}: a saved drawing is not used, the ready drawing is`); }
     }
+    // a failed drawing that became a ready one in a template without ready drawings (simpleAsset): plan.json and ready.json have it
+    for (const a of plan.assets) if (a.simple && a.ready && !readyPlan?.things?.[a.id]) { a.code = library().assetCode(a.ready, a.id); readyPlan = { ...(readyPlan || { places: {}, look: READY_LOOK() }), things: { ...readyPlan?.things, [a.id]: a.ready } }; }
     log(`plan: "${plan.title}" style "${plan.style.name}", ${plan.assets.length} assets, ${plan.shots.length} shots, ${plan.shots.reduce((a, s) => a + s.lines.reduce((b, l) => b + words(l.text), 0), 0)} words`);
     if (!vp) { vp = voiceAll(plan); vp.catch(() => { }); }
     const photosP = PHOTOMODE() ? getPhotos(plan) : Promise.resolve(); // Commons search + M3's pick, while the kit and assets are made
@@ -952,7 +1013,7 @@ async function main() {
     else { // kit
       const page = await stage.newPage();
       try {
-        const r = await make('kit', `${prompt('kit')}\n\n${guide('look', 'motion')}`, `Style guide:\n${JSON.stringify(plan.style, null, 2)}\n\nWrite makeKit.`, c => page.evaluate((code, st, k) => window.validateKit(code, st, k), c, plan.style, { bgDetail: +checks()['background detail'] || 0, field: FIELD(), bgSeconds: bgSeconds(plan) }), 'These are your backgrounds rendered at full frame with a sample panel and title. Judge depth, texture, contrast hierarchy (backgrounds calmer than subjects), motion and style against the guide.');
+        const r = await make('kit', `${prompt('kit')}\n\n${guide('look', 'motion')}`, `Style guide:\n${JSON.stringify(plan.style, null, 2)}\n\nWrite makeKit.`, c => page.evaluate((code, st, k) => window.validateKit(code, st, k), c, plan.style, { bgDetail: +checks()['background detail'] || 0, field: FIELD(), bgSeconds: bgSeconds(plan) }), 'These are your backgrounds rendered at full frame with a sample panel and title. Judge depth, texture, contrast hierarchy (backgrounds calmer than subjects), motion and style against the guide.', null, { simple: why => simpleKit(plan, page, why) });
         if (!r.code) throw new Error('no valid style kit'); plan.kit = r.code; ckSave('kit.js', r.code);
       } finally { await page.close(); }
     }

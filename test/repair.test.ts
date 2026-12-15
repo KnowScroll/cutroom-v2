@@ -359,23 +359,18 @@ await test(
       has(/shot3: its lines changed and its code still passes every check; kept$/);
       assert.equal(
         fake.requests.length,
-        8,
-        'four attempts each for shot 2 and shot 4 (the third is the simpler drawing, #143), none for shot 3',
+        4,
+        'a try and a retry each for shot 2 and shot 4 (#191), none for shot 3',
       );
 
-      // shot 2's old code fails against its new line: its failed redraw ships failing, in the line the shipped_failing gate
-      // counts, and the last redraw that runs replaces the stale code. Shot 4's old code still passes: it stays, and the note
-      // that could not be applied is a rejection the next review reads, not a step shipped failing (design §6.3)
+      // shot 2's old code fails against its new line and its redraws are refused: it becomes a simple scene made by code (#191), so
+      // nothing ships failing. Shot 4's old code still passes: it stays, and the note that could not be applied is a rejection the
+      // next review reads (no must-fix note asked for it)
       const { failingSteps, rejections, passingSteps } = parseLog(log);
       // the kept code that passed again: the harness stops carrying an earlier failure of these steps (gates/basic.ts)
       assert.deepEqual([...passingSteps].sort(), ['shot3', 'shot4-rev']);
-      assert.deepEqual(
-        failingSteps.map((f) => f.step),
-        ['shot2-rev'],
-      );
-      const reason = failingSteps[0]?.reason ?? '';
-      assert.ok(reason.startsWith('text "WALK" overlaps text "LONG"'), reason);
-      assert.match(reason, /; the previous code fails too: .*this shot's lines never say "paper"/);
+      assert.deepEqual(failingSteps, []);
+      has(/shot2: simple scene made by code \(text "WALK" overlaps text "LONG"/);
       has(
         /shot4-rev rejected: no redraw passed every check \(text "WALK" overlaps text "LONG" at lt=[\d.]+s: .*\), so the note is not applied; the previous code still passes and is kept$/,
       );
@@ -383,7 +378,15 @@ await test(
       assert.ok(rejections.some((r) => r.startsWith('director lines for shot 1 rejected:')));
       assert.ok(rejections.some((r) => r.startsWith('shot2 kept code rejected:')));
       const shotFile = (k: number) => readFile(path.join(s.work, `shot_${String(k)}.js`), 'utf8');
-      assert.equal((await shotFile(2)).trim(), redraw);
+      assert.match(await shotFile(2), /a simple scene made by code/);
+      const saved = JSON.parse(await readFile(path.join(s.work, 'plan.json'), 'utf8')) as {
+        shots: { simple?: { why: string } }[];
+      };
+      assert.deepEqual(
+        saved.shots.map((x) => x.simple !== undefined),
+        [false, true, false, false],
+        'plan.json says which scene is simple',
+      );
       assert.equal(await shotFile(3), shotCode('step'));
       assert.equal(await shotFile(4), shotCode('years'));
     } finally {
@@ -415,7 +418,7 @@ await test(
   },
 );
 
-// ---------- #143: a shot is drawn simpler after two rejections; the best of the tries ships ----------
+// ---------- #191: one try, one retry, then a simple version made by code ----------
 
 const reply = (code: string): Step => ({
   kind: 'stream',
@@ -441,57 +444,22 @@ const lastUser = (body: unknown): string => {
 const messageCount = (body: unknown): number => Body.parse(body).messages.length;
 
 await test(
-  'a shot rejected twice is asked to be drawn simpler with its must-stay list, gets one fixing try, and the fewest-error try ships (#143)',
+  'a shot rejected twice becomes a simple scene made by code, and nothing ships failing (#191)',
   { timeout: 300_000 },
   async () => {
     const s = await setup();
     await rm(path.join(s.work, 'shot_2.js')); // the loop has to draw it
-    // errors per try: 3, 3, 1, 3 (a title pair is one error): the third, simpler try is the best and ships
-    const fake = await startFakeMiniMax([
-      reply(titles(3)),
-      reply(titles(3)),
-      reply(titles(2)),
-      reply(titles(3)),
-    ]);
+    const fake = await startFakeMiniMax([reply(titles(3)), reply(titles(2)), reply(passes)]);
     try {
       const { code, log } = await runEngine(s, fake.url, true);
       assert.equal(code, 0, log);
-      assert.equal(fake.requests.length, 4, 'two tries, the simpler drawing, one fix');
-      const [r1, r2, r3, r4] = fake.requests.map((r) => r.body);
-      assert.equal(messageCount(r1), 1);
-      assert.match(lastUser(r2), /^The validator rejected it:\n- text "/);
-      const simpler = lastUser(r3);
-      assert.match(simpler, /Start this shot again, simpler, with fewer things on screen/);
-      assert.match(simpler, /These errors were left in your last try:\n- text "/);
-      assert.match(simpler, /MUST STAY/);
-      assert.ok(
-        simpler.includes('- the change on the cue word "walk" (h.cue("walk")): the ball grows'),
-        simpler,
-      );
-      assert.ok(simpler.includes('- every asset the storyboard shows here, visible'), simpler);
-      assert.ok(simpler.includes(': ball'), simpler);
-      assert.match(simpler, /MAY GO\. Cut as many of these as you need: extra labels/);
-      assert.match(simpler, /the moves above one at a time/);
-      assert.match(lastUser(r4), /^The validator rejected it:\n- text "/);
-      assert.equal(messageCount(r3), 5);
-      assert.equal(messageCount(r4), 7);
-      assert.match(
-        log,
-        /shot2: shipping try 3 of 4, the runnable one with the fewest errors \(1\)/,
-      );
-      assert.match(
-        log,
-        /shot2: no attempt passed every check; using the best one that runs \(it failed: text "WALK" overlaps text "LONG"/,
-      );
-      const { failingSteps } = parseLog(log);
-      assert.deepEqual(
-        failingSteps.map((f) => f.step),
-        ['shot2'],
-      );
-      assert.equal(
-        (await readFile(path.join(s.work, 'shot_2.js'), 'utf8')).trim(),
-        titles(2).trim(),
-      );
+      assert.equal(fake.requests.length, 2, 'one try and one retry, no third');
+      assert.match(lastUser(fake.requests[1]?.body), /^The validator rejected it:\n- text "/);
+      assert.match(log, /shot2: simple scene made by code \(text "WALK" overlaps text "LONG"/);
+      assert.deepEqual(parseLog(log).failingSteps, []);
+      const drawn = await readFile(path.join(s.work, 'shot_2.js'), 'utf8');
+      assert.match(drawn, /h\.asset\("ball"/, 'the main subject');
+      assert.match(drawn, /WALK/, 'the cue word is the label');
     } finally {
       await fake.close();
     }
@@ -499,7 +467,7 @@ await test(
 );
 
 await test(
-  'a shot that passes on try 1 sends one request, and one that passes on try 2 never sees the simpler request (#143)',
+  'a shot that passes on try 1 sends one request, and one that passes on try 2 is not made simple (#191)',
   { timeout: 300_000 },
   async () => {
     const s = await setup();
@@ -522,71 +490,33 @@ await test(
       const { code, log } = await runEngine(second, fake2.url, true);
       assert.equal(code, 0, log);
       assert.equal(fake2.requests.length, 3, 'two tries and the craft pass');
-      assert.doesNotMatch(lastUser(fake2.requests[1]?.body), /simpler/);
+      assert.doesNotMatch(log, /made by code/);
     } finally {
       await fake2.close();
     }
   },
 );
 
-const blankAsset = 'function drawAsset(ctx, p, h, kit) {}';
-// a visible ball that runs and fails two checks (it overflows its box and paints the whole box)
-const messyAsset = `function drawAsset(ctx, p, h, kit) { ctx.beginPath(); ctx.arc(0, 0, 31, 0, 6.3); ctx.fillStyle = '#c00'; ctx.fill(); ctx.fillRect(-1000, -1000, 3000, 3000); }`;
-
 await test(
-  'an asset that draws nothing ships only when no other try runs; any visible try beats it (#143)',
-  { timeout: 300_000 },
-  async () => {
-    const all = await setup();
-    await rm(path.join(all.work, 'asset_ball.js'));
-    const fakeAll = await startFakeMiniMax([reply(blankAsset)]);
-    try {
-      const { log } = await runEngine(all, fakeAll.url, true);
-      assert.match(
-        log,
-        /asset:ball: shipping try 3 of 3, the runnable one with the fewest errors \(1\)/,
-      );
-      assert.equal(await readFile(path.join(all.work, 'asset_ball.js'), 'utf8'), blankAsset);
-    } finally {
-      await fakeAll.close();
-    }
-    const mixed = await setup();
-    await rm(path.join(mixed.work, 'asset_ball.js'));
-    const fakeMixed = await startFakeMiniMax([
-      reply(blankAsset),
-      reply(messyAsset),
-      reply(blankAsset),
-    ]);
-    try {
-      const { log } = await runEngine(mixed, fakeMixed.url, true);
-      assert.match(
-        log,
-        /asset:ball: shipping try 2 of 3, the runnable one with the fewest errors \(2\)/,
-      );
-      assert.equal(await readFile(path.join(mixed.work, 'asset_ball.js'), 'utf8'), messyAsset);
-    } finally {
-      await fakeMixed.close();
-    }
-  },
-);
-
-await test(
-  'the kit and the assets still get three tries with the old fix message (#143)',
+  'an asset and a kit rejected twice become plain ones made by code (#191)',
   { timeout: 300_000 },
   async () => {
     const s = await setup();
     await rm(path.join(s.work, 'asset_ball.js'));
-    const fake = await startFakeMiniMax([reply('function nothing() {}')]);
+    const fake = await startFakeMiniMax([reply('function drawAsset(ctx, p, h, kit) {}')]);
     try {
-      await runEngine(s, fake.url, true);
-      const bodies = fake.requests.map((r) => r.body);
-      // the engine draws a failing asset in two passes of three tries
+      const { code, log } = await runEngine(s, fake.url, true);
+      assert.equal(code, 0, log);
       assert.deepEqual(
-        bodies.map(messageCount),
-        [1, 3, 5, 1, 3, 5],
-        'an asset stops at three tries',
+        fake.requests.slice(0, 2).map((r) => messageCount(r.body)),
+        [1, 3],
       );
-      for (const b of bodies) assert.doesNotMatch(lastUser(b), /simpler/);
+      assert.match(
+        log,
+        /asset:ball: simple drawing made by code, a plain shape with its name on it \(draws nothing visible\)/,
+      );
+      assert.match(await readFile(path.join(s.work, 'asset_ball.js'), 'utf8'), /"BALL"/);
+      assert.deepEqual(parseLog(log).failingSteps, []);
     } finally {
       await fake.close();
     }
@@ -594,11 +524,12 @@ await test(
     await rm(path.join(k.work, 'kit.js'));
     const fakeKit = await startFakeMiniMax([reply('function nothing() {}')]);
     try {
-      await runEngine(k, fakeKit.url, true);
-      const counts = fakeKit.requests.map((r) => messageCount(r.body));
-      assert.deepEqual(counts.slice(0, 3), [1, 3, 5], 'the kit stops at three tries');
-      assert.ok(counts.every((n) => n <= 5));
-      for (const r of fakeKit.requests) assert.doesNotMatch(lastUser(r.body), /simpler/);
+      const { log } = await runEngine(k, fakeKit.url, true);
+      assert.deepEqual(
+        fakeKit.requests.slice(0, 2).map((r) => messageCount(r.body)),
+        [1, 3],
+      );
+      assert.match(log, /kit: simple kit made by code/);
     } finally {
       await fakeKit.close();
     }

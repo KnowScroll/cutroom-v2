@@ -12,4 +12,5 @@ export interface ReadyPlan {
   ready?: { places: Record<string, string>; things: Record<string, string>; look?: string } | null;
 }
 export function library(): ReadyLibrary;
+export function takeReady<T extends { id: string }>(a: T, id: string, look?: 'ink' | 'soft'): T;
 export function applyReady(plan: ReadyPlan, log?: (line: string) => void, only?: { places?: Record<string, string>; things?: Record<string, string> } | null, look?: 'ink' | 'soft'): { places: Record<string, string>; things: Record<string, string>; look: string } | null;

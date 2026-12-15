@@ -10,14 +10,14 @@ export interface MakeDeps {
   log: (line: string) => void;
   m3: (step: string, system: string, messages: unknown[]) => Promise<string>;
   orderErrors: (errors: string[]) => string[];
-  prompt: (step: string) => string;
-  simplerRequest: (prompt: string, errors: string[], keep: unknown) => string;
 }
 export interface MadeCode {
   code: string | null;
   preview: unknown;
   crafted: boolean;
   errors?: string[];
+  /** The code is the simple version made by code. */
+  simple?: boolean;
 }
 export function createMake(deps: MakeDeps): (
   label: string,
@@ -26,5 +26,8 @@ export function createMake(deps: MakeDeps): (
   validate: (code: string) => Promise<{ ok: boolean; errors: string[]; soft?: boolean; preview?: unknown }>,
   craftAsk?: string | null,
   prevCode?: string | null,
-  keep?: unknown,
+  options?: {
+    simple?: ((errors: string) => Promise<{ code: string; preview?: unknown } | null>) | null;
+    must?: boolean;
+  },
 ) => Promise<MadeCode>;

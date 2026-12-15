@@ -442,10 +442,6 @@ const ERROR_RANKS = [
 const errorRank = e => (ERROR_RANKS.find(([r, re]) => re.test(r === 0 ? unquoted(e) : e)) || [2])[0];
 export const orderErrors = errors => errors.map((e, i) => [e, i]).sort((a, b) => errorRank(a[0]) - errorRank(b[0]) || a[1] - b[1]).map(([e]) => e);
 
-// ---------- the simpler-drawing request (asset_reel make, shots only) ----------
-// template: engine/prompts/simpler.txt with {ERRORS} and {KEEP}; keep: one line for each thing the shot's own data says must stay
-export const simplerRequest = (template, errors, keep) => template.replace('{ERRORS}', () => orderErrors(errors).map(e => `- ${e}`).join('\n')).replace('{KEEP}', () => keep.map(k => `- ${k}`).join('\n'));
-
 // ---------- the hero carried out of a shot at a place outside its payoff band (#140) ----------
 // The stage judges the hero's centre on the payoff frames (55%, 80% and the end of the shot) that come before it reaches the carried
 // place, so the shot centres it first and moves it last. The latest arrival leaves the 0.8 s a cued change needs and the shot's hold.
@@ -465,9 +461,9 @@ export function heroCarryOut(carry, id) {
 }
 
 // the template's checks as they hold for one shot: a chart shot gives its top half to the chart, a close view runs past the frame, and
-// the puzzle shot fits its hero inside one half of the picture. validateShot and mustStay both read the hero's size and place from here
+// the puzzle shot fits its hero inside one half of the picture. validateShot and the simple scene (engine/simple.mjs) read the hero's size and place from here
 export const shotChecks = (ck = {}, s = {}) => ({ ...ck,
-  ...(s.beat === 'puzzle' && ck['puzzle hero width'] ? { 'hero width': ck['puzzle hero width'] } : {}),
+  ...(s.beat === 'puzzle' && !s.simple && ck['puzzle hero width'] ? { 'hero width': ck['puzzle hero width'] } : {}),
   ...(s.chart ? { 'hero width': ck['chart hero width'] || ck['hero width'], 'hero centre y': ck['chart hero centre y'] || ck['hero centre y'] } : {}),
   // #176: a simple chart's card is taller (748 px with a two-line sentence, 800 with three: it ends at y 950 to 1078), so the hero stands lower
   ...(s.chart?.simple && (ck['chart hero centre y'] || ck['hero centre y']) ? { 'hero centre y': '1200 - 1310' } : {}),
@@ -475,43 +471,7 @@ export const shotChecks = (ck = {}, s = {}) => ({ ...ck,
 // a prompt without the bare line graph (h.graph), for a template whose charts are declared and drawn by h.chart
 export const withoutGraph = text => text.replace(/A number that changes over time is a line graph drawn with h\.graph[^;\n]*; a journey/g, 'A journey').split('\n').filter(l => !/^- h\.graph\(/.test(l)).join('\n');
 
-// what a shot must keep when it is drawn again simpler (asset_reel make, try 3), from the shot's own data; 3D and low-poly reels get a short
-// list (the director's note, the cue word): their checks (a new host pose on every sentence, the slice, the closed subject) fight "fewer things".
-// s: the plan's shot (cue, uses, carry, demo); prev: the shot before; hero: the hero asset id the stage judges (null when it does not);
-// scenery: ids of scenery assets; ck: the template's checks; carryNote: the centre-first sentence when the hero is carried out outside its
-// band; carried: the engine's text of a carry list; speakers: who speaks in each line; mine: the pinned [kind, id] pairs of a documentary reel.
-export function mustStay({ s, i, prev, notes, hero, scenery = [], ck = {}, carryNote = '', carried, speakers = [], mine = [], d3 = false, strip = false }) {
-  if (d3) { // 3D and low-poly: their own checks (a new host pose on every sentence, the slice, the closed subject) stay as they are; only what the director asked and the cue word must stay
-    const list = [notes && "what the director's note in the first message asked for in this redraw, exactly as asked",
-      s.cue?.word && `the change on the cue word "${s.cue.word}" (h.cue(${JSON.stringify(s.cue.word)}))${s.cue.show ? `: ${String(s.cue.show).replace(/[.\s]+$/, '')}` : ''}, settled at least 0.8 s before the shot ends`].filter(Boolean);
-    return list.length ? list : null; // nothing to keep: the plain retry text
-  }
-  const boards = ck.journey === 'strip' || ck.charts === 'explained';
-  const uses = s.uses || [], heroUsed = !!hero && uses.includes(hero), heroActs = heroUsed && !scenery.includes(hero);
-  const ranges = [ck['hero width'] && `width ${ck['hero width']} of the frame`, ck['hero size'] && `larger side ${ck['hero size']} of the frame`, ck['hero centre y'] && `centre y ${ck['hero centre y']} px`].filter(Boolean).join(', ');
-  const who = [...new Set(speakers.filter(w => w !== 'narrator'))];
-  return [
-    heroUsed && (ranges ? `the hero "${hero}" at its size and place at its payoff (${ranges})${carryNote ? ': centre it first, carry it last (see the last frame below)' : ''}` : `the hero "${hero}", large enough that the things on screen together span at least a quarter of the frame width`),
-    i === 0 && hero && 'the subject on screen from the first words, together at least a quarter of the frame width',
-    notes && "what the director's note in the first message asked for in this redraw, exactly as asked",
-    s.cue?.word && `the change on the cue word "${s.cue.word}" (h.cue(${JSON.stringify(s.cue.word)}))${s.cue.show ? `: ${String(s.cue.show).replace(/[.\s]+$/, '')}` : ''}, settled at least 0.8 s before the shot ends`,
-    prev?.carry?.length && `in the FIRST frame (lt = 0), in full, with no entrance, at exactly this place, scale and state: ${carried(prev.carry)}`,
-    s.carry?.length && `in the LAST frame, in full, at exactly this place, scale and state: ${carried(s.carry)}${carryNote ? `; ${carryNote.replace(/^\.\s*/, '')}` : ''}`,
-    s.demo && `the demonstration as the storyboard gives it: first frame ${s.demo.start}; last frame ${s.demo.end}${prev?.carry?.length ? ' (where the carried-in things and the first frame disagree, the carried places win)' : ''}`,
-    uses.length && `every asset the storyboard shows here, visible (not under 30% opacity, scale above 0): ${uses.join(', ')}`,
-    +ck['acting beat'] > 0 && heroActs && `the hero's acting: about one new expression, pose or move for every ${ck['acting beat']} s of the shot`,
-    who.length && `each speaking character anchored while talking (who: '<id>' on h.asset, or h.anchor): ${who.join(', ')}`,
-    ck.charts === 'explained' && s.chart?.simple && 'the simple chart, a still picture drawn whole by h.chart(60, 330, 960, 560, lt - 0.1) with no options (nothing on it moves, no dot); the hero below its card (read c.box.y1)',
-    ck.charts === 'explained' && s.chart?.shift && !s.chart.simple && 'the declared chart, drawn whole by c = h.chart(60, 330, 960, 560, lt - 0.1) with no options, BEFORE the hero: the engine draws its line before and after the move, and moves the dot, on the voice; the hero below it changes from c.moved (0 to 1), the same way the dot goes; nothing drawn on the card',
-    ck.charts === 'explained' && s.chart && !s.chart.simple && !s.chart.shift && 'the declared chart whole, drawn with h.chart (all its names, ends, places and its dot), built in order: one axis as the voice says it, the other axis, the curve, then the dot moves once; nothing drawn on the card',
-    strip && 'nothing but the background above y 320: the engine draws the journey strip there',
-    boards && s.beat === 'question' && 'the question on h.board, from the first frame',
-    boards && s.beat === 'answer' && 'the answer on h.board, as the voice says it',
-    mine.length && `the storyboard's pinned ${mine.map(([f, id]) => `${f} "${id}" drawn with h.${f}('${id}', ...)`).join(', ')}`,
-  ].filter(Boolean);
-}
-
-// the engine's words for a carry list (a carried label or an asset placement), as the shot writer and the simpler request give them
+// the engine's words for a carry list (a carried label or an asset placement), as the shot writer gets them
 export const carried = list => (list || []).map(c => `${c.label != null ? `the label "${c.label}" centred at x ${c.x}, y ${c.y}` : `h.asset('${c.thing}', ${c.x}, ${c.y}, ${c.scale}${c.look && Object.keys(c.look).length ? `, ${JSON.stringify(c.look)}` : ''})`}${c.alpha != null && c.alpha < 1 ? ` at opacity ${c.alpha}` : ''}`).join('; ');
 
 // A picture that stands still (#180). A template whose "gate alive" is info asks about a shot over 5 s in which nothing but the background or

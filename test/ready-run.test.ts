@@ -151,7 +151,7 @@ await test("a shot request lists the library params, never the plan's own, and a
   assert.match(run.log, /stopped after the notes were applied/);
   const shot = run.requests.find((q) => q.includes('Write draw.')) ?? '';
   assert.match(shot, /\\"name\\":\\"seats\\"/);
-  assert.match(shot, /\\"name\\":\\"loose\\"/);
+  assert.doesNotMatch(shot, /\\"name\\":\\"loose\\"/);
   assert.doesNotMatch(shot, /slots_filled/);
   assert.doesNotMatch(shot, /\\"name\\":\\"open\\"/);
 });

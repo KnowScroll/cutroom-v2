@@ -303,15 +303,20 @@ await test('audio gates read audio.json: a null pitch and a shipped-failing shot
   assert.equal(run.status, 'done');
 });
 
+// the reviews name shot 2 and shot 1 in turn: the same shot twice running would be made simple (#191)
+const asked = (cut: number): ReviewNotes => ({
+  shots: { [String(1 + (cut % 2))]: `Give it room, cut ${String(cut)}.` },
+});
+
 await test('never approving gives 4 cuts and the best by fewest FAILs, then score sum, then the later cut', async () => {
   // cut 1: 1 blocking FAIL and the top score; cuts 2 and 3: no FAIL and 24 each; cut 4: no FAIL and 20
   const { run, dir } = await job(
     [
       intake,
-      answer({ scores: sum(30) }),
-      answer({ scores: sum(24) }),
-      answer({ scores: sum(24) }),
-      answer({ scores: sum(20) }),
+      answer({ scores: sum(30), notes: asked(1) }),
+      answer({ scores: sum(24), notes: asked(2) }),
+      answer({ scores: sum(24), notes: asked(3) }),
+      answer({ scores: sum(20), notes: asked(4) }),
     ],
     { FAKE_ENGINE_FAILING_SHOT: '1' },
   );
@@ -338,10 +343,13 @@ await test('never approving gives 4 cuts and the best by fewest FAILs, then scor
   );
   assert.deepEqual(
     run.harness_calls.map((c) => c.step),
-    ['intake', 'review-1', 'review-2', 'review-3', 'review-4'],
+    [
+      'intake',
+      ...[1, 2, 3, 4].flatMap((n) => [`review-${String(n)}`, `review-${String(n)}-notes`]),
+    ],
   );
   // every cut is reviewed; the last cut's notes are recorded but never written for a fifth cut
-  assert.deepEqual(run.cuts[3]?.review?.notes, NOTES);
+  assert.deepEqual(run.cuts[3]?.review?.notes, asked(4));
   assert.ok(!existsSync(path.join(dir, 'notes-5.json')));
   const inv = await invocations(dir);
   assert.equal(inv.length, 4);
@@ -349,7 +357,8 @@ await test('never approving gives 4 cuts and the best by fewest FAILs, then scor
     const argv = inv[n - 1]?.argv ?? [];
     assert.equal(argOf(argv, '--cut'), String(n));
     assert.equal(argOf(argv, '--apply-notes'), path.join(dir, `notes-${String(n)}.json`));
-    assert.deepEqual(run.cuts[n - 1]?.notes_applied, { lines: {}, assets: {}, shots: NOTES.shots });
+    const { shots } = run.cuts[n - 1]?.notes_applied ?? {};
+    assert.ok(Object.keys(asked(n - 1).shots ?? {}).every((k) => shots?.[k] !== undefined));
   }
   const report = await readFile(path.join(dir, 'report.md'), 'utf8');
   assert.match(report, /Cut 3 of 4 \(not approved\)/);
@@ -363,7 +372,7 @@ await test('approve with a blocking FAIL is re-asked and the loop continues', as
   });
   assert.deepEqual(
     run.harness_calls.map((c) => c.step),
-    ['intake', 'review-1', 'review-1', 'review-2'],
+    ['intake', 'review-1', 'review-1', 'review-1-notes', 'review-2'],
   );
   assert.equal(run.cuts[0]?.review?.approve, false);
   assert.equal(run.rounds[0]?.kind, 'notes');
@@ -405,7 +414,7 @@ await test('a blocking frame FAIL prevents approval: the review is re-asked and 
   );
   assert.deepEqual(
     run.harness_calls.map((c) => c.step),
-    ['intake', 'review-1', 'review-1', 'review-2'],
+    ['intake', 'review-1', 'review-1', 'review-1-notes', 'review-2'],
   );
   assert.equal(run.cuts[0]?.review?.approve, false);
   assert.equal(run.rounds[0]?.kind, 'notes');
@@ -531,7 +540,10 @@ await test('a notes round passes checked notes and records what the engine actua
   const file = path.join(dir, 'notes-2.json');
   const raw = await readFile(file);
   assert.equal(raw[0], '{'.charCodeAt(0), 'UTF-8 without BOM');
-  assert.deepEqual(JSON.parse(raw.toString('utf8')), notes);
+  assert.deepEqual(JSON.parse(raw.toString('utf8')), {
+    ...notes,
+    must: ['shot 1', 'shot 2', 'asset sun'],
+  });
   const r = run.rounds[0];
   assert.ok(r);
   assert.equal(r.kind, 'notes');
@@ -542,6 +554,93 @@ await test('a notes round passes checked notes and records what the engine actua
   const inv = await invocations(dir);
   assert.equal(inv[1]?.notes, raw.toString('utf8'));
   assert.match(await readFile(path.join(dir, 'report.md'), 'utf8'), /noted but unchanged: shot 2/);
+});
+
+const marked = (notes: ReviewNotes, polish: string[] = []): Step =>
+  reply({
+    approve: false,
+    summary: 'Not yet.',
+    scores: SCORES,
+    notes,
+    severity: Object.fromEntries(
+      [
+        ...Object.keys(notes.shots ?? {}).map((k) => `shot ${k}`),
+        ...Object.keys(notes.assets ?? {}).map((k) => `asset ${k}`),
+      ].map((k) => [k, polish.includes(k) ? 'polish' : 'must_fix']),
+    ),
+  });
+const NotesFile = z.object({
+  shots: z.record(z.string(), z.string()).optional(),
+  assets: z.record(z.string(), z.string()).optional(),
+  must: z.array(z.string()).optional(),
+  simplify: z.record(z.string(), z.record(z.string(), z.string())).optional(),
+});
+const notesOf = async (dir: string, n: number) =>
+  NotesFile.parse(JSON.parse(await readFile(path.join(dir, `notes-${String(n)}.json`), 'utf8')));
+
+await test('a must-fix note gets one fix; the same shot or asset refused again is made simple, and the report counts it (#191)', async () => {
+  const wrong = { shots: { '1': 'The Sun is shown cold.', '2': 'A little wider.' }, assets: { sun: 'It has no light.' } }; // prettier-ignore
+  const polish = ['shot 2'];
+  const { run, varDir, dir } = await job([
+    intake,
+    marked(wrong, polish),
+    marked(wrong, polish),
+    marked(wrong, polish),
+    review(true),
+  ]);
+  const first = await notesOf(dir, 2);
+  assert.deepEqual(
+    first.must,
+    ['shot 1', 'asset sun'],
+    'the engine may not keep old code for these',
+  );
+  assert.equal(first.simplify, undefined, 'the first time, both are fixed');
+  const second = await notesOf(dir, 3);
+  assert.deepEqual(Object.keys(second.simplify?.['shots'] ?? {}), ['1']);
+  assert.deepEqual(Object.keys(second.simplify?.['assets'] ?? {}), ['sun']);
+  assert.deepEqual(
+    second.shots,
+    { '2': 'A little wider.' },
+    'a polish note never makes a shot simple',
+  );
+  assert.deepEqual(second.assets, {});
+  const third = await notesOf(dir, 4);
+  assert.equal(third.simplify, undefined);
+  assert.deepEqual(third.shots, { '2': 'A little wider.' });
+  assert.deepEqual(run.rounds[2]?.ignored_notes, [
+    'shot 1: already a simple one made by code',
+    'asset sun: already a simple one made by code',
+  ]);
+  assert.deepEqual(run.rounds[1]?.simplified, ['shot 1', 'asset sun']);
+  assert.deepEqual(
+    run.cuts.map((c) => c.simplified.map((s) => s.what)),
+    [[], [], ['shot 1', 'asset sun'], ['shot 1', 'asset sun']],
+  );
+  const report = await readFile(path.join(dir, 'report.md'), 'utf8');
+  assert.match(
+    report,
+    /## Made simple by code \(selected cut\)\n\n1 simple scene\(s\), 1 simple drawing/,
+  );
+  assert.match(
+    report,
+    /- shot 1: two reviews asked for a must-fix change: The Sun is shown cold\./,
+  );
+  assert.match(report, /made simple: shot 1, asset sun/);
+  const events = (await readEvents(varDir, run.id)).map((e) => e.event);
+  assert.ok(events.includes('notes.simplified') && events.includes('engine.simplified'));
+});
+
+await test('a different shot refused in the next review is fixed, not made simple (#191)', async () => {
+  const { dir } = await job([
+    intake,
+    marked({ shots: { '1': 'The Sun is shown cold.' } }),
+    marked({ shots: { '2': 'The ring has no name.' } }),
+    review(true),
+  ]);
+  const second = await notesOf(dir, 3);
+  assert.deepEqual(second.must, ['shot 2']);
+  assert.equal(second.simplify, undefined);
+  assert.deepEqual(Object.keys(second.shots ?? {}), ['2']);
 });
 
 await test('a note on an asset the work plan.json lacks is not passed on', async () => {
@@ -557,6 +656,7 @@ await test('a note on an asset the work plan.json lacks is not passed on', async
     lines: {},
     assets: {},
     shots: { '2': 'Wider.' },
+    must: ['shot 2'],
   });
   assert.deepEqual(run.rounds[0]?.ignored_notes, ['asset sun: not in the work plan.json']);
   assert.ok((await readEvents(varDir, run.id)).some((e) => e.event === 'notes.ignored'));
@@ -707,9 +807,15 @@ await test('an invalid patch is logged and the round uses the notes alone', asyn
 
 await test('an invalid patch and no notes is no valid fix: the loop stops', async () => {
   const bad: TemplatePatch = { ...LOOK_PATCH, section: 'checks' };
-  const { run } = await job([intake, answer({ notes: {}, patch: [bad] })]);
+  const { run } = await job([
+    intake,
+    answer({ notes: {}, patch: [bad], facts: ['the reel says x; true: y'] }),
+  ]);
   assert.equal(run.cuts.length, 1);
-  assert.match(run.loop_end, /no valid fix after cut 1 \(1 patch\(es\) rejected, no notes\)/);
+  assert.match(
+    run.loop_end,
+    /no valid fix after cut 1 \(1 patch\(es\) rejected, 1 note\(s\) not usable\)/,
+  );
 });
 
 await test('a patch whose next cut is not better is reverted when the job ends; its later cuts keep it', async () => {
@@ -879,9 +985,9 @@ await test('a fact error alone starts a notes round and its true value reaches t
   assert.equal(run.rounds[0]?.kind, 'notes');
 });
 
-await test('shipped_failing counts a failing shot carried forward unchanged (the Sun cuts 2-4 shape)', async () => {
+await test('shipped_failing counts a failing shot carried forward unchanged (the Sun cuts 2-4 shape), until the second round makes it simple (#191)', async () => {
   // shot 2 ships failing in cut 1; cut 2 notes another shot, cut 3's redraw of shot 2 fails and keeps its code
-  const { run, dir } = await job(
+  const { run } = await job(
     [
       intake,
       answer({ notes: { shots: { '1': 'Start wider.' } } }),
@@ -898,47 +1004,40 @@ await test('shipped_failing counts a failing shot carried forward unchanged (the
     [
       [false, 'shot2'],
       [false, 'shot2 (from cut 1)'],
-      [false, 'shot2 (from cut 1)'],
-      [false, 'shot2 (from cut 1)'],
+      [true, 'none'],
+      [true, 'none'],
     ],
   );
   assert.deepEqual(
     run.cuts.map((c) => c.shipped_failing.map((s) => `${s.step}@${String(s.cut)}`)),
-    [['shot2@1'], ['shot2@1'], ['shot2@1'], ['shot2@1']],
+    [['shot2@1'], ['shot2@1'], [], []],
   );
   // only cut 1's engine log names it
   assert.deepEqual(
     run.cuts.map((c) => c.engine_rejections.some((r) => r.startsWith('shipped failing:'))),
     [true, false, false, false],
   );
-  assert.match(
-    await readFile(path.join(dir, 'report.md'), 'utf8'),
-    /- shipped failing: shot2: after kit\.bg you paint .* \(unchanged since cut 1\)/,
-  );
+  assert.deepEqual(run.rounds[1]?.simplified, ['shot 2']);
 });
 
 await test('a carried failing shot is dropped once a cut says its kept code passes against its new lines', async () => {
-  // the Sun shape: shot 2 ships failing in cut 1 and is carried while unchanged (since #122 the review's round notes it,
-  // so its redraw fails and keeps the old code, FAKE_ENGINE_KEEP_CODE); cut 3 changes its lines, and the engine
-  // revalidates the unchanged code against them and says it passes (asset_reel.mjs makeShot recheck)
+  // shot 2 ships failing in cut 1; the round changes its lines, and the engine revalidates the unchanged code against them and
+  // says it passes (asset_reel.mjs makeShot recheck)
   const { run } = await job(
     [
       intake,
-      answer({ notes: { shots: { '1': 'Start wider.' } } }),
       answer({ notes: { lines: { '2': [{ who: 'narrator', text: 'It is very big.' }] } } }),
-      answer({ notes: { shots: { '1': 'Start wider still.' } } }),
-      answer(),
+      review(true),
     ],
     { FAKE_ENGINE_FAILING_SHOT: '1', FAKE_ENGINE_KEEP_CODE: '2', FAKE_ENGINE_LINES_KEPT: '2' },
   );
-  assert.equal(run.cuts.length, 4);
   assert.deepEqual(
     run.cuts.map((c) => c.shipped_failing.map((s) => `${s.step}@${String(s.cut)}`)),
-    [['shot2@1'], ['shot2@1'], [], []],
+    [['shot2@1'], []],
   );
   assert.deepEqual(
     run.cuts.map((c) => c.gates.find((g) => g.name === 'shipped_failing')?.pass),
-    [false, false, true, true],
+    [false, true],
   );
 });
 
@@ -966,7 +1065,7 @@ await test('an empty or null wrong_template or fact error is no verdict: no inta
     assert.equal(run.status, 'done', run.error ?? '');
     assert.deepEqual(
       run.harness_calls.map((c) => c.step),
-      ['intake', 'review-1', 'review-2'],
+      ['intake', 'review-1', 'review-1-notes', 'review-2'],
       what,
     );
     assert.equal(run.rounds[0]?.kind, 'template', what);
@@ -1017,7 +1116,7 @@ await test('a wrong_template verdict re-runs intake once without that template, 
   assert.equal(run.status, 'done', run.error ?? '');
   assert.deepEqual(
     run.harness_calls.map((c) => c.step),
-    ['intake', 'review-1', 'reintake', 'review-2', 'review-3'],
+    ['intake', 'review-1', 'review-1-notes', 'reintake', 'review-2', 'review-2-notes', 'review-3'],
   );
   assert.deepEqual(
     run.rounds.map((r) => [r.kind, r.intake?.template ?? null]),
@@ -1084,10 +1183,13 @@ await test('a voice_pitch FAIL switches the voice in the next round, and later c
 });
 
 await test('a model left behind by a voice_pitch switch is not ruled out: a refused switch falls back to it', async () => {
-  const { run, varDir } = await job([intake, review(false)], {
-    FAKE_ENGINE_LOW_PITCH: 'heygen',
-    FAKE_ENGINE_REFUSE: 'minimax',
-  });
+  const { run, varDir } = await job(
+    [intake, ...[1, 2, 3, 4].map((n) => answer({ notes: asked(n) }))],
+    {
+      FAKE_ENGINE_LOW_PITCH: 'heygen',
+      FAKE_ENGINE_REFUSE: 'minimax',
+    },
+  );
   assert.equal(run.status, 'done', run.error ?? '');
   assert.equal(run.error, null);
   assert.equal(run.cuts.length, MAX_FIX_ROUNDS + 1);
@@ -1532,7 +1634,7 @@ await test("job 6's error shape (patches with no reason, twice) goes on to a fix
   assert.equal(run.status, 'done', run.error ?? '');
   assert.deepEqual(
     run.harness_calls.map((c) => c.step),
-    ['intake', 'review-1', 'review-2'],
+    ['intake', 'review-1', 'review-1-notes', 'review-2'],
     'no second ask: a missing reason is not a flaw',
   );
   assert.equal(run.cuts[0]?.review?.template_patch?.[0]?.reason, 'no reason given');
@@ -1540,13 +1642,13 @@ await test("job 6's error shape (patches with no reason, twice) goes on to a fix
   assert.equal(run.approved, true);
 });
 
-await test('patch entries that cannot be used are recorded at once and the fix round goes on with the notes, the cut staying unapproved (#129)', async () => {
+await test('patch entries that cannot be used are recorded at once and the fix round goes on with the notes (#129)', async () => {
   const bad = rawAnswer(false, [BROKEN_ENTRY]);
   const { run, varDir } = await job([intake, bad, review(true)]);
   assert.equal(run.status, 'done', run.error ?? '');
   assert.deepEqual(
     run.harness_calls.map((c) => c.step),
-    ['intake', 'review-1', 'review-2'],
+    ['intake', 'review-1', 'review-1-notes', 'review-2'],
   );
   assert.equal(run.cuts[0]?.review?.unusable_patches?.length, 1);
   assert.equal(run.cuts[0].review.template_patch?.length, 0);
@@ -1556,13 +1658,14 @@ await test('patch entries that cannot be used are recorded at once and the fix r
   assert.ok(names.includes('review.patch_unusable'));
 });
 
-await test('an approve with only unusable patch entries is not approved, and tolerance approves nothing (#129)', async () => {
+await test('an approve with only unusable patch entries is approved, and the record still names them (#129, D30)', async () => {
   const bad = rawAnswer(true, [BROKEN_ENTRY]);
-  const { run, dir } = await job([intake, bad]);
+  const { run, varDir } = await job([intake, bad]);
   assert.equal(run.status, 'done', run.error ?? '');
   assert.equal(run.cuts[0]?.review?.approve, true);
   assert.deepEqual(run.cuts[0].review.unusable_patches?.length, 1);
-  assert.equal(run.approved, false);
-  assert.match(run.loop_end, /1 patch\(es\) unusable/);
-  assert.match(await readFile(path.join(dir, 'report.md'), 'utf8'), /could not be used/);
+  assert.equal(run.approved, true);
+  assert.match(run.loop_end, /^cut 1 approved/);
+  const names = (await readEvents(varDir, run.id)).map((e) => e.event);
+  assert.ok(names.includes('review.patch_unusable'));
 });

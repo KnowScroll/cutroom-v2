@@ -236,7 +236,7 @@ $CUTROOM_VAR/
       reel-v<n>/CREDITS.md      the sources and licences used in that cut
       reel-v<n>/audio.json      voice and music measures (pitch spread, music fit, voice over music)
       review-<n>/shot<k>.jpg    the frames the review looked at
-      review-<n>.json           the review: approve, scores, fixes with severity (`first_fact_errors`: the first answer's fact errors, kept when a fact error restated its claim and the review was asked once more)
+      review-<n>.json           the review: approve, scores, fixes with severity (`dropped_notes`: must-fix notes the full-size frames contradict, with the reason; `first_fact_errors`: the first answer's fact errors, kept when a fact error restated its claim and the review was asked once more)
       notes-<n>.json            the fixes sent into cut n
       engine-<n>.log            the engine's log for cut n
       calls-<n>.json            the engine's model calls and token costs for cut n
@@ -283,7 +283,9 @@ With the API, `reel.mp4` and `report` serve the same files, so you never need th
 | `alive`            | no still gap over 3 s, and at most 20% of the reel is still                     |
 | `black_area`       | pure black over 5% of the frame (one connected area) in at most 2 of the 1 s samples; blocks for a template with a light `field:` colour or a `gate black_area: 0.05, 2` line, information for the others |
 
-**Approved** means no blocking gate failed, the review said approve, found no fact error and listed no `must_fix` note (a wrong fact, unreadable or clipped text, a broken shot, an audio problem, a length over the cap). `polish` notes do not block; they still feed the next fix round. A review recorded before severities existed counts every note as `must_fix`. To review a recorded cut again without a new job: `node src/cli.ts review <run-folder> --cut <n>` writes `review-<n>-rerun.json` beside the original files and prints the verdict (one M3 call; the cost is printed per run, not yet measured; it never overwrites). Limits of the rerun: `reel-work` holds the last cut's script, and the templates are their current versions, not the ones the cut was made with, so an earlier cut is judged against a newer template. In CP5, no cut of 20 was approved: the gates and the review are strict and found real faults. The selected cut is still the best of the job.
+**Approved** means no blocking gate failed and the review found no fact error, no wrong template and no `must_fix` note (an empty, blank or frozen scene; unreadable, cut off or covered text; a wrong fact, number or label; a picture that says the opposite of its line; the main subject missing; broken sound or a length over the cap). Each `must_fix` note is checked once against the full-size frames, all in one call, and dropped if they contradict it. Code decides from the findings, not from the review's own yes or no. `polish` notes do not block; they still feed the next fix round.
+
+**Made simple by code**: a drawing or scene the model fails twice, or that two reviews running say must change, is replaced by a simple one that code builds (design D31). The report counts them and says why. A review recorded before severities existed counts every note as `must_fix`. To review a recorded cut again without a new job: `node src/cli.ts review <run-folder> --cut <n>` writes `review-<n>-rerun.json` beside the original files and prints the verdict (one M3 call, two when it has `must_fix` notes to check; the cost is printed per run, not yet measured; it never overwrites). Limits of the rerun: `reel-work` holds the last cut's script, and the templates are their current versions, not the ones the cut was made with, so an earlier cut is judged against a newer template. In CP5, no cut of 20 was approved: the gates and the review are strict and found real faults. The selected cut is still the best of the job.
 
 ## Rules for anyone running it
 

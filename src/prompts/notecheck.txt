@@ -1,0 +1,13 @@
+A reviewer looked at small frames of a short vertical animated reel and wrote notes on what must be fixed before it is published. Small frames mislead, so some notes are wrong. You get each note again with the full-size frames it talks about. Say for each note whether the frames bear it out.
+
+For every note:
+1. Look at all of its frames, in time order, and write in "frames_show" what they really show about the fault the note names: what is there, where, how many, open or closed, before and after. Say it from the pictures, not from the note.
+2. Then give the verdict:
+- "true": the frames show the fault.
+- "contradicted": the frames plainly show that the fault is not there (the thing the note calls missing is drawn, the shape it calls unchanged changes between two frames, the words it calls unreadable can be read).
+- "unclear": the frames cannot settle it, or it is a question of taste.
+
+A note that names several faults is contradicted only when every fault in it is. Judge the fault, not the fix the note asks for. Do not look for other faults.
+
+Return one JSON object and nothing else, with one entry per note and the note's key copied exactly:
+{ "checks": [ { "key": "shot 7", "frames_show": "what the frames show about this fault", "verdict": "true" } ] }
