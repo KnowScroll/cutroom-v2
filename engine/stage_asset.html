@@ -930,7 +930,7 @@ function trackText(c, text, x, y, mw, kind) {
   const m = c.measureText(String(text)), tf = c.getTransform(), size = parseFloat((c.font.match(/(\d+(?:\.\d+)?)px/) || [0, 0])[1]) * Math.hypot(tf.a, tf.b);
   const al = c.textAlign, w = m.width, x0 = al === 'center' ? x - w / 2 : (al === 'right' || al === 'end') ? x - w : x;
   const pts = [[x0, y - size * 0.8], [x0 + w, y - size * 0.8], [x0, y + size * 0.3], [x0 + w, y + size * 0.3]].map(([px, py]) => [tf.a * px + tf.c * py + tf.e, tf.b * px + tf.d * py + tf.f]);
-  const t = { text: String(text), size, scale: Math.hypot(tf.a, tf.b), squeeze: mw > 0 && m.width > mw ? m.width / mw : 1,x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])), alpha: c.globalAlpha, inAsset: IN_ASSET > 0, aid: IN_ASSET > 0 ? ASSET_ID : 0, ...(IN_CHART ? { chart: true } : {}), ...(IN_BOARD ? { board: true } : {}) };
+  const t = { text: String(text), size, scale: Math.hypot(tf.a, tf.b), squeeze: mw > 0 && m.width > mw ? m.width / mw : 1,x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])), alpha: c.globalAlpha, seq: ++DRAW_SEQ, afterBg: BG_DONE, inAsset: IN_ASSET > 0, aid: IN_ASSET > 0 ? ASSET_ID : 0, ...(IN_CHART ? { chart: true } : {}), ...(IN_BOARD ? { board: true } : {}) };
   if (T === TRACK && !t.inAsset && !IN_CHART && !IN_BOARD && c === ctx && !(TL && TL.d3)) { const m0 = performance.now(); try { if (kind === 'stroke') { const sc = rgbaOf(c.strokeStyle); if (sc && sc[3] * c.globalAlpha > 0.5) (T.strokes = T.strokes || []).push({ text: t.text, cx: (t.x0 + t.x1) / 2, cy: (t.y0 + t.y1) / 2, color: sc, px: pixelsBehind(t, c) }); } else sampleBehind(t, c, T); } catch { } MEASURE_MS += performance.now() - m0; } // the readback is the validator's own cost, not the shot's frame time
   T.texts.push(t);
 }
@@ -980,7 +980,7 @@ function placeAsset(id, x, y, s = 1, params = {}) {
     const R = Math.max(box.x1 - box.x0, box.y1 - box.y0) / 2, sb = dev(u.seen), RS = Math.max(sb.x1 - sb.x0, sb.y1 - sb.y0) / 2;
     if (!IN_ASSET && ctx === CTX0 && R > 0 && R < 3.5 && RS < 10) dot = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2, col: u.col, key: `${id}|${sig}`, seen: sb };
     if (who && !AUTO[who]) AUTO[who] = [(box.x0 + box.x1) / 2, box.y0];
-    if (TRACK) { const sx = Math.hypot(tf.a, tf.b), sy = Math.hypot(tf.c, tf.d); TRACK.assets.push(tr = { id, who, front: !!params.front, sig, box, dot: dot && [dot.x, dot.y], seen: dot ? { x0: dot.x - DOT_R, x1: dot.x + DOT_R, y0: dot.y - DOT_R, y1: dot.y + DOT_R } : sb, u, tf, w: spec.w * sx, h: spec.h * sy, cx: tf.e, cy: tf.f, alpha: ctx.globalAlpha, act: JSON.stringify(Object.fromEntries(Object.entries(params).filter(([k, v]) => typeof v === 'string' && k !== 'mouth' && k !== 'who'))) }); } }
+    if (TRACK) { const sx = Math.hypot(tf.a, tf.b), sy = Math.hypot(tf.c, tf.d); TRACK.assets.push(tr = { seq: ++DRAW_SEQ, id, who, front: !!params.front, sig, box, dot: dot && [dot.x, dot.y], seen: dot ? { x0: dot.x - DOT_R, x1: dot.x + DOT_R, y0: dot.y - DOT_R, y1: dot.y + DOT_R } : sb, u, tf, w: spec.w * sx, h: spec.h * sy, cx: tf.e, cy: tf.f, alpha: ctx.globalAlpha, act: JSON.stringify(Object.fromEntries(Object.entries(params).filter(([k, v]) => typeof v === 'string' && k !== 'mouth' && k !== 'who'))) }); } }
   let got; if (!IN_ASSET) ASSET_ID = ++ASSET_SEQ; IN_ASSET++; try { got = fn(ctx, { ...params, t: CUR.lt + (params.dt || 0) }, HK, KIT); } catch (e) { if (STRICT) { ctx.restore(); throw e; } } finally { IN_ASSET--; }
   ctx.restore();
   if (dot) { dot.alpha = ctx.globalAlpha; if (IN_SHOT && DOTS) DOTS.push({ ...dot, tr }); else drawDot(dot); } // in a shot, drawn when it ends (flushDots)
@@ -1040,6 +1040,7 @@ function drawnBox(id, spec, params) {
 // a transform with NaN or Infinity is silently ignored by the canvas, so what follows is drawn at the wrong place and size (a NaN
 // camera once passed every check): an error while a shot is validated (its own code and its kit calls) and while an asset is
 // validated (validateAsset; inside a shot an asset's drawing is left out, so the error names the code that made the NaN)
+let DRAW_SEQ = 0; // the order a frame's texts and things were drawn in (a later one covers an earlier one)
 let IN_CHART = false, IN_BOARD = false, IN_ASSET = 0, CHECK_ASSET = false, ASSET_SEQ = 0, ASSET_ID = 0, ASSET_TRACK = null; // ASSET_ID: which outermost asset placement is drawing, so a shot can tell two texts of one asset from two of the shot
 const NAN_CAUSES = 'look for an object read as an array (v[0] on {x, y}) or an array read as an object (v.x on [x, y]), a helper or kit value used in the wrong shape, an undefined field or param, or a division by zero';
 for (const k of ['translate', 'scale', 'rotate', 'transform', 'setTransform']) { const f0 = ctx[k]; ctx[k] = function (...a) {
@@ -1057,7 +1058,7 @@ function linkLabel(p, things) {
 function trackThing(id, u, sig) { // u = the drawn box in the canvas's own units now; returns the tracked entry (hidden on the result as _track)
   if (!TRACK) return null; const tf = ctx.getTransform(), pts = [[u.x0, u.y0], [u.x1, u.y0], [u.x0, u.y1], [u.x1, u.y1]].map(([px, py]) => [tf.a * px + tf.c * py + tf.e, tf.b * px + tf.d * py + tf.f]);
   const box = { x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])) };
-  const sx = Math.hypot(tf.a, tf.b), sy = Math.hypot(tf.c, tf.d), tr = { id, who: null, front: false, sig, box, dot: null, seen: box, u: { ...u }, tf, w: (u.x1 - u.x0) * sx, h: (u.y1 - u.y0) * sy, cx: (box.x0 + box.x1) / 2, cy: (box.y0 + box.y1) / 2, alpha: ctx.globalAlpha, act: '' };
+  const sx = Math.hypot(tf.a, tf.b), sy = Math.hypot(tf.c, tf.d), tr = { seq: ++DRAW_SEQ, id, who: null, front: false, sig, box, dot: null, seen: box, u: { ...u }, tf, w: (u.x1 - u.x0) * sx, h: (u.y1 - u.y0) * sy, cx: (box.x0 + box.x1) / 2, cy: (box.y0 + box.y1) / 2, alpha: ctx.globalAlpha, act: '' };
   TRACK.assets.push(tr); return tr;
 }
 function tagAt(text, x, y, o) { // kit.tag when the kit has one, else a plain pill; the label is linked to its thing
@@ -1116,7 +1117,8 @@ function water(...args) {
   ctx.strokeStyle = rgba(mix(wc, '#ffffff', 0.7), 0.6); ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.beginPath(); for (let i = 0; i <= N; i++) ctx[i ? 'lineTo' : 'moveTo'](x0 + w * i / N, surface(i / N) + 3); ctx.stroke(); // the foam line on the surface
   ctx.fillStyle = fc; ctx.beginPath(); ctx.moveTo(x0, bot); for (let i = 0; i <= N; i++) ctx.lineTo(x0 + w * i / N, floor(i / N)); ctx.lineTo(x0 + w, bot); ctx.closePath(); ctx.fill();
   ctx.restore();
-  const u = { x0, x1: x0 + w, y0, y1: bot }, tr = trackThing('water', u, JSON.stringify([kind, level])), out = { ...u, surface: f => surface(clamp(f)), floor: f => floor(clamp(f)) }; if (tr) Object.defineProperty(out, '_track', { value: tr }); return out;
+  // the tracked thing is the water from its highest surface down: the air above it is not covered by anything drawn there (#182)
+  const u = { x0, x1: x0 + w, y0, y1: bot }, tr = trackThing('water', { ...u, y0: Math.min(bot, ...Array.from({ length: N + 1 }, (_, i) => surface(i / N))) }, JSON.stringify([kind, level])), out = { ...u, surface: f => surface(clamp(f)), floor: f => floor(clamp(f)) }; if (tr) Object.defineProperty(out, '_track', { value: tr }); return out;
 }
 const HK = {
   W, H, clamp, lerp, easeOut, easeIn, easeInOut, easeBack, rng, rgba, mix, rr, poly, wrap, speedlines, burst, geo, geoDist, planet, landPath, coastPath, borderPath, countryPath, countryCentre, countryView, stick, graph, route, chart, tag, board, fmt, cache, photo, quote, note,
@@ -1348,7 +1350,10 @@ function setupCode(tl) {
   for (const k in QUOTES) delete QUOTES[k]; (tl.quotes || []).forEach(q => { if (q && q.id && q.text) QUOTES[q.id] = q; }); // reference quotes (h.quote); photos load separately (loadPhotos)
   (tl.assets || []).forEach(a => { SPECS[a.id] = a; if (a.code) try { ASSETS[a.id] = compileAsset(a.code); } catch { } });
   KIT = null; if (tl.kit) try { KIT = compileKit(tl.kit)(HK); } catch { }
-  if (KIT && KIT.bg) { const bg0 = KIT.bg; KIT.bg = function (...a) { const r = bg0.apply(this, a); BG_DONE = true; return r; }; }
+  // sh.bgCrop {z, dx, dy} (asset_reel.mjs timeline, plan_checks.mjs bgCrops): another crop of the same place, so a background shown shot after shot does not stand still
+  if (KIT && KIT.bg) { const bg0 = KIT.bg; KIT.bg = function (...a) { const c = CUR.sh && CUR.sh.bgCrop, g = a[0]; let r;
+    if (c && g && g.save) { g.save(); try { g.translate(W / 2, H / 2); g.scale(c.z, c.z); g.translate(-W / 2 + c.dx, -H / 2 + c.dy); r = bg0.apply(this, a); } finally { g.restore(); } } else r = bg0.apply(this, a);
+    BG_DONE = true; return r; }; }
   // kit.title's opts.k is seconds since the text appeared; M3 has passed words ("bold") there, which made every position NaN and hid the text
   // a missing k means "simply shown" (some kits default it to 0 = opacity 0); a non-number k is treated the same
   if (KIT && KIT.title) { const t0 = KIT.title; KIT.title = function (c, text, x, y, o, ...r) { o = o && typeof o === 'object' ? o : {}; o = { ...o, k: o.k == null || !Number.isFinite(+o.k) ? 10 : +o.k }; return t0.call(this, c, text, x, y, o, ...r); }; }
@@ -1572,6 +1577,12 @@ window.validateShot = (code, shot, tl, ck = {}) => {
         if (own) { const l = labs.find(q => q.box === own); if (l) l.text.add(x.text); else labs.push({ box: own, text: new Set([x.text]) }); } }
       for (let i = 0; i < labs.length; i++) for (let j = i + 1; j < labs.length; j++) { const a = labs[i].box, b = labs[j].box, na = [...labs[i].text].join(' '), nb = [...labs[j].text].join(' ');
         if (na !== nb && depth(a.q, b.q) > 4 && !within(a.q, b.q) && !within(b.q, a.q)) out.set(`label:${na}|${nb}`, `the label "${na}" (its pill or panel: ${xy(a)}) overlaps the label "${nb}" (${xy(b)}) ${at}: a pill is wider than its words, so place labels by their pill boxes with a gap of at least 20 px (or stack them)`); }
+      // #182: a text that a thing drawn after it covers (shot 8: "OXYGEN" and "LETTING GO" under the strip, the haemoglobin over them): the text
+      // is drawn, so every check read it, but the viewer cannot. Its asset's own words, the background's and fading ones are not judged
+      for (const x of tx) { if (x.inAsset || !x.afterBg || x.size < 12 || x.x1 <= 0 || x.x0 >= W || x.y1 <= 0 || x.y0 >= H) continue;
+        const tb = { u: { x0: x.x0, x1: x.x1, y0: x.y0, y1: x.y1 }, tf: new DOMMatrix() };
+        for (const a of opq) { if (!(a.seq > x.seq) || ov(fr(x), fr(a.box)) <= 0) continue; const c = covered(tb, a);
+          if (c > 0.1) out.set(`textcover:${x.text}|${nm(a)}`, `${nm(a)} (${xy(a.box)}) is drawn after the text "${x.text}" (${xy(x)}) and covers ${Math.round(c * 100)}% of it ${at}, so it cannot be read: draw the text after the thing (on top of it), or give each its own place`); } }
       for (const [k, b] of (TRACK.bubbles || []).entries()) {
         for (const o of TRACK.bubbles.slice(k + 1)) if (ov(b, o) > 0) out.set(`bub:${b.who}|${o.who}`, `the speech bubbles of ${b.who} and ${o.who} overlap ${at}: move the speakers further apart, or let one finish before the other starts`);
         for (const a of opq) if (a.who !== b.who && !scenery.has(a.id) && !(b.at[0] >= a.box.x0 && b.at[0] <= a.box.x1 && b.at[1] >= a.box.y0 - 60 && b.at[1] <= a.box.y1) && ov(b, fr(a.box)) > 0.3 * sz(fr(a.box))) out.set(`bubcover:${b.who}|${nm(a)}`, `the speech bubble of ${b.who} (${xy(b)}) covers ${nm(a)} ${at}: the bubble sits above its speaker's anchor, so move the speaker or the other thing so the space above the speaker is free`);
@@ -1797,7 +1808,9 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       if (!tl.d3) {
         const said = saidToks(sh), nums = saidNumbers(said), scan = [], skel = s => s.trim().replace(/\d[\d,]*(?:\.\d+)?/g, '#');
         const readable = x => !x.inAsset && !x.chart && x.alpha > 0.3 && x.text.trim() && x.size >= 12 && x.x1 > 0 && x.x0 < W && x.y1 > 0 && x.y0 < H; // an asset's own words (a sign's) are part of the thing
-        const frameAt = tt => { TRACK = { texts: [], assets: [] }; let f = null; try { render(tt, { still: true }); f = { t: tt, texts: TRACK.texts.filter(readable), assets: TRACK.assets, links: TRACK.links || [] }; } catch { } TRACK = null; return f; };
+        // #182: h.board draws its words one by one, but a board is ONE text: judged whole (its words are not late one by one, and a board that sums up the shot may come after the sentence it sums up)
+        const oneBoard = ts => { const b = ts.filter(x => x.board); if (b.length < 2) return ts; return [...ts.filter(x => !x.board), { ...b[0], text: b.map(x => x.text.trim()).join(' '), x0: Math.min(...b.map(x => x.x0)), x1: Math.max(...b.map(x => x.x1)), y0: Math.min(...b.map(x => x.y0)), y1: Math.max(...b.map(x => x.y1)), alpha: Math.min(...b.map(x => x.alpha)) }]; };
+        const frameAt = tt => { TRACK = { texts: [], assets: [] }; let f = null; try { render(tt, { still: true }); f = { t: tt, texts: oneBoard(TRACK.texts.filter(readable)), assets: TRACK.assets, links: TRACK.links || [] }; } catch { } TRACK = null; return f; };
         for (let tt = 0.05; tt < sh.dur - 0.02; tt += 0.1) { const f = frameAt(tt); if (f) scan.push(f); }
         // a label or number lands with its words: on screen by 0.5 s after the voice has said them. A counter counts from its first
         // value, and only words that stay (3 checked frames) are judged, not the values a counter rolls through

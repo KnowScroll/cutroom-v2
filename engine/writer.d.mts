@@ -181,5 +181,7 @@ export function rateMoved(
   wps: number,
   model: string,
 ): boolean;
+/** charts: explained: only the "picture" shot may say graph, chart, curve or axes in its lines (#182). */
+export function graphWordErrors(shots: { beat?: string; lines?: Line[] }[]): Problem[];
 export function repeatErrors(shots: { lines?: Line[] }[]): Problem[];
 export function spokenErrors(shots: { lines?: Line[] }[], facts: { text: string }[]): Problem[];

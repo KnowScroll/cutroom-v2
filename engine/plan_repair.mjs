@@ -2,7 +2,7 @@
 // died, because one shot stood on another stop's background and the model gave the same answer again. A check may end a paid run only for
 // something code cannot repair and that would make the Reel unusable. Only templates with "journey: strip", "charts: explained" or
 // "close hero width" in their checks come here (asset_reel.mjs productionPlan). Every change is said in one line for the log.
-import { carriedHeroErrors, carryLabelErrors, chartErrors, journeyErrors, roleErrors, shotChecks, viewErrors } from './plan_checks.mjs';
+import { BOARD_AT, mendedText, orderedTexts, carriedHeroErrors, carryLabelErrors, chartErrors, journeyErrors, roleErrors, saidIn, shotChecks, unsaidWords, viewErrors } from './plan_checks.mjs';
 
 const obj = v => !!v && typeof v === 'object' && !Array.isArray(v), text = v => (typeof v === 'string' ? v.trim() : '');
 const shotsOf = p => (Array.isArray(p?.shots) && p.shots.length > 1 && p.shots.every(obj) ? p.shots : null);
@@ -232,17 +232,69 @@ export function repairCharts(p) {
   return log;
 }
 
+// #182: a board, tag or label the plan orders in words its shot's lines never say (the shot check refuses them, in "labels: from narration"
+// templates). A shortened text is kept only if it still says the same (mendedText: two words or more, half of the original's meaningful words,
+// no negation dropped: "GRAB OXYGEN IN LUNGS, RELEASE IT IN ACTIVE TISSUE" keeps "GRAB OXYGEN IN LUNGS"). Otherwise the quoted order becomes
+// "a few words this shot's lines say" and the shot writer picks allowed words
+function repairBoards(p, lines) {
+  const log = [], shots = shotsOf(p).map((s, i) => ({ s, lines: lines[i], carry: s.carry }));
+  shots.forEach(({ s }, i) => {
+    const said = saidIn(shots, i);
+    const fix = (t, field) => (typeof t !== 'string' ? t : t.replace(BOARD_AT, (all, q, text) => {
+      if (!unsaidWords(text, said).length) return all;
+      const run = mendedText(text, said), why = `shot ${i + 1}'s ${field} orders the text "${text}", which its lines do not all say (${unsaidWords(text, said).join(', ')})`;
+      if (run) { log.push(`${why}, now "${run}"`); return all.replace(text, () => run); }
+      log.push(`${why}, now "a few words this shot's lines say"`); return `${all.slice(0, all.length - text.length - 2)}a few words this shot's lines say`;
+    }));
+    s.idea = fix(s.idea, 'idea'); if (obj(s.demo)) for (const k of ['how', 'start', 'end']) s.demo[k] = fix(s.demo[k], `demo ${k}`);
+  });
+  return log;
+}
+
+// #182: in a template with "charts: explained" a shot without a "chart" shows the thing itself: it plans no graph, curve or axes (drawn by
+// hand it avoids every chart check: no named axes, a line off the card). What names a graph: graph, chart, a drawn axis or axes (x-axis, axis
+// labels, drawn axes), a curve that is a line on a graph ("the oxygen curve", "S-curve", "the curve shifts"). Not: an axis a thing turns on, an
+// eye chart, a bend ("the curve of the vessel wall", "an arrow curves"), or a negated mention ("no graph, no axes")
+const GRAPHY = /\b(?:graph(?:s|_\w+)?|charts?|[xy][- ]ax[ie]s|axis labels?|axes labels?|(?:drawn|draw|draws|drawing|thin|labell?ed)\s+(?:\w+\s+){0,2}axes|axes\s+(?:drawn|with|labell?ed)|plotted|s-curve|(?:oxygen|dissociation|saturation|binding|completed|whole|full|sigmoid)\s+curve|curve\s+(?:shifts?|sits?|rises?|levels?|moves?))\b/i;
+// the broad words, for cleaning what a graph shot says (all forms of curve): "the curve draws itself", "curve shifted"
+const BROAD = /\b(?:curv\w*|graph(?:s|_\w+)?|charts?|axes|axis|plotted)\b/i;
+const NOT_CHART = /\b(?:eye|seating|flow|org|star|birth|tide|wall) charts?\b/gi, NEGATED = /\b(?:no|not|never|without|nor|neither)\b|n['\u2019]t\b/i;
+const sentencesOf = t => String(t ?? '').split(/(?<=[.!?])\s+/).filter(Boolean);
+// whether the sentence names the thing re (and not as "no ...")
+const names = (q, re) => { const t = q.replace(NOT_CHART, ''), m = re.exec(t); return !!m && !NEGATED.test(t.slice(0, m.index + m[0].length)); };
+const graphy = t => sentencesOf(t).some(q => names(q, GRAPHY));
+const CALM = { how: 'The thing itself acts out what the lines say.', start: 'The thing itself, before the change the lines describe.', end: 'The thing itself, after the change the lines describe.' };
+function repairHandGraphs(p) {
+  const log = [], all = shotsOf(p) || [];
+  all.forEach((s, i) => {
+    if (s.chart || s.plain || String(s.idea).startsWith('Show the thing itself doing')) return;
+    if (![s.idea, ...(obj(s.demo) ? [s.demo.how, s.demo.start, s.demo.end] : [])].some(graphy)) return;
+    const ordered = i === all.length - 1 ? orderedTexts({ idea: s.idea }).map(o => o.text).filter(t => !/['"]/.test(t) && !BROAD.test(t)).pop() : null;
+    // the demo and its "until" part first, so that the idea does not repeat them; then the idea keeps its sentences that name no graph
+    if (obj(s.demo)) for (const k of Object.keys(CALM)) if (BROAD.test(String(s.demo[k] ?? ''))) s.demo[k] = CALM[k];
+    const rest = sentencesOf(s.idea).filter(q => !names(q, BROAD));
+    plainShot(s);
+    if (rest.length) s.idea = `${rest.join(' ')} Pictures of the thing only: no graph, curve or drawn axes.`;
+    // the answer shot keeps its closing board even when its sentence named the graph (the text is mended with the other ordered texts)
+    if (ordered && !s.idea.includes(ordered)) s.idea += ` End on a paper board reading '${ordered}'.`;
+    log.push(`shot ${i + 1} has no "chart" but plans a graph or curve, so it shows the thing itself instead`);
+  });
+  return log;
+}
+
 // repair the plan in place; story: the script's shots (beat, lines); on: which of the template's checks apply; checks: the checks
 // themselves. Returns what was changed, one line each
 export function repairPlan(p, story, { journey = false, charts = false, view = false, labels = false, checks = {}, ink = false } = {}) {
   if (!shotsOf(p) || p.shots.length !== story.length) return [];
   const beats = beatsOf(story), lines = story.map(s => s.lines || []);
-  return [...repairForm(p), ...(ink ? repairKinds(p) : []), ...(journey || charts ? repairPalette(p) : []), ...(charts ? repairCharts(p) : []), ...(journey ? [...fillWay(p, story), ...repairJourney(p, beats)] : []), ...(view ? repairViews(p, beats) : []),
-    ...(journey || view ? repairCarry(p, { beats, lines, checks, labels, small: journey }) : [])];
+  return [...repairForm(p), ...(ink ? repairKinds(p) : []), ...(journey || charts ? repairPalette(p) : []), ...(charts ? [...repairCharts(p), ...repairHandGraphs(p)] : []), ...(journey ? [...fillWay(p, story), ...repairJourney(p, beats)] : []), ...(view ? repairViews(p, beats) : []),
+    ...(journey || view ? repairCarry(p, { beats, lines, checks, labels, small: journey }) : []), ...(labels ? repairBoards(p, lines) : [])];
 }
 
 // a shot whose chart is taken out shows the thing itself instead
-export function plainShot(s) { delete s.chart; s.idea = `Show the thing itself doing what the lines say${s.demo?.end ? `, until: ${s.demo.end}` : ''}. Pictures of the thing only, no drawn axes.`; }
+// what a plain shot's script lines say about the graph is not told to the shot writer (asset_reel mergePlan): its cue, see and point
+export const plainStory = s => ({ ...(s.cue?.show && BROAD.test(s.cue.show) ? { cue: { ...s.cue, show: CALM.how } } : {}), ...(s.see && BROAD.test(s.see) ? { see: 'The thing itself, doing what the lines say.' } : {}), ...(s.point && BROAD.test(s.point) ? { point: 'The thing itself shows what the lines say.' } : {}) });
+export function plainShot(s) { s.plain = true; delete s.chart; s.idea = `Show the thing itself doing what the lines say${s.demo?.end && !BROAD.test(s.demo.end) ? `, until: ${s.demo.end.replace(/[.\s]+$/, '')}` : ''}. Pictures of the thing only: no graph, curve or drawn axes.`; }
 // the last word on a plan whose only problems are the way, a chart or a view, after they were asked for once: a way that does not hold goes
 // without its strip; a chart whose words the Reel does not say keeps them; a chart that cannot be drawn, or one too many, is taken out;
 // the views are set to ones that hold, and nothing is carried over a cut between two sizes. story, checks, labels: as for repairPlan
