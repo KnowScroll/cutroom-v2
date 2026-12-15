@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { bgCrops, boardTextErrors, saidRun } from '../engine/plan_checks.mjs';
+import { bgCrops, boardTextErrors, mendedText, saidRun } from '../engine/plan_checks.mjs';
+import { graphWordErrors } from '../engine/writer.mjs';
 import { plainStory, repairPlan } from '../engine/plan_repair.mjs';
 import { body, openStage, validateShot, type Line, type Stage } from './fixtures/stage.ts';
 
@@ -43,20 +44,30 @@ await test('the plan check refuses the board the recorded plan ordered and its l
   );
 });
 
-await test('the repair keeps the longest said stretch of an ordered text; a text with no said word is left and still refused', () => {
+await test('the repair keeps a shortened text only when it still says the same; otherwise the shot writer picks allowed words', () => {
   const p = fresh();
   const log = repairPlan(p, story(p), { labels: true });
   assert.equal(log.length, 2, log.join(' | '));
   assert.match(p.shots[8]?.idea ?? '', /paper board reading 'GRAB OXYGEN IN LUNGS' and hold/);
-  assert.match(p.shots[2]?.idea ?? '', /A paper tag states 'GRIP' and/);
+  assert.match(p.shots[2]?.idea ?? '', /A paper tag states a few words this shot's lines say and/);
   assert.deepEqual(asked(p), []);
+  const said = ['grab', 'oxygen', 'lungs', 'shape', 'opens', 'full', 'sites', 'binding'];
+  // before and after: kept only with two words, half of the meaningful words and every negation
+  assert.equal(
+    mendedText('GRAB OXYGEN IN LUNGS, RELEASE IT IN ACTIVE TISSUE', said),
+    'GRAB OXYGEN IN LUNGS',
+  );
+  assert.equal(mendedText('SHAPE OPENS WIDE', said), 'SHAPE OPENS');
+  assert.equal(mendedText('SHAPE OPENS', ['shape']), '', 'one word left');
+  assert.equal(mendedText('NOT FULL', ['full']), '', 'the negation is dropped');
+  assert.equal(mendedText('THREE SITES OPEN', ['three']), '', 'a lone THREE says nothing');
+  assert.equal(mendedText('FOUR BINDING SITES FILL UP', ['grip', 'four']), '');
+  assert.equal(
+    mendedText('THE FIRST OXYGEN GETS AWAY', ['oxygen', 'first']),
+    '',
+    'under half of the meaningful words',
+  );
   assert.equal(saidRun('RELEASE IT NOW', ['grab', 'oxygen']), '');
-  const q = fresh();
-  const s = q.shots[8];
-  if (!s) throw new Error('no shot 9');
-  s.idea = "End on a paper board reading 'RELEASE IT NOW'.";
-  repairPlan(q, story(q), { labels: true });
-  assert.equal(asked(q).length, 1);
 });
 
 await test('a template without "labels: from narration" keeps its plan as it is', () => {
@@ -73,10 +84,12 @@ await test('charts: explained: a shot with no chart that plans the curve shows t
     'shot 9 has no "chart" but plans a graph or curve, so it shows the thing itself instead',
   ]);
   const last = p.shots[8];
+  // the sentences that name the curve go; the others stay
   assert.match(
     last?.idea ?? '',
-    /^Show the thing itself doing what the lines say\. Pictures of the thing only/,
+    /^A paper tag on the part reads 'HOLDS OXYGEN LESS TIGHTLY'\. Then cut back/,
   );
+  assert.match(last?.idea ?? '', /Pictures of the thing only: no graph, curve or drawn axes\.$/);
   assert.doesNotMatch(
     JSON.stringify([last?.idea, last?.demo]),
     /oxygen curve|curve shifts|curve sits/,
@@ -85,7 +98,10 @@ await test('charts: explained: a shot with no chart that plans the curve shows t
   // the answer shot keeps its closing board, mended like any ordered text
   const kept = fresh();
   repairPlan(kept, story(kept), { charts: true, labels: true });
-  assert.match(kept.shots[8]?.idea ?? '', /End on a paper board reading 'GRAB OXYGEN IN LUNGS'\.$/);
+  assert.match(
+    kept.shots[8]?.idea ?? '',
+    /End on a paper board reading 'GRAB OXYGEN IN LUNGS' and hold/,
+  );
   assert.deepEqual(asked(kept), []);
   // a bend, a plot and a curve of a vessel are not a graph: such a shot keeps its idea
   for (const idea of [
@@ -103,6 +119,52 @@ await test('charts: explained: a shot with no chart that plans the curve shows t
     );
     assert.equal(k.shots[3]?.idea, idea);
   }
+  // an axis a thing turns on, an eye chart and a negated mention are not a graph
+  for (const idea of [
+    'The lens rotates slowly about its vertical axis.',
+    'The Earth turns on its tilted axis.',
+    'An eye chart hangs on the wall behind the cell.',
+    'No graph, no axes: only the kettle.',
+  ]) {
+    const k = fresh();
+    const t = k.shots[3];
+    if (!t) throw new Error('no shot 4');
+    t.idea = idea;
+    assert.ok(
+      !repairPlan(k, story(k), { charts: true }).some((l) => l.startsWith('shot 4 ')),
+      idea,
+    );
+    assert.equal(k.shots[3]?.idea, idea);
+  }
+  // a graph shot loses only the sentences that name the graph, and what it says about it (demo, until, cue, see, point)
+  const part = fresh();
+  const w = part.shots[3];
+  if (!w) throw new Error('no shot 4');
+  w.idea =
+    'The cell drifts right. A clean graph with x-axis labels appears. The curve draws itself. A tag reads FULL.';
+  w.demo = { how: 'The curve shifted.', start: 'A cell.', end: 'The curve sits right.' };
+  repairPlan(part, story(part), { charts: true });
+  assert.equal(
+    part.shots[3]?.idea,
+    'The cell drifts right. A tag reads FULL. Pictures of the thing only: no graph, curve or drawn axes.',
+  );
+  assert.doesNotMatch(JSON.stringify(part.shots[3].demo), /curve/);
+  const told = plainStory({
+    cue: { show: 'The curve shifted.' },
+    see: 'the curve draws itself',
+    point: 'Curves cross.',
+  });
+  assert.deepEqual(Object.keys(told), ['cue', 'see', 'point']);
+  // the closing board stays when its own sentence named the curve
+  const board = fresh();
+  const z = board.shots[8];
+  if (!z) throw new Error('no shot 9');
+  z.idea = "The curve shifts and a paper board reads 'GRAB OXYGEN IN LUNGS'.";
+  repairPlan(board, story(board), { charts: true });
+  assert.match(
+    board.shots[8]?.idea ?? '',
+    /End on a paper board reading 'GRAB OXYGEN IN LUNGS'\.$/,
+  );
   // a drawn curve is one
   const drawn = fresh();
   const d = drawn.shots[3];
@@ -148,6 +210,26 @@ await test('bgCrops: the recorded cut 4 stood 24.4 s on one wall (shots 3 to 6);
       { background: 'a', dur: 4 },
     ]),
     [null, null],
+  );
+});
+
+await test('script: only the picture shot may say curve or graph in a "charts: explained" template (shot 9: "When the curve shifts right")', () => {
+  const shots = fresh().shots.map((x) => ({
+    beat: x.beat,
+    lines: x.lines.map((l) => ({ who: 'narrator', text: l.text })),
+  }));
+  const E = graphWordErrors(shots).map(String);
+  assert.equal(E.length, 1, E.join(' | '));
+  assert.match(E[0] ?? '', /^shot 9 \("answer"\) says "curve" in its lines/);
+  assert.deepEqual(
+    graphWordErrors([
+      { beat: 'picture', lines: [{ who: 'narrator', text: 'This curve shows it.' }] },
+    ]),
+    [],
+  );
+  assert.deepEqual(
+    graphWordErrors([{ beat: 'show', lines: [{ who: 'narrator', text: 'Read the eye chart.' }] }]),
+    [],
   );
 });
 
@@ -204,6 +286,49 @@ await test('a board is judged as one text: an answer board after the sentence it
   assert.ok(has(tag.errors, /^the label "LUNGS" appears at lt=/), tag.errors.join(' | '));
 });
 
+await test('a cropped background keeps the ground line at y 1300 in both crops', async () => {
+  const kit = `function makeKit(h) {
+    const bg = (ctx) => { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, h.W, h.H); ctx.fillStyle = '#fff'; ctx.fillRect(0, 1299, h.W, 2); };
+    return { palette: { ink: '#111', paper: '#fff' }, bg, font: () => '20px sans-serif' };
+  }`;
+  const crops = bgCrops([
+    { background: 'a', dur: 6 },
+    { background: 'a', dur: 6 },
+    { background: 'a', dur: 6 },
+  ]);
+  for (const crop of crops.slice(1)) {
+    const rows = await stage.page.evaluate(
+      (k, c) => {
+        setupCode({
+          kit: k,
+          assets: [],
+          shots: [{ start: 0, dur: 2, lines: [], background: 'a', bgCrop: c }],
+        });
+        SHOTS = { 0: compileShot('function draw(ctx, lt, sh, h, kit) { kit.bg(ctx, lt, "a"); }') };
+        render(1, { still: true });
+        return [1297, 1299, 1300, 1301].map((y) => ctx.getImageData(300, y, 1, 1).data[0] ?? -1);
+      },
+      kit,
+      crop,
+    );
+    assert.deepEqual(
+      rows.map((v) => v > 128),
+      [false, true, true, false],
+      JSON.stringify(crop),
+    );
+  }
+});
+
+await test('h.water is tracked from its surface down: a label in the air above it is not covered', async () => {
+  const code = `function draw(ctx, lt, sh, h, kit) {
+    kit.bg(ctx, lt);
+    kit.title(ctx, 'SEA LEVEL', 540, 800, { size: 60 });
+    h.water({ x: 80, y: 700, w: 920, h: 800, level: 0.3, lt });
+  }`;
+  const r = await validateShot(stage, { code, lines, dur: 6.5 });
+  assert.ok(!has(r.errors, /is drawn after the text/), r.errors.join(' | '));
+});
+
 await test('the stage draws a cropped background (sh.bgCrop) only around kit.bg: the same place, another view', async () => {
   const kit = `function makeKit(h) {
     const palette = { ink: '#111', paper: '#fff' };
@@ -224,7 +349,7 @@ await test('the stage draws a cropped background (sh.bgCrop) only around kit.bg:
     );
   assert.deepEqual(await pixel(null), [255, 255, 255, 255]);
   // zoom 1.2 about the centre, moved by dx -80 and dy -120: the white square leaves (150, 150)
-  assert.deepEqual(await pixel({ z: 1.2, dx: -80, dy: -120 }), [0, 0, 0, 255]);
+  assert.deepEqual(await pixel({ z: 1.2, dx: -80, dy: -56.67 }), [0, 0, 0, 255]);
 });
 
 await stage.close();

@@ -498,8 +498,8 @@ function timeline(plan) {
     });
     const o = { start: +t.toFixed(3), dur: +st.dur.toFixed(3), lines, code: s.code, background: s.background, ...(s.cue?.word ? { cue: s.cue.word } : {}), ...(s.stop != null ? { stop: s.stop } : {}), ...(s.chart ? { chart: s.chart } : {}) }; t += o.dur; return o;
   });
-  // one background shown shot after shot gets another crop of the same place (#182); only where the static_band gate blocks, and never in 3D
-  if (!D3MODE() && !/^\s*-?\s*gate\s+static_band\s*:\s*(?:off|info)\b/im.test(TPL.own.checks || '')) bgCrops(shots).forEach((c, k) => { if (c) shots[k].bgCrop = c; });
+  // one background shown shot after shot gets another crop of the same place (#182); only where the static_band gate blocks and the template draws ink (its ground is at y 1300), never in 3D
+  if (INK() && !D3MODE() && !/^\s*-?\s*gate\s+static_band\s*:\s*(?:off|info)\b/im.test(TPL.own.checks || '')) bgCrops(shots).forEach((c, k) => { if (c) shots[k].bgCrop = c; });
   // "host zoom: 0.03" in a template's checks: the host's slow push-in over each shot (stage_asset.html render; off by default)
   return { W: 1080, H: 1920, fps: 30, total: +t.toFixed(3), pixel: +checks()['pixel grid'] || 0, captions: checks().captions || '', ...(checks()['caption plate'] === 'on' ? { plate: true } : {}), ...(INK() ? { ink: true } : {}), ...(FIELD() ? { field: FIELD() } : {}), zoom: +checks()['host zoom'] || 0, ...(plan.journey ? { journey: plan.journey } : {}), kit: plan.kit, assets: plan.assets.map(a => ({ id: a.id, w: a.w, h: a.h, code: a.code, poses: a.poses ? a.poses.map(p => p.name) : null })), shots, ...(D3MODE() ? { d3: d3Data(plan) } : {}), ...(PHOTOMODE() ? { photos: photoData(plan), quotes: plan.quotes || [] } : {}) };
 }

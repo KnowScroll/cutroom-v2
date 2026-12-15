@@ -333,6 +333,17 @@ const soft = msg => Object.assign(new String(msg), { soft: true });
 // Measured on 17 real scripts: only that line is flagged (at 50%, a microwave payoff sharing half its words with one shot was too).
 // The old rule flagged any shared number or 4-word phrase: it rejected one atom script 4 times for "one million atoms" in two
 // different claims. Number words match exactly ("nine" is not "ninety")
+// #182: in a template with "charts: explained" only the shot that shows the chart (the "picture" beat) may say graph, chart, curve or axes:
+// a voice that says "the curve shifts right" over a picture of the thing itself talks about what is not there
+export function graphWordErrors(shots) {
+  const E = [];
+  shots.forEach((s, i) => {
+    if (String(s.beat || '').toLowerCase() === 'picture') return;
+    const say = (s.lines || []).map(l => String(l.text).replace(/\b(?:eye|seating|flow|org|star|birth) charts?\b/gi, '')).join(' '), m = /\b(?:graphs?|charts?|curves?|axes)\b/i.exec(say);
+    if (m) E.push(soft(`shot ${i + 1} ("${s.beat}") says "${m[0]}" in its lines, but only the "picture" shot shows a graph: say it about the thing itself ("it holds oxygen less tightly"), not about a curve or a graph`));
+  });
+  return E;
+}
 export function repeatErrors(shots) {
   const seen = [], E = [], same = (y, x) => (NUM_WORD.has(x) || NUM_WORD.has(y) ? x === y : sameWord(y, x));
   shots.forEach((s, i) => {
@@ -796,7 +807,7 @@ export function createWriter(E) {
     if (shots.some(s => !Array.isArray(s.lines) || !s.lines.length)) return Er; // every problem else goes back in one round
     if (SCRIPT()) { Er.push(...verbatimErrors(shots)); }
     else {
-      Er.push(...repeatErrors(shots)); if (ONEWHY()) Er.push(...roomErrors(shots, +ck()['words per sentence'] || 0), ...(f ? textbookErrors(shots, f, requestOf(brief)) : []));
+      Er.push(...repeatErrors(shots)); if (CHARTS()) Er.push(...graphWordErrors(shots)); if (ONEWHY()) Er.push(...roomErrors(shots, +ck()['words per sentence'] || 0), ...(f ? textbookErrors(shots, f, requestOf(brief)) : []));
       const first = shots[0].lines[0].text;
       // a question is no definition ("Why is a day on Venus longer than its year?" and "How big is the Sun?" were sent back as one)
       if (!/\?\s*$/.test(first) && /^((an?|the)\s+)?[\w-]+(\s+[\w-]+)?\s+(is|are|was|were|means|refers to|removes|describes|is defined as)\b/i.test(first)) Er.push(`shot 1 opens with a definition ("${first}"). Open with a hook instead (a surprising fact, a striking image or a question the viewer wants answered) and give the definition in the next line`);

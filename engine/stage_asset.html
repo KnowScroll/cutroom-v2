@@ -1117,7 +1117,8 @@ function water(...args) {
   ctx.strokeStyle = rgba(mix(wc, '#ffffff', 0.7), 0.6); ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.beginPath(); for (let i = 0; i <= N; i++) ctx[i ? 'lineTo' : 'moveTo'](x0 + w * i / N, surface(i / N) + 3); ctx.stroke(); // the foam line on the surface
   ctx.fillStyle = fc; ctx.beginPath(); ctx.moveTo(x0, bot); for (let i = 0; i <= N; i++) ctx.lineTo(x0 + w * i / N, floor(i / N)); ctx.lineTo(x0 + w, bot); ctx.closePath(); ctx.fill();
   ctx.restore();
-  const u = { x0, x1: x0 + w, y0, y1: bot }, tr = trackThing('water', u, JSON.stringify([kind, level])), out = { ...u, surface: f => surface(clamp(f)), floor: f => floor(clamp(f)) }; if (tr) Object.defineProperty(out, '_track', { value: tr }); return out;
+  // the tracked thing is the water from its highest surface down: the air above it is not covered by anything drawn there (#182)
+  const u = { x0, x1: x0 + w, y0, y1: bot }, tr = trackThing('water', { ...u, y0: Math.min(bot, ...Array.from({ length: N + 1 }, (_, i) => surface(i / N))) }, JSON.stringify([kind, level])), out = { ...u, surface: f => surface(clamp(f)), floor: f => floor(clamp(f)) }; if (tr) Object.defineProperty(out, '_track', { value: tr }); return out;
 }
 const HK = {
   W, H, clamp, lerp, easeOut, easeIn, easeInOut, easeBack, rng, rgba, mix, rr, poly, wrap, speedlines, burst, geo, geoDist, planet, landPath, coastPath, borderPath, countryPath, countryCentre, countryView, stick, graph, route, chart, tag, board, fmt, cache, photo, quote, note,

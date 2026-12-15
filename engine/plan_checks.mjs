@@ -206,6 +206,15 @@ export function boardTextErrors(shots) {
   });
   return E;
 }
+// a shortened text is kept only when it still says the same thing: at least two words, at least half of the original's meaningful words,
+// and no negation dropped ("NOT FULL" is never "FULL"). Whether the cut took the text's verb cannot be told without a word list: not judged
+const NEGATION = /\b(?:not|never|no|nor|without|none|neither)\b|n['\u2019]t\b/i;
+const meaningful = t => labelWords(t).filter(w => w.length > 2 && !LABEL_OK.test(w));
+export function mendedText(text, said) {
+  const run = saidRun(text, said); if (!run) return '';
+  if (run.split(/\s+/).length < 2 || meaningful(run).length * 2 < meaningful(text).length || (NEGATION.test(text) && !NEGATION.test(run))) return '';
+  return run;
+}
 // the longest stretch of a text's words that the lines say (the same word rule), without a dangling comma; '' when no word of it is said
 export function saidRun(text, said) {
   const toks = String(text).trim().split(/\s+/).filter(Boolean), ok = toks.map(t => !unsaidWords(t, said).length);
@@ -514,10 +523,10 @@ export function askStillOnce(validate, dur, log = () => {}) {
 // ---------- one background for too long (#182: shots 3 to 6 stood 25 s on the same "lungs" wall; the static_band gate, 14 s, blocked the Reel) ----------
 // The gate cannot be eased, so the host varies the view of a place that is shown shot after shot: from the real shot lengths (the timeline),
 // a run of shots on one background that lasts over BG_RUN_S gets a different crop of that same place in every other shot (a zoom of 1.2 about
-// the frame's centre, moved by at most what the zoom spares, so no edge shows). The stage applies it around kit.bg only (stage_asset.html);
+// the frame's centre, moved sideways by at most what the zoom spares and up by 56.67 so that y 1300, where h.indoors and h.outdoors put the ground and the hero stands, stays where it is). The stage applies it around kit.bg only (stage_asset.html);
 // things, texts and carries stay where the plan put them. [{ background, dur }] -> a crop {z, dx, dy} or null per shot
 export const BG_RUN_S = 10;
-const BG_CROPS = [null, { z: 1.2, dx: -80, dy: -120 }, { z: 1.2, dx: 80, dy: 120 }];
+const BG_CROPS = [null, { z: 1.2, dx: -80, dy: -56.67 }, { z: 1.2, dx: 80, dy: -56.67 }];
 export function bgCrops(shots) {
   const out = shots.map(() => null);
   for (let a = 0; a < shots.length;) {
