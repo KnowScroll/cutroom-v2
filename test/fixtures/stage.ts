@@ -87,6 +87,7 @@ export interface Line {
   text: string;
   start: number;
   end: number;
+  words?: { w: string; start: number; end: number }[]; // for h.cue
 }
 export interface Asset {
   id: string;
@@ -114,6 +115,7 @@ const Result = z.object({
   ok: z.boolean(),
   errors: z.array(z.string()),
   kitHoles: z.array(z.string()).optional(),
+  still: z.object({ from: z.number(), to: z.number(), gap: z.number() }).nullable().optional(),
 });
 export type Result = z.infer<typeof Result>;
 

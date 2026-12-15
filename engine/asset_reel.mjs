@@ -21,7 +21,8 @@ import { voiceModel, normVoice, castVoices, voiceGuide, speak, voiceCacheKey, vo
 import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, padding, shotTimes, silenceOf, wordCap, rateMoved, lineNoteErrors } from './writer.mjs';
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
-import { orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
+import { createMake } from './make.mjs';
+import { STILL, askStillOnce, orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
 import { missingFields, planStart, plainShot, repairCharts, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
 import { applyChartNote, chartKey, chartSentences, contradiction, flippedSimple, judgedRight, judgeInput, keptChart, readVerdicts, settleChart, simpleChart, useTexts } from './chart_facts.mjs'; // #155: a declared chart is judged against the script and the facts
 
@@ -448,54 +449,7 @@ const LOOK_IMAGES = (flag('--look-images') || '').split(',').filter(Boolean).map
 const LOOK_NOTE = 'Reference frames from the reel whose LOOK to match: drawing style, pixel size, outlines, shading, texture, palette relations, type and UI. Match the look only. Never copy its subject, objects, text, numbers, handles or layout.';
 // keep: only shots pass it (the lines of what must stay, from the shot's own data). A shot whose first two tries are rejected is then asked
 // to be drawn again simpler (try 3, engine/prompts/simpler.txt) and gets one more try (4) to fix what is left; the kit and the assets stay at 3.
-async function make(label, system, firstUser, validate, craftAsk, prevCode = null, keep = null) {
-  const look = LOOK_IMAGES.length && /^(kit|asset:|shot\d)/.test(label) && !label.endsWith('-rev');
-  const messages = [{ role: 'user', content: look ? [{ type: 'text', text: firstUser }, { type: 'text', text: LOOK_NOTE }, ...LOOK_IMAGES] : firstUser }];
-  let code = null, res = null, lastRunnable = null;
-  const tries = keep ? 4 : 3;
-  for (let a = 1; a <= tries; a++) {
-    const text = await m3(`${label}#${a}`, system, messages);
-    const c = extractCode(text), bad = bannedIn(c);
-    res = bad ? { ok: false, errors: [`uses the forbidden browser global "${bad}" in code (comments and strings are fine; the page has no ${bad} for you)`] } : await validate(c);
-    if (!res.ok) res.errors = orderErrors(res.errors);
-    log(`${label} attempt ${a}: ${res.ok ? 'valid' : 'rejected: ' + res.errors.slice(0, 3).join('; ')}`);
-    if (res.ok) { code = c; messages.push({ role: 'assistant', content: text }); break; }
-    if (c && !cannotRun(res.errors)) { const blank = drawsNothing(res.errors); if (!lastRunnable || (blank ? 1 : 0) < (lastRunnable.blank ? 1 : 0) || ((blank ? 1 : 0) === (lastRunnable.blank ? 1 : 0) && res.errors.length <= lastRunnable.errors.length)) lastRunnable = { code: c, errors: res.errors, a, blank }; } // the fewest errors ships, the later of equals
-    messages.push({ role: 'assistant', content: text || '(empty)' }, { role: 'user', content: keep && a === 2 ? simplerRequest(prompt('simpler'), res.errors, keep) : `The validator rejected it:\n- ${res.errors.join('\n- ')}\nReturn the complete corrected code.` });
-  }
-  const ships = () => log(`${label}: shipping try ${lastRunnable.a} of ${tries}, the runnable one with the fewest errors (${lastRunnable.errors.length})`);
-  if (!code && !prevCode && lastRunnable) { ships(); log(`${label}: no attempt passed every check; using the best one that runs (it failed: ${lastRunnable.errors.slice(0, 2).join('; ').slice(0, 200)})`); }
-  if (!code && prevCode) { // a redraw that never passed is never silent (27 of 164 redraws kept the old code unannounced, findings §P)
-    // the old code is checked against the step as it is now (its lines may have changed): kept while it still passes (the note is
-    // not applied: a rejection the review reads), else it ships failing in the line the shipped_failing gate counts, replaced by the
-    // last attempt that runs if there is one
-    const bad = bannedIn(prevCode), old = bad ? { ok: false, errors: [`uses the forbidden browser global "${bad}" in code`] } : await validate(prevCode);
-    const errs = es => es.slice(0, 2).join('; ').replace(/\s+/g, ' ').slice(0, 200), tried = errs((lastRunnable || res).errors);
-    if (old.ok) { log(`${label} rejected: no redraw passed every check (${tried}), so the note is not applied; the previous code still passes and is kept`); return { code: prevCode, preview: null, crafted: false }; }
-    if (lastRunnable) ships();
-    log(`${label}: no attempt passed every check; using the best one that runs (it failed: ${lastRunnable ? `${tried}; the previous code fails too: ${errs(old.errors)}` : `the previous code is kept and fails now: ${errs(old.errors)}`})`);
-    return { code: lastRunnable ? lastRunnable.code : prevCode, preview: null, crafted: false, errors: (lastRunnable || res).errors };
-  }
-  if (!code) return { code: lastRunnable?.code || null, preview: null, crafted: false, errors: (lastRunnable || res).errors };
-  if (craftAsk && res.preview && !label.endsWith('-rev')) { // craft pass: the model looks at its own render and improves it (not on director revisions: the director's notes are that review)
-    messages.push({ role: 'user', content: [{ type: 'text', text: craftAsk }, img(res.preview), { type: 'text', text: 'If it already meets the craft guide fully, reply with just KEEP. Otherwise return the complete improved code.' }] });
-    const text = await m3(`${label}-craft`, system, messages);
-    if (!/^\s*KEEP\s*$/i.test(text.replace(/```[a-z]*|```/g, '').trim()) && /function\s/.test(text)) {
-      const check = async c => { const bad = bannedIn(c); return bad ? { ok: false, errors: [`uses the forbidden browser global "${bad}" in code (comments and strings are fine)`] } : validate(c); };
-      let c = extractCode(text), r2 = await check(c);
-      if (!r2.ok) { // one repair try, so a good improvement is not thrown away over one slip
-        log(`${label} craft pass rejected (${r2.errors[0]}), one repair try`);
-        messages.push({ role: 'assistant', content: text }, { role: 'user', content: `The validator rejected your improved version:\n- ${r2.errors.join('\n- ')}\nKeep the improvements, fix only this, and return the complete corrected code.` });
-        const t2 = await m3(`${label}-craftfix`, system, messages);
-        if (/function\s/.test(t2)) { c = extractCode(t2); r2 = await check(c); }
-      }
-      log(`${label} craft pass: ${r2.ok ? 'improved' : 'improvement rejected (' + r2.errors[0] + '), keeping first version'}`);
-      if (!r2.ok) ckSave(`rejected_${label.replace(/[^w-]+/g, '_')}.js`, c); // kept for diagnosing validator rejections
-      if (r2.ok) return { code: c, preview: r2.preview, crafted: true };
-    } else log(`${label} craft pass: KEEP`);
-  }
-  return { code, preview: res.preview, crafted: false };
-}
+const make = createMake({ LOOK_IMAGES, LOOK_NOTE, bannedIn, cannotRun, ckSave, drawsNothing, extractCode, img, log, m3, orderErrors, prompt, simplerRequest });
 
 function mouthEnv(pcm) {
   const hop = Math.round(SR / 30), n = Math.ceil(pcm.length / hop), rms = new Float32Array(n);
@@ -765,6 +719,12 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
       if (mustSlice && res.stats && res.stats.lp) { if (res.stats.lp.slice < 0.6) E.push(`this ${s.beat} shot never opens the subject (slice reaches ${res.stats.lp.slice.toFixed(2)} in its second half): pass slice to h.d3.thing, rising from 0 to 1 over 0.6 s on the cue word, e.g. h.d3.thing('<id>', { x, z, slice: h.clamp((lt - h.cue('<word>')) / 0.6) }), and keep it open to the end`); if (!res.stats.lp.labels) E.push(`this ${s.beat} shot labels no part: once the subject is open, call h.d3.label('<thing id>', '<inside part>', '<NAME>', { k: lt - <when it appears> }) after h.d3.render(), every frame to the end of the shot`); }
       if (E.length) { res.errors = [...res.errors, ...E]; res.ok = false; } return res; };
     const validate = !mine.length ? validateL : async c => { const res = await validateL(c); const miss = mine.filter(([f, id]) => !new RegExp(`h\\.${f}\\(\\s*['"\`]${id}['"\`]`).test(c)); if (miss.length) { res.errors = [...res.errors, ...miss.map(([f, id]) => `the storyboard pins the real ${f} "${id}" in this shot: draw it with h.${f}('${id}', ...)`)]; res.ok = false; } return res; };
+    // a picture that stands still (#180): a template whose "gate alive" is info asks once for a shot over 5 s in which nothing but the background
+    // or the breathing glow changes for more than 3.5 s (the stage measures it, validateShot ck.still). The remark is soft: one more try, never
+    // two; the code that passed is kept when the retry fails. The limit STILL (engine/plan_checks.mjs) was set by replaying recorded shots (docs/design.md, #180).
+    // not the close (it is asked to hold) and not a plain chart (it holds on purpose)
+    const stillOn = String(ck['gate alive'] || '').toLowerCase() === 'info' && String(s.beat || '').toLowerCase() !== 'close' && !s.chart?.simple; if (stillOn) sc.still = STILL;
+    const still = stillOn ? askStillOnce(validate, sh.dur, m => log(`shot${i + 1}: ${m}`)) : null;
     if (recheck && s.code) { // h.cue finds its words at their new times; a word the lines no longer say is an error here (the stage's strict h.cue)
       const res = await validate(s.code);
       if (res.ok) { log(`shot${i + 1}: its lines changed and its code still passes every check; kept`); return; }
@@ -780,7 +740,7 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
     const craft = LPMODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: is the subject big and clearly the real thing, does the slice open it where the line explains it and does the one label point at the right part, is the host beside it (never inside it) in a pose that fits the sentence, is the header readable?' : D3MODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: does everyone stand where a person could stand, face whom they deal with, does each camera setup show the right person clearly, do the expressions match the lines, do the insert panels read? Fix staging with positions, facing, poses and camera types.' : 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge staging, hero size, depth, motion and payoff timing against the template directions and the storyboard.';
     // what must stay when the shot is drawn again simpler (make, try 3); 3D and low-poly reels get a short list (plan_checks mustStay)
     const keep = mustStay({ s, i, prev: plan.shots[i - 1], notes, hero: sc.hero, scenery: sc.scenery, ck: own, strip, carryNote, carried, speakers: sh.lines.map(l => l.who), mine, d3: D3MODE() });
-    const draw = extra => make(`shot${i + 1}${notes ? '-rev' : ''}`, `${EXPLAIN('charts') ? withoutGraph(prompt('shot')) : prompt(D3MODE() ? 'shot3d' : 'shot')}${PHOTOMODE() ? `\n\n${prompt('shotphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('shotexplain')}` : ''}\n\n${guide('look', 'motion', 'shots')}`, user + extra, validate, craft, s.code, keep);
+    const draw = extra => make(`shot${i + 1}${notes ? '-rev' : ''}`, `${EXPLAIN('charts') ? withoutGraph(prompt('shot')) : prompt(D3MODE() ? 'shot3d' : 'shot')}${PHOTOMODE() ? `\n\n${prompt('shotphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('shotexplain')}` : ''}\n\n${guide('look', 'motion', 'shots')}`, user + extra, still ? still.validate : validate, craft, s.code, keep);
     const r = await draw('');
     // #176: a chart the shot's own attempts could not get past the chart checks is drawn again as its simple form (a still picture made by code), never shipped failing.
     // Everything that depends on the chart (the hero's band, the storyboard, the request) is made again by drawing the shot again; plan.json takes the simple chart after it

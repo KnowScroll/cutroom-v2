@@ -467,3 +467,16 @@ export function mustStay({ s, i, prev, notes, hero, scenery = [], ck = {}, carry
 
 // the engine's words for a carry list (a carried label or an asset placement), as the shot writer and the simpler request give them
 export const carried = list => (list || []).map(c => `${c.label != null ? `the label "${c.label}" centred at x ${c.x}, y ${c.y}` : `h.asset('${c.thing}', ${c.x}, ${c.y}, ${c.scale}${c.look && Object.keys(c.look).length ? `, ${JSON.stringify(c.look)}` : ''})`}${c.alpha != null && c.alpha < 1 ? ` at opacity ${c.alpha}` : ''}`).join('; ');
+
+// A picture that stands still (#180). A template whose "gate alive" is info asks about a shot over 5 s in which nothing but the background or
+// the breathing glow changes for more than 3.5 s; the stage measures it (validateShot ck.still). STILL_SHARE is the share of the frame that counts
+// as a change: it was set by replaying the recorded kurzgesagt, globe-zoom and breakdown-explainer shots (docs/design.md, #180).
+export const STILL = [5, 3.5, 0.002];
+export const stillRemark = (g, dur) => `Nothing but the background or the breathing glow changes from ${g.from} s to ${g.to} s of this ${dur.toFixed(1)} s shot, so the picture stands still for ${g.gap} s. Add one new thing in that stretch, on a word of the line (a thing arrives, a tag pops, a line draws itself, a value counts up) and keep the rest. This is a soft remark: if nothing fits the line, return the same code.`;
+// the checked validate of a shot, with the soft remark: a code that passes but stands still comes back once as {ok: false, soft: true, errors:
+// [the remark]}. make() (engine/make.mjs) keeps that code when the retry does not pass, and counts a soft result as passing when it re-checks
+// a previous code. Asked once per wrapper, never twice.
+export function askStillOnce(validate, dur, log = () => {}) {
+  let asked = false;
+  return { validate: async c => { const res = await validate(c); if (!res.ok || !res.still || asked) return res; asked = true; log(`stands still from ${res.still.from} s to ${res.still.to} s; asked once`); return { ...res, ok: false, soft: true, errors: [stillRemark(res.still, dur)] }; } };
+}

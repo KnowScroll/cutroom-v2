@@ -317,3 +317,14 @@ await test('#176: the simple chart is in plan.json even when the redraw that fol
     assert.ok(kept?.simple && kept.dot === undefined, JSON.stringify(kept));
   });
 });
+
+await test('#176: in a notes round, a redraw whose attempts all fail a chart check (the old code fails too) is also drawn again with the simple chart', async () => {
+  await scene(RIGHT, async (s) => {
+    const noChart = reply('```js\nfunction draw(ctx, lt, sh, h, kit) { kit.bg(ctx, lt); }\n```');
+    const run = await s.notes({ shots: { '9': 'make the haemoglobin a little bigger' } }, [noChart, noChart, noChart, noChart, reply(SHOT)]); // prettier-ignore
+    assert.equal(run.code, 0, run.log);
+    assert.match(run.log, /the previous code fails too/);
+    assert.match(run.log, /replaced by its simple form/, run.log);
+    assert.match(run.requests.at(-2) ?? run.requests[4] ?? '', /A simple still chart/);
+  });
+});

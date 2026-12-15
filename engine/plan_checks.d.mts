@@ -159,3 +159,13 @@ export function carried(list: unknown[] | undefined): string;
 // true when the errors say the drawing draws nothing in its first state (it runs, so it is the last resort to ship)
 export function drawsNothing(errors: string[]): boolean;
 export const CHART_SHAPES: readonly string[];
+/** [shot seconds asked over, seconds without a change that are too many, share of the frame that counts as a change]. */
+export const STILL: readonly number[];
+export function stillRemark(g: { from: number; to: number; gap: number }, dur: number): string;
+export function askStillOnce<
+  R extends { ok: boolean; still?: { from: number; to: number; gap: number } | null; errors: string[] },
+>(
+  validate: (code: string) => Promise<R>,
+  dur: number,
+  log?: (line: string) => void,
+): { validate: (code: string) => Promise<R | (R & { soft: true })> };

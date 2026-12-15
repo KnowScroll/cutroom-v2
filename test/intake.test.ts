@@ -107,6 +107,8 @@ await test('a caller template is used and the model is told to judge it', async 
   assert.ok(!(result instanceof Error));
   assert.equal(result.intake.template, 'beta-two');
   assert.ok(JSON.stringify(requests[0]?.body).includes('The caller chose the template'));
+  // only the named template is offered (run 20261214-181058 saw them all and picked another one twice)
+  assert.ok(!JSON.stringify(requests[0]?.body).includes('### alpha'));
 });
 
 await test('an answer naming another template than the caller is rejected, retried, then errors', async () => {
