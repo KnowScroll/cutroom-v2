@@ -45,6 +45,20 @@ export interface CarryShot {
 }
 // one message per carried-out label whose words the shot's lines (and the labels carried in) never say; the last shot is not checked
 export function carryLabelErrors(shots: CarryShot[]): string[];
+export interface BoardShot extends CarryShot {
+  idea?: string;
+  see?: string;
+  demo?: { how?: string; start?: string; end?: string } | undefined;
+}
+// one message per board, tag or label text a shot's idea or demo orders whose words its lines never say (#182); same word rule as the stage
+export function boardTextErrors(shots: BoardShot[]): string[];
+// the longest stretch of a text's words that the said words cover; '' when none
+export function saidRun(text: string, said: string[]): string;
+// the words shot i's lines (and the labels carried in) say
+export function saidIn(shots: CarryShot[], i: number): string[];
+export function unsaidWords(label: string, said: string[]): string[];
+export const BOARD_AT: RegExp;
+export function orderedTexts(shot: BoardShot): { text: string; field: string }[];
 // whether a fix note speaks of labels or numbers (a keyword, or a figure with commas)
 export function notesChangeLabels(note: string | undefined): boolean;
 // whether the note names the label: its number text, or the label as written
@@ -169,3 +183,7 @@ export function askStillOnce<
   dur: number,
   log?: (line: string) => void,
 ): { validate: (code: string) => Promise<R | (R & { soft: true })> };
+
+export const BG_RUN_S: number;
+// a crop of the same place for each shot (null: as drawn) so that no background stays over BG_RUN_S seconds in a row (#182)
+export function bgCrops(shots: { background?: string; dur?: number }[]): ({ z: number; dx: number; dy: number } | null)[];

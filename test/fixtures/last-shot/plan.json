@@ -1,0 +1,201 @@
+{
+  "note": "Run 20261215-065059 (breakdown-explainer, MiniMax-M3, cut 4), KnowScroll cutroom-v2 #182: what the plan checks read of each shot, and the real shot lengths of cut 4",
+  "shots": [
+    {
+      "beat": "question",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "How does your blood grab oxygen in your lungs, then let it go where your tissues need it?",
+          "tone": "questioning"
+        }
+      ],
+      "idea": "Begin in a wide cutaway of the lungs. The paired lung sacs occupy the upper frame and a red capillary runs beneath them. A red blood cell containing visible haemoglobin rests in the vessel, with four yellow oxygen markers approaching it. On the word 'grab' (line 0), oxygen enters the blood and the cell begins moving along the vessel toward a pale tissue silhouette on the right. A paper question board reads 'HOW DOES BLOOD GRAB OXYGEN, THEN LET IT GO?' while the active part of the lung and the travelling cell remain visible below it.",
+      "demo": {
+        "how": "The same oxygen-carrying cell first receives oxygen beneath the lungs and then travels toward tissue that needs it.",
+        "start": "The lungs fill the upper frame, with a red blood cell and four separate oxygen markers in the vessel below.",
+        "end": "The oxygen markers sit on haemoglobin inside the cell as the loaded cell travels right toward active tissue."
+      },
+      "background": "lungs",
+      "stop": 0
+    },
+    {
+      "beat": "meet",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Inside a red blood cell, haemoglobin carries oxygen. One can hold four oxygen pieces.",
+          "tone": "informative"
+        }
+      ],
+      "idea": "Cut to the pale interior of one red blood cell, then zoom toward the haemoglobin at its centre. The four-lobed molecule is large and whole, with four distinct outer binding pockets, all empty. On the word 'haemoglobin' (line 0), the camera eases inward and the blue molecule becomes the focal point. One paper tag beside it reads 'HAEMOGLOBIN', while four small yellow oxygen markers hover just outside the four pockets, clearly showing that one haemoglobin can hold four oxygen pieces.",
+      "demo": {
+        "how": "The close view reveals haemoglobin inside a red blood cell and makes its four separate oxygen sites countable.",
+        "start": "A red blood cell membrane surrounds a single four-lobed haemoglobin with four empty binding pockets.",
+        "end": "The haemoglobin fills the frame, with four yellow oxygen pieces aligned to its four binding pockets."
+      },
+      "background": "blood_cell_interior",
+      "stop": 0
+    },
+    {
+      "beat": "puzzle",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Its grip cannot stay the same. It loads in the lungs, then lets go in active tissue.",
+          "tone": "informative"
+        }
+      ],
+      "idea": "Split the frame into two cutaway panels with an ink divider. The left panel shows lung air above a haemoglobin that grips four oxygen markers; the right panel shows active tissue cells beside a haemoglobin releasing its markers. The same molecule appears whole on the left at the start. On the word 'cannot' (line 0), it travels across the divider to the right and opens its grip as oxygen moves toward the tissue. A paper tag states 'GRIP MUST CHANGE' and the contrasting oxygen positions make the two jobs visible.",
+      "demo": {
+        "how": "The identical haemoglobin grips oxygen in the lung-side panel but releases oxygen in the tissue-side panel.",
+        "start": "A divided frame contrasts lung air on the left with active tissue on the right; the haemoglobin grips four oxygen pieces in the left panel.",
+        "end": "The haemoglobin sits in the right panel with its grip loosened and oxygen moving toward the tissue."
+      },
+      "background": "lungs",
+      "stop": 0
+    },
+    {
+      "beat": "show",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "In the lungs, oxygen binds readily to haemoglobin.",
+          "tone": "informative"
+        }
+      ],
+      "idea": "Return inside the lung. Rounded airway sacs sit above a red capillary containing a red blood cell and haemoglobin. On the word 'readily' (line 0), several yellow oxygen markers travel from the lung air down into the blood, then attach one at a time to the haemoglobin's outer binding pockets. The movement is an easy downward path with no obstacles, showing that high oxygen pressure in the lungs makes binding easy. A paper tag reads 'OXYGEN BINDS READILY'.",
+      "demo": {
+        "how": "Oxygen moves directly from lung air through the vessel wall onto haemoglobin binding sites.",
+        "start": "Oxygen markers sit in the lung air above a red blood cell whose haemoglobin binding pockets are empty.",
+        "end": "The haemoglobin is visibly loaded with oxygen inside the red blood cell beneath the lung."
+      },
+      "background": "lungs",
+      "stop": 1
+    },
+    {
+      "beat": "why",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "The first oxygen is hardest to hold, but it changes haemoglobin’s shape, so the next three bind easily.",
+          "tone": "informative"
+        }
+      ],
+      "idea": "Move to a close view of haemoglobin inside the red blood cell, with its four outer pockets clearly visible. The molecule begins compact and unbound, with all four pockets empty. On the word 'shape' (line 0), the first yellow oxygen marker lands in one pocket and the four lobes ease outward into the relaxed open form. One at a time, three more markers then fill the remaining pockets. Ink arrows point outward from the centre during the shape change, and a paper tag later reads 'NEXT THREE BIND EASILY'.",
+      "demo": {
+        "how": "Binding the first oxygen visibly opens haemoglobin, after which the other three sites fill in sequence.",
+        "start": "A compact four-lobed haemoglobin sits inside the red blood cell with four empty binding pockets.",
+        "end": "The open relaxed haemoglobin holds four oxygen markers, one at each outer pocket."
+      },
+      "background": "lungs",
+      "stop": 1
+    },
+    {
+      "beat": "so",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Blood leaves your lungs with a full oxygen load.",
+          "tone": "informative"
+        }
+      ],
+      "idea": "Pull back to show the red blood cell inside the lung capillary with haemoglobin and all four oxygen pieces visible. On the word 'full' (line 0), the final empty pocket becomes occupied and the cell pulls away from the lung sacs, following the vessel toward the right. The four occupied sites remain countable as the cell travels, while a paper tag reads 'FULL OXYGEN LOAD'. The lung stays behind the departing cell so the loaded blood clearly begins its journey from the lungs.",
+      "demo": {
+        "how": "All four haemoglobin sites become occupied before the red blood cell leaves the lung with its oxygen load.",
+        "start": "The red blood cell sits beneath the lungs with haemoglobin visible and three oxygen markers attached.",
+        "end": "The fourth marker is attached, and the loaded red blood cell has moved right along the vessel away from the lung."
+      },
+      "background": "lungs",
+      "stop": 1
+    },
+    {
+      "beat": "show",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "In active tissue, oxygen is harder to hold, so haemoglobin lets it go. Carbon dioxide acidifies blood, loosening haemoglobin’s grip.",
+          "tone": "informative"
+        }
+      ],
+      "idea": "Cut to active tissue, where rounded cells fill the upper and lower background around a red capillary. The loaded red blood cell enters with haemoglobin holding four oxygen markers. On the word 'go' (line 0), teal carbon dioxide moves from the tissue into the blood, the haemoglobin changes to a looser shape, and the oxygen markers detach one after another and travel into the cells. A small pH tag changes to 'LOWER pH', while the main tag reads 'GRIP LOOSENS'. Hold the partly unloaded haemoglobin clearly.",
+      "demo": {
+        "how": "Carbon dioxide enters the blood as haemoglobin loosens and transfers its oxygen into active tissue.",
+        "start": "A loaded red blood cell enters active tissue through the capillary with four oxygen markers attached.",
+        "end": "Carbon dioxide has entered the blood, haemoglobin's grip has loosened, and oxygen markers are moving into the surrounding cells."
+      },
+      "background": "tissue",
+      "stop": 2
+    },
+    {
+      "beat": "picture",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "This curve shows oxygen loading and letting go. It rises steeply as oxygen loads, then levels when haemoglobin is full.",
+          "tone": "informative"
+        }
+      ],
+      "idea": "A simple still chart, and below it the thing itself doing what the lines say. The chart: it is a still picture the engine draws whole (the axes, the line, two marks and perhaps one sentence under it). Call h.chart(60, 330, 960, 560, lt - 0.1) and pass no options: nothing on it moves, there is no dot, and moved stays 0. Its card is taller than 560 px: 620 px with no sentence, up to 748 at most, so it ends at y 950 to 1078. Read its bottom from c.box.y1. The hero stands below it with its centre at y 1200 to 1310 (the hero band of this shot).",
+      "background": "chart_field",
+      "chart": true,
+      "stop": 0
+    },
+    {
+      "beat": "answer",
+      "lines": [
+        {
+          "who": "narrator",
+          "text": "Haemoglobin changes shape when oxygen binds. When the curve shifts right, it holds oxygen less tightly and lets it go more easily. Your blood grabs oxygen in your lungs, then drops it off in active tissue.",
+          "tone": "concluding"
+        }
+      ],
+      "idea": "Return to the chart field with the completed oxygen curve and the haemoglobin dot on the LUNGS plateau. On the word 'right' (line 0), the whole curve shifts to the right, and a small round window opens beside it showing haemoglobin loosening while oxygen moves toward active tissue. A paper tag on the part reads 'HOLDS OXYGEN LESS TIGHTLY'. Then cut back to the wide lung-and-tissue arrangement, with the lung above and active tissue below the travelling blood cell. End on a paper board reading 'GRAB OXYGEN IN LUNGS, RELEASE IT IN ACTIVE TISSUE' and hold the complete picture still.",
+      "demo": {
+        "how": "A rightward curve shift accompanies visibly looser haemoglobin, and the final body view reconnects lung loading with tissue release.",
+        "start": "The completed oxygen curve is visible with the haemoglobin dot at LUNGS on the high-saturation plateau.",
+        "end": "The curve sits farther right, the inset shows oxygen leaving haemoglobin, and the final lung-and-tissue view carries the answer."
+      },
+      "background": "lungs",
+      "stop": 0
+    }
+  ],
+  "timeline": [
+    {
+      "background": "lungs",
+      "dur": 6.702
+    },
+    {
+      "background": "blood_cell_interior",
+      "dur": 7.4
+    },
+    {
+      "background": "lungs",
+      "dur": 7.54
+    },
+    {
+      "background": "lungs",
+      "dur": 4.65
+    },
+    {
+      "background": "lungs",
+      "dur": 7.607
+    },
+    {
+      "background": "lungs",
+      "dur": 4.582
+    },
+    {
+      "background": "tissue",
+      "dur": 10.34
+    },
+    {
+      "background": "chart_field",
+      "dur": 8.41
+    },
+    {
+      "background": "lungs",
+      "dur": 14.302
+    }
+  ]
+}

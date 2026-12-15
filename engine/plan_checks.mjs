@@ -182,7 +182,37 @@ export function unsaidCarryLabels(shots, i) {
   const said = [...(s.lines || []).map(l => l.text), ...carriedLabels(shots[i - 1])].flatMap(labelWords);
   return carriedLabels(s).filter(label => unsaidWords(label, said).length);
 }
-const unsaidWords = (label, said) => labelWords(label).filter(w => w.length > 2 && !LABEL_OK.test(w) && !said.some(n => labelNear(w, n)));
+export const unsaidWords = (label, said) => labelWords(label).filter(w => w.length > 2 && !LABEL_OK.test(w) && !said.some(n => labelNear(w, n)));
+
+// ---------- a board or tag the plan orders must be said too (#182: shot 9's idea asked for a board "...RELEASE IT..." its lines never say) ----------
+// The plan's text where it orders text on screen: a quoted text after "board", "tag", "label" ... and "reads", "says", "changes to" ...
+// (the idea, and the demo's sentences). The shot check judges what is drawn with the very same words (unsaidWords above), so the plan
+// is refused or mended before any drawing, not after eight refused attempts at the shot.
+export const BOARD_AT = /\b(?:boards?|tags?|labels?|banners?|signs?|cards?|captions?|strips?)\b[^'"\u2018\u201c.]{0,60}?\b(?:reads?|reading|says?|saying|states?|stating|shows?|showing|spells?|labell?ed|changes? to)\s*:?\s*(['"\u2018\u201c])((?:(?!\1)[^'"\u2019\u201d]|'(?=[a-z]))+)['"\u2019\u201d]/gi;
+const BOARD_FIELDS = s => [['idea', s?.idea], ['see', s?.see], ['demo how', s?.demo?.how], ['demo start', s?.demo?.start], ['demo end', s?.demo?.end]].filter(([, t]) => typeof t === 'string');
+// the quoted texts a shot orders: [{ text, field }]
+export const orderedTexts = shot => BOARD_FIELDS(shot).flatMap(([field, t]) => [...t.matchAll(BOARD_AT)].map(m => ({ text: m[2], field })));
+// the words a shot's own lines say (and the labels carried in from the shot before)
+export const saidIn = (shots, i) => [...(shots[i]?.lines || []).map(l => l.text), ...carriedLabels(shots[i - 1])].flatMap(labelWords);
+// shots: [{ lines: [{ text }], idea, demo, carry }]
+export function boardTextErrors(shots) {
+  const E = [];
+  shots.forEach((s, i) => {
+    const said = saidIn(shots, i);
+    for (const { text, field } of orderedTexts(s)) {
+      const bad = unsaidWords(text, said);
+      if (bad.length) E.push(`shot ${i + 1}'s ${field} orders the text "${text}", but its lines never say ${bad.map(w => `"${w}"`).join(', ')}: a board, tag or label on screen uses only words this shot's lines say, in their words (the shot check refuses it, so no drawing can pass). Order a text made of words the lines say, or none`);
+    }
+  });
+  return E;
+}
+// the longest stretch of a text's words that the lines say (the same word rule), without a dangling comma; '' when no word of it is said
+export function saidRun(text, said) {
+  const toks = String(text).trim().split(/\s+/).filter(Boolean), ok = toks.map(t => !unsaidWords(t, said).length);
+  let best = [0, 0];
+  for (let a = 0; a < toks.length; a++) { let b = a; while (b < toks.length && ok[b]) b++; if (b - a > best[1] - best[0] && toks.slice(a, b).some(t => labelWords(t).some(w => w.length > 2 && !LABEL_OK.test(w)))) best = [a, b]; a = Math.max(a, b); }
+  return toks.slice(best[0], best[1]).join(' ').replace(/[\s,;:\u2013-]+$/, '');
+}
 // shots: [{ lines: [{ text }], carry }]. The last shot's carry goes nowhere, so it is not checked
 export function carryLabelErrors(shots) {
   const E = [];
@@ -479,4 +509,21 @@ export const stillRemark = (g, dur) => `Nothing but the background or the breath
 export function askStillOnce(validate, dur, log = () => {}) {
   let asked = false;
   return { validate: async c => { const res = await validate(c); if (!res.ok || !res.still || asked) return res; asked = true; log(`stands still from ${res.still.from} s to ${res.still.to} s; asked once`); return { ...res, ok: false, soft: true, errors: [stillRemark(res.still, dur)] }; } };
+}
+
+// ---------- one background for too long (#182: shots 3 to 6 stood 25 s on the same "lungs" wall; the static_band gate, 14 s, blocked the Reel) ----------
+// The gate cannot be eased, so the host varies the view of a place that is shown shot after shot: from the real shot lengths (the timeline),
+// a run of shots on one background that lasts over BG_RUN_S gets a different crop of that same place in every other shot (a zoom of 1.2 about
+// the frame's centre, moved by at most what the zoom spares, so no edge shows). The stage applies it around kit.bg only (stage_asset.html);
+// things, texts and carries stay where the plan put them. [{ background, dur }] -> a crop {z, dx, dy} or null per shot
+export const BG_RUN_S = 10;
+const BG_CROPS = [null, { z: 1.2, dx: -80, dy: -120 }, { z: 1.2, dx: 80, dy: 120 }];
+export function bgCrops(shots) {
+  const out = shots.map(() => null);
+  for (let a = 0; a < shots.length;) {
+    let b = a; while (b < shots.length && shots[b].background === shots[a].background) b++;
+    if (b - a > 1 && shots.slice(a, b).reduce((t, s) => t + (+s.dur || 0), 0) > BG_RUN_S) for (let k = a; k < b; k++) out[k] = BG_CROPS[(k - a) % BG_CROPS.length];
+    a = b;
+  }
+  return out;
 }

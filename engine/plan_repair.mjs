@@ -2,7 +2,7 @@
 // died, because one shot stood on another stop's background and the model gave the same answer again. A check may end a paid run only for
 // something code cannot repair and that would make the Reel unusable. Only templates with "journey: strip", "charts: explained" or
 // "close hero width" in their checks come here (asset_reel.mjs productionPlan). Every change is said in one line for the log.
-import { carriedHeroErrors, carryLabelErrors, chartErrors, journeyErrors, roleErrors, shotChecks, viewErrors } from './plan_checks.mjs';
+import { BOARD_AT, carriedHeroErrors, carryLabelErrors, chartErrors, journeyErrors, roleErrors, saidIn, saidRun, shotChecks, unsaidWords, viewErrors } from './plan_checks.mjs';
 
 const obj = v => !!v && typeof v === 'object' && !Array.isArray(v), text = v => (typeof v === 'string' ? v.trim() : '');
 const shotsOf = p => (Array.isArray(p?.shots) && p.shots.length > 1 && p.shots.every(obj) ? p.shots : null);
@@ -232,17 +232,50 @@ export function repairCharts(p) {
   return log;
 }
 
+// #182: a board, tag or label the plan orders in words its shot's lines never say (the shot check refuses them, in "labels: from narration"
+// templates): the text keeps its longest stretch of said words ("GRAB OXYGEN IN LUNGS, RELEASE IT IN ACTIVE TISSUE" keeps "GRAB OXYGEN IN LUNGS").
+// A text with no said word is left, and boardTextErrors asks for it
+function repairBoards(p, lines) {
+  const log = [], shots = shotsOf(p).map((s, i) => ({ s, lines: lines[i], carry: s.carry }));
+  shots.forEach(({ s }, i) => {
+    const said = saidIn(shots, i);
+    const fix = (t, field) => (typeof t !== 'string' ? t : t.replace(BOARD_AT, (all, q, text) => {
+      if (!unsaidWords(text, said).length) return all;
+      const run = saidRun(text, said); if (!run) return all;
+      log.push(`shot ${i + 1}'s ${field} orders the text "${text}", which its lines do not all say (${unsaidWords(text, said).join(', ')}), now "${run}"`);
+      return all.replace(text, () => run);
+    }));
+    s.idea = fix(s.idea, 'idea'); if (obj(s.demo)) for (const k of ['how', 'start', 'end']) s.demo[k] = fix(s.demo[k], `demo ${k}`);
+  });
+  return log;
+}
+
+// #182: in a template with "charts: explained" a shot without a "chart" shows the thing itself: it plans no graph, curve or axes (drawn by
+// hand it avoids every chart check: no named axes, a line off the card). The shot is told to show the thing; its demo says so
+const GRAPHY = /\b(?:graphs?|charts?|curves?|axis|axes|plots?|plotted)\b/i;
+function repairHandGraphs(p) {
+  const log = [];
+  (shotsOf(p) || []).forEach((s, i) => {
+    if (s.chart) return;
+    const names = [s.idea, ...(obj(s.demo) ? [s.demo.how, s.demo.start, s.demo.end] : [])].filter(t => typeof t === 'string' && GRAPHY.test(t)).length; if (!names) return;
+    plainShot(s);
+    if (obj(s.demo)) { const calm = { how: 'The thing itself acts out what the lines say.', start: 'The thing itself, before the change the lines describe.', end: 'The thing itself, after the change the lines describe.' }; for (const k of Object.keys(calm)) if (GRAPHY.test(String(s.demo[k] ?? ''))) s.demo[k] = calm[k]; }
+    log.push(`shot ${i + 1} has no "chart" but plans a graph or curve, so it shows the thing itself instead`);
+  });
+  return log;
+}
+
 // repair the plan in place; story: the script's shots (beat, lines); on: which of the template's checks apply; checks: the checks
 // themselves. Returns what was changed, one line each
 export function repairPlan(p, story, { journey = false, charts = false, view = false, labels = false, checks = {}, ink = false } = {}) {
   if (!shotsOf(p) || p.shots.length !== story.length) return [];
   const beats = beatsOf(story), lines = story.map(s => s.lines || []);
-  return [...repairForm(p), ...(ink ? repairKinds(p) : []), ...(journey || charts ? repairPalette(p) : []), ...(charts ? repairCharts(p) : []), ...(journey ? [...fillWay(p, story), ...repairJourney(p, beats)] : []), ...(view ? repairViews(p, beats) : []),
-    ...(journey || view ? repairCarry(p, { beats, lines, checks, labels, small: journey }) : [])];
+  return [...repairForm(p), ...(ink ? repairKinds(p) : []), ...(journey || charts ? repairPalette(p) : []), ...(charts ? [...repairCharts(p), ...repairHandGraphs(p)] : []), ...(journey ? [...fillWay(p, story), ...repairJourney(p, beats)] : []), ...(view ? repairViews(p, beats) : []),
+    ...(journey || view ? repairCarry(p, { beats, lines, checks, labels, small: journey }) : []), ...(labels ? repairBoards(p, lines) : [])];
 }
 
 // a shot whose chart is taken out shows the thing itself instead
-export function plainShot(s) { delete s.chart; s.idea = `Show the thing itself doing what the lines say${s.demo?.end ? `, until: ${s.demo.end}` : ''}. Pictures of the thing only, no drawn axes.`; }
+export function plainShot(s) { delete s.chart; s.idea = `Show the thing itself doing what the lines say${s.demo?.end && !GRAPHY.test(s.demo.end) ? `, until: ${s.demo.end}` : ''}. Pictures of the thing only: no graph, curve or drawn axes.`; }
 // the last word on a plan whose only problems are the way, a chart or a view, after they were asked for once: a way that does not hold goes
 // without its strip; a chart whose words the Reel does not say keeps them; a chart that cannot be drawn, or one too many, is taken out;
 // the views are set to ones that hold, and nothing is carried over a cut between two sizes. story, checks, labels: as for repairPlan
