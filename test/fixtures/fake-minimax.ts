@@ -67,8 +67,10 @@ export function streamBody(chunks: string[], usage: Record<string, unknown>): st
   ];
 }
 
-/** Serves `script` one step per request (the last step repeats). */
-export async function startFakeMiniMax(script: Step[]): Promise<FakeMiniMax> {
+/** Serves `script` one step per request (the last step repeats), or the step a function picks from the request body. */
+export async function startFakeMiniMax(
+  script: Step[] | ((raw: string) => Step),
+): Promise<FakeMiniMax> {
   const requests: FakeRequest[] = [];
   const server = createServer((req, res) => {
     let raw = '';
@@ -82,7 +84,10 @@ export async function startFakeMiniMax(script: Step[]): Promise<FakeMiniMax> {
         raw,
         body: JSON.parse(raw) as unknown,
       });
-      const step = script[Math.min(requests.length - 1, script.length - 1)];
+      const step =
+        typeof script === 'function'
+          ? script(raw)
+          : script[Math.min(requests.length - 1, script.length - 1)];
       if (step === undefined || step.kind === 'reset') {
         req.socket.destroy();
       } else if (step.kind === 'raw') {
