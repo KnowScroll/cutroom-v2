@@ -227,14 +227,14 @@ function checkProduction(p, story) {
   });
   // a carried label is on screen at the cut, so the shot's lines must say it ("labels: from narration" decides the same in the shot step)
   if (!D3MODE() && checks().labels === 'from narration') E.push(...carryLabelErrors(p.shots.map((q, i) => ({ lines: story.shots[i]?.lines, carry: q?.carry }))));
-  // ... and so is a board, tag or label the plan orders in its idea or demo (#182)
-  if (!D3MODE() && checks().labels === 'from narration') E.push(...boardTextErrors(p.shots.map((q, i) => ({ lines: story.shots[i]?.lines, carry: q?.carry, idea: q?.idea, demo: q?.demo }))));
   const said = story.shots.flatMap(q => q.lines.map(l => l.text));
   if (EXPLAINS()) E.push(...roleErrors(p.style.palette));
   // what repairPlan could not mend is asked for once, then settled (settlePlan): neither the strip, a chart nor a view ends a run
   const ask = list => list.map(e => Object.assign(new String(e), { soft: true }));
   if (EXPLAIN('journey')) E.push(...ask(journeyErrors(p, said)), ...ask(carriedHeroErrors(p, range(checks()['hero width']))));
   if (checks()['close hero width']) E.push(...ask(viewErrors(p)));
+  // a board, tag or label the plan orders in its idea or demo is said too (#182): what repairPlan could not mend is asked for once
+  if (!D3MODE() && checks().labels === 'from narration') E.push(...ask(boardTextErrors(p.shots.map((q, i) => ({ lines: story.shots[i]?.lines, carry: q?.carry, idea: q?.idea, demo: q?.demo })))));
   if (EXPLAIN('charts')) E.push(...ask(chartErrors(p.shots, { lines: said, facts: (story.facts || []).map(f => f.text), max: +checks()['charts at most'] || 2 })));
   for (const [id, c] of Object.entries(p.cast || {})) if (c?.asset && !ids.has(c.asset)) E.push(`cast "${id}" is shown by unknown asset "${c.asset}"`);
   E.push(...subjectErrors(p, brief, { d3: D3MODE(), supplied: SUPPLIED && !SUPPLIED.research ? SUPPLIED.facts : null }));

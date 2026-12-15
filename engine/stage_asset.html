@@ -1817,12 +1817,14 @@ window.validateShot = (code, shot, tl, ck = {}) => {
         // was on screen by the due time (and stayed 3 checked frames), a later form is not late. A label never shown on time still is
         for (const [text, i0] of first) if (seen.get(text) >= 3) early.set(norm(text), Math.min(early.has(norm(text)) ? early.get(norm(text)) : Infinity, scan[i0].t));
         for (const [text, i0] of first) {
-          if (scan[i0].texts.some(x => x.board && x.text.trim() === text)) continue; // a board is one text with no single moment of its own: the answer's may sum up the shot after its sentence (#182)
           const w = seen.get(text) >= 3 && labelWord(text, said, nums); if (!w) continue; const due = w.e + 0.5; if (due >= sh.dur - 0.05) continue;
           if (early.get(norm(text)) <= due) continue;
           const sk = skel(text), has = f => !!f && f.texts.some(x => x.text.trim() === text || (sk.includes('#') && skel(x.text) === sk));
           let i = i0; while (i > 0 && sk.includes('#') && has(scan[i - 1])) i--;
           if (scan[i].t <= due || has(frameAt(due))) continue;
+          // the answer says the question's words again in one shot ("does not know where to drop it... it drops it"): a board's word is on
+          // time with the later saying too
+          if (scan[i].texts.some(x => x.board && x.text.trim() === text) && labelWord(text, said.filter(q => q.s >= scan[i].t - 1), nums)) continue;
           texts.set('late:' + text, `the label "${text}" appears at lt=${scan[i].t.toFixed(1)}s, ${(scan[i].t - w.s).toFixed(1)} s after the voice starts saying "${w.said}" (lt=${w.s.toFixed(1)}s): a label or number lands with its words, at most 0.5 s after they are said; time it to h.cue(${JSON.stringify(w.said)}${w.n > 1 ? `, ${w.n}` : ''}), with its thing already on screen`);
         }
         // template check "numbers: said": a number on screen is one this shot's lines say, rounded at most 5% (the writer's limit: a

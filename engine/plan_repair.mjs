@@ -234,14 +234,15 @@ export function repairCharts(p) {
 
 // #182: a board, tag or label the plan orders in words its shot's lines never say (the shot check refuses them, in "labels: from narration"
 // templates): the text keeps its longest stretch of said words ("GRAB OXYGEN IN LUNGS, RELEASE IT IN ACTIVE TISSUE" keeps "GRAB OXYGEN IN LUNGS").
-// A text with no said word is left, and boardTextErrors asks for it
-function repairBoards(p, lines) {
+// A text with none keeps the shot's cue word (a word its lines say); without one it is left, and boardTextErrors asks for it
+function repairBoards(p, lines, cues) {
   const log = [], shots = shotsOf(p).map((s, i) => ({ s, lines: lines[i], carry: s.carry }));
   shots.forEach(({ s }, i) => {
     const said = saidIn(shots, i);
     const fix = (t, field) => (typeof t !== 'string' ? t : t.replace(BOARD_AT, (all, q, text) => {
       if (!unsaidWords(text, said).length) return all;
-      const run = saidRun(text, said); if (!run) return all;
+      // no said stretch: the shot's cue word, which its lines say, if it is a word that names something
+      const cue = String(cues[i] ?? '').trim().toUpperCase(), run = saidRun(text, said) || (cue && saidRun(cue, said) === cue ? cue : ''); if (!run) return all;
       log.push(`shot ${i + 1}'s ${field} orders the text "${text}", which its lines do not all say (${unsaidWords(text, said).join(', ')}), now "${run}"`);
       return all.replace(text, () => run);
     }));
@@ -271,7 +272,7 @@ export function repairPlan(p, story, { journey = false, charts = false, view = f
   if (!shotsOf(p) || p.shots.length !== story.length) return [];
   const beats = beatsOf(story), lines = story.map(s => s.lines || []);
   return [...repairForm(p), ...(ink ? repairKinds(p) : []), ...(journey || charts ? repairPalette(p) : []), ...(charts ? [...repairCharts(p), ...repairHandGraphs(p)] : []), ...(journey ? [...fillWay(p, story), ...repairJourney(p, beats)] : []), ...(view ? repairViews(p, beats) : []),
-    ...(journey || view ? repairCarry(p, { beats, lines, checks, labels, small: journey }) : []), ...(labels ? repairBoards(p, lines) : [])];
+    ...(journey || view ? repairCarry(p, { beats, lines, checks, labels, small: journey }) : []), ...(labels ? repairBoards(p, lines, story.map(s => s.cue?.word)) : [])];
 }
 
 // a shot whose chart is taken out shows the thing itself instead

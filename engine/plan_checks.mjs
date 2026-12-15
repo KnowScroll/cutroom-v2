@@ -420,7 +420,7 @@ const ERROR_RANKS = [
   [3, /^the number "|overlaps (?:text|the label)/i],
   [1, /carried (?:across the cut|in from the shot before)|the hero "|fills only|the things in this shot are small|the reel opens on|never visible|never opens the subject|paints its whole|solid rectangle|drawn \d+ times in one frame|anchored at \d+ places|is not anchored while talking|speech bubbles|is under R 3|in state .* it draws from|the largest subject/i],
   [4, /after the voice starts saying|before the voice says|while its thing .* is not visible/i],
-  [3, /^(?:text|the label|label) "|^"[^"]*" appears at|spills out|squeezed to|is only \d+ px; use at least|never says|sits on the photo|outside the picture band|under the narrator caption|not a number \(NaN\)|draws the text|the storyboard pins the real/i],
+  [3, /^(?:text|the label|label) "|^"[^"]*" appears at|spills out|squeezed to|is only \d+ px; use at least|never says|sits on the photo|outside the picture band|under the narrator caption|not a number \(NaN\)|draws the text|the storyboard pins the real|\) is drawn after the text "/i],
   [4, /h\.cue\(|the change timed to|not animated|barely acts|acting beats|not deterministic|is still under way/i],
   [5, /too slow|header|slice/i],
 ];

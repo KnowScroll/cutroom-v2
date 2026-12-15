@@ -148,7 +148,7 @@ const boardShot = (call: string) => `function draw(ctx, lt, sh, h, kit) {
 
 await test('a board is judged as one text: an answer board after the sentence it sums up is not late word by word; a tag still is', async () => {
   const board = await validateShot(stage, {
-    code: boardShot("h.board('GRAB OXYGEN IN LUNGS', k, {});"),
+    code: boardShot("h.board('GRAB OXYGEN IN LUNGS, DROP IT IN ACTIVE TISSUE', k, {});"),
     lines,
     dur: 6.5,
     assets: [earth],
