@@ -499,7 +499,7 @@ await test('a worker process killed mid-job resumes after the restart without re
     assert.deepEqual(run.cuts[1]?.notes_applied?.shots, NOTES.shots);
     assert.deepEqual(
       run.harness_calls.map((c) => c.step),
-      ['intake', 'review-1', 'review-2'],
+      ['intake', 'review-1', 'review-1-notes', 'review-2'],
     );
     assert.equal(fake.requests.length, 3); // no second intake, no second review of cut 1
     const inv = await invocations(varDir, id);
