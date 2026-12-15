@@ -69,7 +69,7 @@ const changes = moves => moves.filter(m => !m.no).filter((m, i, all) => !i || m.
 // how a ready thing's level stands before and after a shot's lines: {from, moves: [{l, k, n, v}]}, or null when they say nothing about it
 function levelIn(L, lines) {
   const text = lines.map(l => l.text).join(' '), all = levelMoves(L, lines), moves = changes(all), three = /\bother three\b/i.test(text);
-  if (!moves.length) { const no = all.find(m => m.no); return no ? { from: no.up ? L.lo : L.hi, moves } : L.full?.test(text) ? { from: L.hi, moves } : L.bare?.test(text) ? { from: L.lo, moves } : null; }
+  if (!moves.length) { const no = all.find(m => m.no); return no ? { from: no.up ? L.lo : L.hi, moves } : L.none?.test(text) ? { from: L.lo, moves } : L.full?.test(text) ? { from: L.hi, moves } : L.bare?.test(text) ? { from: L.lo, moves } : null; }
   const from = moves[0].up ? (L.hi > 1 && three && !moves[0].one ? L.lo + 1 : L.lo) : L.hi; let v = from;
   return { from, moves: moves.map(m => { v = m.one ? Math.max(L.lo, Math.min(L.hi, v + (m.up ? 1 : -1))) : m.up ? L.hi : L.hi > 1 ? L.lo + 1 : L.lo; return { ...m, v }; }) };
 }

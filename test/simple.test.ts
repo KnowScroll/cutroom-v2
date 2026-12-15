@@ -81,6 +81,12 @@ await test('haemoglobin does what the line says: oxygen leaves in shots 7 and 8 
     ['The first oxygen is hard to bind. Then the other three bind more easily.', [0, 1, 4]],
     ['Carbon dioxide changes its shape, so its hold on oxygen becomes weaker.', [4, 1]],
     ['Your lungs release carbon dioxide.', [0]],
+    ['Your red blood cells pick up oxygen in your lungs.', [0, 4]],
+    ['In the lungs, red blood cells grab oxygen.', [0, 4]],
+    ['Your muscle cells take the oxygen.', [4, 1]],
+    ['Now it holds no oxygen at all.', [0]],
+    ['Haemoglobin no longer holds oxygen.', [0]],
+    ['It goes back to the lungs empty, carrying no oxygen.', [0]],
     [
       'When oxygen binds it opens. It holds oxygen less tightly here. Your blood grabs oxygen, then drops it off.',
       [4, 1, 4, 1],
