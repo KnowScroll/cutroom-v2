@@ -206,3 +206,14 @@ await test('the spine is asked about the viewer, and a second topic in three sho
   assert.equal(wantsPicture(curve, 45), false, 'no room');
   assert.equal(wantsPicture({ facts: [{ text: 'A disc bends' }] }, 75), false);
 });
+
+await test('#176: a plan whose chart is the simple one is not asked for "means" and "marks"', () => {
+  const story = (run('script') as { shots: Shot[] }).shots;
+  const p = run('plan') as Plan & { shots: { chart?: object }[] };
+  repairPlan(p, story, on);
+  const chart: { simple?: object; x: { name: string } } = { x: { name: 'A' } };
+  (p.shots[8] as { chart?: object }).chart = chart;
+  assert.match(missingFields(p, story, on).join('\n'), /has no "means" or no two "marks"/);
+  chart.simple = { marks: [], says: '' };
+  assert.doesNotMatch(missingFields(p, story, on).join('\n'), /"means"/);
+});

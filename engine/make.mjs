@@ -30,7 +30,7 @@ export function createMake({ LOOK_IMAGES, LOOK_NOTE, bannedIn, cannotRun, ckSave
     if (old.ok || old.soft) { log(`${label} rejected: no redraw passed every check (${tried}), so the note is not applied; the previous code still passes and is kept`); return { code: prevCode, preview: null, crafted: false }; }
     if (lastRunnable) ships();
     log(`${label}: no attempt passed every check; using the best one that runs (it failed: ${lastRunnable ? `${tried}; the previous code fails too: ${errs(old.errors)}` : `the previous code is kept and fails now: ${errs(old.errors)}`})`);
-    return { code: lastRunnable ? lastRunnable.code : prevCode, preview: null, crafted: false };
+    return { code: lastRunnable ? lastRunnable.code : prevCode, preview: null, crafted: false, errors: (lastRunnable || res).errors };
   }
   if (!code) return { code: lastRunnable?.code || null, preview: null, crafted: false, errors: (lastRunnable || res).errors };
   if (craftAsk && res.preview && !label.endsWith('-rev')) { // craft pass: the model looks at its own render and improves it (not on director revisions: the director's notes are that review)

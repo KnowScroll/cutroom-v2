@@ -7,6 +7,12 @@ import {
   chartSentences,
   contradiction,
   directionOf,
+  dotMove,
+  flippedSimple,
+  simpleChart,
+  simpleTexts,
+  useTexts,
+  judgeInput,
   judgedRight,
   keptChart,
   readVerdicts,
@@ -166,13 +172,13 @@ await test('a verdict needs a quote that is really in the lines or the facts: wi
   const made = judge(WRONG, { 1: 'false', 2: 'false' }, 'a sentence nobody wrote anywhere');
   assert.deepEqual(
     made.map((q) => q.verdict),
-    ['unknown', 'unknown', 'unknown'],
+    ['unknown', 'unknown', 'unknown', 'unknown'], // the places, the height, the curve and the dot
   );
   assert.equal(settleChart(WRONG, made).action, 'keep');
   assert.equal(judge(WRONG, { 1: 'false' }, 'high')[0]?.verdict, 'unknown'); // too short to be a quote
   assert.deepEqual(
     readVerdicts('nonsense', chartClaims(WRONG), src).map((q) => q.verdict),
-    ['unknown', 'unknown', 'unknown'],
+    ['unknown', 'unknown', 'unknown', 'unknown'],
   );
 });
 
@@ -270,7 +276,7 @@ await test('a chart is judged right only when the order of its places was confir
     judgedRight(claims.map((q, i) => ({ n: i + 1, kind: q.kind, sentence: q.text, verdict: verdicts[i] ?? 'unknown', quote: '', say: '' }))); // prettier-ignore
   assert.deepEqual(
     claims.map((q) => q.kind),
-    ['x', 'y', 'curve'],
+    ['x', 'y', 'curve', 'dot'],
   );
   assert.equal(right('unknown', 'unknown', 'true'), false);
   assert.equal(right('true', 'unknown', 'true'), true);
@@ -278,4 +284,219 @@ await test('a chart is judged right only when the order of its places was confir
   // without places the curve is all the chart says
   const curve = claims.filter((q) => q.kind === 'curve');
   assert.equal(judgedRight(curve.map((q) => ({ n: 1, kind: q.kind, sentence: q.text, verdict: 'true', quote: '', say: '' }))), true); // prettier-ignore
+});
+
+// cutroom-v2 #176: run 20261214-173809 shot 9. The shot says that more carbon dioxide makes haemoglobin let go of oxygen, and the dot
+// climbed from EMPTY to FULL. The dot's move is put in words by code from the places, the line and the axis ends.
+const SHOT9 = {
+  x: {
+    name: 'OXYGEN PRESSURE',
+    low: 'NONE',
+    high: 'FULL',
+    places: [
+      { name: 'NONE', at: 0.1 },
+      { name: 'FULL', at: 0.9 },
+    ],
+  },
+  y: { name: 'HOW FULL', low: 'EMPTY', high: 'FULL' },
+  lines: [{ name: '', shape: 's-curve', mid: 0.5 }],
+  dot: 'haemoglobin',
+} satisfies Chart;
+const SHOT9_LINES = [
+  'This curve shows oxygen filling haemoglobin. More carbon dioxide makes it release oxygen more easily.',
+];
+
+await test("chart #176: the dot's move is told in words, from the places, the line and the axis ends", () => {
+  assert.deepEqual(dotMove(SHOT9), {
+    dot: 'haemoglobin',
+    Y: 'HOW FULL',
+    from: 'NONE',
+    to: 'FULL',
+    start: 'EMPTY',
+    end: 'FULL',
+  });
+  const dot = chartClaims(SHOT9).find((q) => q.kind === 'dot');
+  assert.match(
+    dot?.text ?? '',
+    /the dot \(haemoglobin\) starts at NONE, where HOW FULL is EMPTY, and ends at FULL, where HOW FULL is FULL\./,
+  );
+  // another chart tells its own values: a falling line over two places, and a middle height
+  const fall = {
+    ...SHOT9,
+    y: { name: 'SPEED', low: 'SLOW', high: 'FAST' },
+    lines: [{ shape: 'fall' }],
+    dot: 'the car',
+  };
+  assert.match(
+    chartClaims(fall).find((q) => q.kind === 'dot')?.text ?? '',
+    /starts at NONE, where SPEED is FAST, and ends at FULL, where SPEED is SLOW\./,
+  );
+  // no dot, one place, two lines, or no change in height: nothing to say about a move
+  assert.equal(dotMove({ ...SHOT9, dot: '' }), null);
+  assert.equal(dotMove({ ...SHOT9, x: { ...SHOT9.x, places: [{ name: 'A', at: 0.5 }] } }), null);
+  assert.equal(dotMove({ ...SHOT9, lines: [{ shape: 'rise' }, { shape: 'fall' }] }), null);
+  assert.equal(
+    dotMove({
+      ...SHOT9,
+      lines: [
+        {
+          points: [
+            [0, 0.5],
+            [1, 0.5],
+          ],
+        },
+      ],
+    }),
+    null,
+  );
+});
+
+await test("chart #176: the judge gets the shot's own lines, and a no about where the dot ends is a false verdict that drops the chart", () => {
+  const { claims, user } = judgeInput(SHOT9, {
+    lines: SHOT9_LINES,
+    facts: FACTS,
+    shot: SHOT9_LINES,
+  });
+  assert.match(
+    user,
+    /THIS SHOT'S OWN LINES[^\n]*\n- This curve shows oxygen filling haemoglobin\./,
+  );
+  assert.ok(claims.some((q) => q.kind === 'dot'));
+  assert.doesNotMatch(judgeInput(SHOT9, { lines: SHOT9_LINES, facts: FACTS }).user, /OWN LINES/);
+  const quote = 'More carbon dioxide makes it release oxygen more easily';
+  const checks = readVerdicts(
+    {
+      checks: claims.map((q, i) => ({
+        n: i + 1,
+        verdict: q.kind === 'dot' ? 'false' : 'true',
+        quote,
+        say: 'it ends EMPTY',
+      })),
+    },
+    claims,
+    { lines: SHOT9_LINES, facts: FACTS },
+  );
+  assert.equal(judgedRight(checks), false);
+  const settled = settleChart(SHOT9, checks);
+  assert.equal(settled.action, 'drop'); // a false dot is no order of places to swap
+  assert.match(
+    contradiction(9, SHOT9, checks),
+    /the dot \(haemoglobin\) starts at NONE.* is false: it ends EMPTY/,
+  );
+});
+
+await test('chart #176: a judge answered twice in a form nobody can read drops the chart like a false one', () => {
+  const none = Object.assign(readVerdicts({}, chartClaims(SHOT9), src), { unreadable: true });
+  assert.equal(settleChart(SHOT9, none).action, 'drop');
+  assert.match(contradiction(9, SHOT9, none), /could not be checked against the script/);
+});
+
+// #176: the simple form is made by code and read as plain English for the axes of every recorded chart; its one question is about the line
+await test('chart #176: the simple chart has code-made marks and no sentence; the model words are only candidates, and only the ones judged true are used', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const planned = JSON.parse(await readFile(new URL('./fixtures/chart-run/plan.json', import.meta.url), 'utf8')) as { shots: { chart?: Chart }[] }; // prettier-ignore
+  const charts = [SHOT9, WRONG, RIGHT, ...planned.shots.flatMap((s) => (s.chart ? [s.chart] : []))];
+  for (const c of charts) {
+    const s = simpleChart(c, false) as unknown as {
+      simple: { says: string; marks: { at: number; label: string }[] };
+    };
+    assert.ok(s, JSON.stringify(c.x));
+    const { x } = c;
+    // no "goes from ... to ..." sentence anywhere, and no sentence at all without the model's
+    assert.equal(s.simple.says, '');
+    // the marks use the axis's own end words with what the line reads there (the word once where both are the same)
+    const [m0, m1] = s.simple.marks.map((m) => m.label);
+    assert.ok(m0?.startsWith(String(x?.low).toUpperCase()), m0);
+    assert.ok(m1?.startsWith(String(x?.high).toUpperCase()), m1);
+    assert.ok(!/LITTLE|LOTS OF/.test(`${m0 ?? ''}${m1 ?? ''}`));
+    assert.deepEqual(
+      s.simple.marks.map((m) => m.at),
+      [0.05, 0.95],
+    );
+    assert.ok(!JSON.stringify(s).includes(' GOES FROM '));
+    // one question, about the line alone: no places, no dot, no second claim
+    assert.deepEqual(
+      chartClaims(s).map((q) => q.kind),
+      ['curve'],
+    );
+    const turned = flippedSimple(s) as unknown as {
+      simple: { marks: { label: string }[] };
+    };
+    assert.notDeepEqual(
+      turned.simple.marks.map((m) => m.label),
+      s.simple.marks.map((m) => m.label),
+    );
+  }
+  // with the model's words: three more claims, told the way the line goes, and each used only when judged true
+  const own = {
+    ...RIGHT,
+    means: 'the more oxygen around, the fuller it gets.',
+    marks: ['LITTLE OXYGEN: NEARLY EMPTY', 'LOTS OF OXYGEN: NEARLY FULL'],
+  } as Chart;
+  const withWords = simpleChart(own) as unknown as {
+    simple: { says: string; candidate?: unknown };
+  };
+  assert.ok(withWords.simple.candidate);
+  assert.equal(withWords.simple.says, '');
+  const claims = chartClaims(withWords);
+  assert.deepEqual(claims.map((q) => q.kind), ['curve', 'means', 'mark', 'mark']); // prettier-ignore
+  assert.match(claims[1]?.text ?? '', /the line goes (up toward|down toward) /);
+  const v = (...k: ('true' | 'false')[]) => claims.map((q, n) => ({ ...q, verdict: k[n] ?? 'true' })) as never; // prettier-ignore
+  const used = (k: ('true' | 'false')[]) => useTexts(withWords, v(...k)) as unknown as { chart: { simple: { says: string; marks: { label: string }[]; candidate?: unknown } }; means: boolean; marks: boolean }; // prettier-ignore
+  const all = used(['true', 'true', 'true', 'true']);
+  assert.equal(all.chart.simple.says, 'The more oxygen around, the fuller it gets.');
+  assert.deepEqual(all.chart.simple.marks.map((m) => m.label), ['LITTLE OXYGEN: NEARLY EMPTY', 'LOTS OF OXYGEN: NEARLY FULL']); // prettier-ignore
+  assert.equal(all.chart.simple.candidate, undefined);
+  const noSentence = used(['true', 'false', 'true', 'true']);
+  assert.equal(noSentence.chart.simple.says, '');
+  assert.equal(noSentence.marks, true);
+  const oneMark = used(['true', 'true', 'true', 'false']); // the marks only come together
+  assert.equal(oneMark.chart.simple.says.length > 0, true);
+  assert.match(oneMark.chart.simple.marks[0]?.label ?? '', /^[A-Z]+: [A-Z ]+$/);
+  assert.equal(oneMark.marks, false);
+  // too long, or not two: no candidate at all
+  assert.equal(simpleTexts({ ...own, means: 'one two three four five six seven eight nine ten eleven twelve thirteen' }), null); // prettier-ignore
+  assert.equal(simpleTexts({ ...own, marks: ['ONE'] }), null);
+  // no one clear way: a hump, two lines, no line given as a shape: no simple chart
+  assert.equal(simpleChart({ ...SHOT9, lines: [{ shape: 'hump' }] }), null);
+  assert.equal(simpleChart({ ...SHOT9, lines: [{ shape: 'rise' }, { shape: 'fall' }] }), null);
+});
+
+// #176 review round: the code-made marks use the axis's own end words and only what the line really reads there
+await test('chart #176: the marks are the axis ends with what the line reads at 0.05 and 0.95, never an end word that is not the axis', () => {
+  const mk = (x: string[], y: string[], line: object) =>
+    (
+      simpleChart({
+        x: { name: 'X', low: x[0], high: x[1] },
+        y: { name: 'Y', low: y[0], high: y[1] },
+        lines: [line],
+      }) as unknown as { simple: { marks: { label: string }[] } }
+    ).simple.marks.map((m) => m.label);
+  assert.deepEqual(mk(['START', 'LATER'], ['COLD', 'HOT'], { shape: 'dies-away' }), ['START: HOT', 'LATER: COLD']); // prettier-ignore
+  assert.deepEqual(mk(['NEAR', 'FAR'], ['DIM', 'BRIGHT'], { shape: 'fall' }), ['NEAR: BRIGHT', 'FAR: DIM']); // prettier-ignore
+  assert.deepEqual(mk(['HIGH', 'LOW'], ['EMPTY', 'FULL'], { shape: 'fall' }), ['HIGH: FULL', 'LOW: EMPTY']); // prettier-ignore
+  // a point part way up reads IN BETWEEN, not an end word
+  assert.deepEqual(mk(['LOW', 'HIGH'], ['EMPTY', 'FULL'], { points: [[0, 0.6], [0.5, 0.75], [1, 0.95]] }), ['LOW: IN BETWEEN', 'HIGH: FULL']); // prettier-ignore
+  // both words the same: printed once
+  assert.deepEqual(mk(['NONE', 'FULL'], ['EMPTY', 'FULL'], { shape: 's-curve', mid: 0.5 }), ['NONE: EMPTY', 'FULL']); // prettier-ignore
+});
+
+await test('chart #176: the judge is told the same height words, and a shape note on a simple chart leaves no old marks or sentence', () => {
+  const c = simpleChart({ ...RIGHT, means: 'The more oxygen, the fuller.', marks: ['LITTLE OXYGEN: EMPTY', 'LOTS OF OXYGEN: FULL'] }) as Chart; // prettier-ignore
+  const marks = chartClaims(c).filter((q) => q.kind === 'mark');
+  assert.equal(marks.length, 2);
+  assert.match(marks[0]?.text ?? '', /where the line reads \S+ on /);
+  const turned = applyChartNote(c, { lines: [{ shape: 'fall' }] }) as unknown as { simple: { says: string; marks: { label: string }[]; candidate?: unknown } }; // prettier-ignore
+  assert.equal(turned.simple.says, '');
+  assert.equal(turned.simple.candidate, undefined);
+  assert.notDeepEqual(turned.simple.marks.map((m) => m.label), (c as unknown as { simple: { marks: { label: string }[] } }).simple.marks.map((m) => m.label)); // prettier-ignore
+  assert.ok(turned.simple.marks.every((m) => !/LITTLE|LOTS OF/.test(m.label)));
+});
+
+await test('chart #176: the saved judgement key has a version, so an answer saved for the older questions does not count', () => {
+  // the key as it was before the version word: a hash of the shot's lines and the facts
+  let h = 5381;
+  for (const ch of 'a line a fact') h = ((h << 5) + h + ch.charCodeAt(0)) | 0;
+  const old = String(h >>> 0);
+  assert.notEqual(chartKey(['a line'], ['a fact']), old);
 });

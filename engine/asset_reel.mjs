@@ -24,7 +24,7 @@ import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
 import { createMake } from './make.mjs';
 import { STILL, askStillOnce, orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
 import { missingFields, planStart, plainShot, repairCharts, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
-import { applyChartNote, chartKey, chartSentences, contradiction, judgedRight, judgeInput, keptChart, readVerdicts, settleChart } from './chart_facts.mjs'; // #155: a declared chart is judged against the script and the facts
+import { applyChartNote, chartKey, chartSentences, contradiction, flippedSimple, judgedRight, judgeInput, keptChart, readVerdicts, settleChart, simpleChart, useTexts } from './chart_facts.mjs'; // #155: a declared chart is judged against the script and the facts
 
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
 const argv = process.argv.slice(2), flag = k => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
@@ -364,30 +364,64 @@ const CJ = new Map(); // JSON of a chart -> its checks
 const RIGHT = new Set(); // JSON of the charts a judge called right (a real quote, nothing false): the only ones ever saved as right
 const FALSE = new Set(); // JSON of the declarations a judge called false: never returned to
 async function judgeChart(chart, src) {
-  const key = JSON.stringify(chart); if (CJ.has(key)) return CJ.get(key); if (RIGHT.has(key)) return []; // right in an earlier plan (chart-ok.json)
+  const key = JSON.stringify(chart), ck = JSON.stringify([chart, src.shot || []]); if (CJ.has(ck)) return CJ.get(ck); if (RIGHT.has(key)) return []; // right in an earlier plan (chart-ok.json)
   const { claims, user } = judgeInput(chart, src); let checks = [];
   if (claims.length) {
-    // a judge that fails (the call, or an answer that is no JSON) judges nothing: the chart is kept but never saved as right; a chart never ends a run
-    try { checks = readVerdicts(extractJson(await m3(`chart-judge#${CJ.size + 1}`, prompt('chartjudge'), [{ role: 'user', content: user }], 4000)), claims, src); } catch (e) { if (e.fatal) throw e; log(`chart judge: no usable answer (${String(e.message).slice(0, 80)}), the chart is kept`); checks = readVerdicts({}, claims, src); }
+    // a call that fails (network, budget) judges nothing: the chart is kept, never saved as right, and a chart never ends a run. An answer that is
+    // no JSON is asked for once more (#176); when that is unreadable too the chart is not kept unjudged: it goes the way a false one goes
+    let raw = null, failed = false;
+    for (let t = 1; t <= 2 && raw == null && !failed; t++) {
+      let said; try { said = await m3(`chart-judge#${CJ.size + 1}${t > 1 ? 'b' : ''}`, prompt('chartjudge'), [{ role: 'user', content: user }], 4000); } catch (e) { if (e.fatal) throw e; log(`chart judge: no usable answer (${String(e.message).slice(0, 80)}), the chart is kept`); failed = true; break; }
+      try { raw = extractJson(said); if (!raw || !Array.isArray(raw.checks)) throw new Error('no "checks" list'); } catch (e) { raw = null; log(`chart judge: the answer could not be read (${String(e.message).slice(0, 80)})${t < 2 ? ', asking once more' : ''}`); }
+    }
+    checks = readVerdicts(raw || {}, claims, src); if (raw == null && !failed) checks.unreadable = true;
     log(`chart judge: ${checks.map(q => q.verdict).join(', ')} for ${claims.length} sentence${claims.length > 1 ? 's' : ''}${checks.filter(q => q.verdict === 'false').map(q => `; false: ${q.sentence.slice(0, 90)} (${q.quote.slice(0, 80)})`).join('')}`);
   }
-  CJ.set(key, checks); if (judgedRight(checks)) RIGHT.add(key); if (checks.some(q => q.verdict === 'false')) FALSE.add(key); return checks;
+  CJ.set(ck, checks); if (judgedRight(checks)) RIGHT.add(key); if (checks.some(q => q.verdict === 'false') || checks.unreadable) FALSE.add(key); return checks;
 }
-const chartSrc = (shots, f) => ({ lines: f.said, facts: f.facts });
+const chartSrc = (shots, f, i) => ({ lines: f.said, facts: f.facts, shot: (f.story?.[i]?.lines || []).map(l => l.text) });
 async function chartContradictions(shots, f) {
   const E = [];
-  for (const [i, s] of shots.entries()) { if (!s?.chart) continue; const checks = await judgeChart(s.chart, chartSrc(shots, f)); if (checks.some(q => q.verdict === 'false')) E.push(Object.assign(new String(contradiction(i + 1, s.chart, checks)), { soft: true })); }
+  for (const [i, s] of shots.entries()) { if (!s?.chart) continue; const checks = await judgeChart(s.chart, chartSrc(shots, f, i)); if (checks.unreadable || checks.some(q => q.verdict === 'false')) E.push(Object.assign(new String(contradiction(i + 1, s.chart, checks)), { soft: true })); }
   return E;
 }
+// #176: a chart the judge refused (a false place, dot or movement, or an answer nobody could read twice) becomes its simple form, made by code from the same
+// axes and line: still, no dot, two marks and one sentence. The line alone is judged as one question; if that is false and the quote says so, the line is
+// turned over and asked again once; when the line cannot be confirmed either way there is no graph, since a wrong simple graph would still teach something false
+// the errors that are about the chart itself (not where the hero or a label stands next to it)
+const CHART_ERROR = /^(the plan declares a chart|the chart (has|never)|the chart \([^)]*\) leaves|line \d+ of the chart)|moving dot|h\.chart/i;
+// plan.json takes the chart a shot now has (the checkpoint written at the plan step has the one the model declared)
+function saveChart(i, chart, idea) { const saved = ckLoad('plan.json'); if (!saved) return; const p = JSON.parse(saved); if (p.shots?.[i]) { p.shots[i].chart = chart; if (idea) { p.shots[i].idea = idea; delete p.shots[i].demo; } ckSave('plan.json', p); } }
+// the storyboard of a shot whose chart became the simple one: the moving-dot staging is replaced, not added to
+const simpleIdea = () => `A simple still chart, and below it the thing itself doing what the lines say. The chart: ${SIMPLE_NOTE}`;
+const SIMPLE_NOTE = 'it is a still picture the engine draws whole (the axes, the line, two marks and perhaps one sentence under it). Call h.chart(60, 330, 960, 560, lt - 0.1) and pass no options: nothing on it moves, there is no dot, and moved stays 0. Its card is taller than 560 px: 620 px with no sentence, up to 748 at most, so it ends at y 950 to 1078. Read its bottom from c.box.y1. The hero stands below it with its centre at y 1200 to 1310 (the hero band of this shot).';
+async function simplify(s, i, why, shots, f) {
+  const n = i + 1, src = chartSrc(shots, f, i), was = String(why).slice(0, 100), plain = reason => { plainShot(s); return `shot ${n}'s chart was refused (${was}) and ${reason}, so the thing itself is shown`; };
+  const simple = simpleChart(s.chart); if (!simple) return plain('its line has no one clear way to build a simple chart on');
+  const keep = (chart, how) => { s.chart = chart; s.idea = simpleIdea(); delete s.demo; return `shot ${n}'s chart was refused (${was}), so a simple chart is shown instead: ${how}`; };
+  // one call judges the line and, as separate claims, the model's own sentence and marks; a false text claim only means that text is not used
+  const first = await judgeChart(simple, src), line = first.filter(q => q.kind === 'curve');
+  if (!first.unreadable && line.some(q => q.verdict === 'true') && !line.some(q => q.verdict === 'false')) {
+    const u = useTexts(simple, first); RIGHT.add(JSON.stringify(u.chart));
+    return keep(u.chart, `the line was judged right; ${u.means ? 'the model\'s sentence was judged right and is used' : 'no sentence'}, ${u.marks ? 'the model\'s marks were judged right and are used' : 'the marks are the plain ones made by code'}`);
+  }
+  if (line.some(q => q.verdict === 'false')) {
+    const turned = flippedSimple(simple); if (!turned) return plain('its line was judged false and cannot be turned');
+    const second = await judgeChart(turned, src);
+    if (judgedRight(second)) { RIGHT.add(JSON.stringify(turned)); return keep(turned, 'its line was judged false and turned the other way, which was judged right'); }
+    return plain('its line could not be confirmed either way');
+  }
+  return plain(first.unreadable ? 'the judge could not be read about its line either' : 'the facts say nothing about which way its line goes');
+}
 // what still contradicts after it was asked once: two places the wrong way round are swapped AND the swapped chart is judged (kept only when
-// the judge says true about it); anything else, or a swap not called true, takes the chart out. Nothing is ever written as a verdict by hand
+// the judge says true about it); anything else, or a swap not called true, makes the chart its simple form (simplify). Nothing is ever written as a verdict by hand
 async function settleCharts(shots, f) {
   const out = [];
   for (const [i, s] of shots.entries()) {
-    if (!s?.chart) continue; const checks = await judgeChart(s.chart, chartSrc(shots, f)), r = settleChart(s.chart, checks, FALSE);
+    if (!s?.chart) continue; const checks = await judgeChart(s.chart, chartSrc(shots, f, i)), r = settleChart(s.chart, checks, FALSE);
     if (r.action === 'keep') continue;
-    if (r.action === 'swap') { await judgeChart(r.chart, chartSrc(shots, f)); if (RIGHT.has(JSON.stringify(r.chart))) { s.chart = r.chart; out.push(`shot ${i + 1}'s chart had its places the wrong way round, swapped and judged right: ${r.chart.x.places.map(q => `${q.name} ${q.at}`).join(', ')}`); continue; } }
-    plainShot(s); out.push(`shot ${i + 1}'s chart contradicts the facts (${r.wrong[0].sentence.slice(0, 100)}), so the thing itself is shown`);
+    if (r.action === 'swap') { await judgeChart(r.chart, chartSrc(shots, f, i)); if (RIGHT.has(JSON.stringify(r.chart))) { s.chart = r.chart; out.push(`shot ${i + 1}'s chart had its places the wrong way round, swapped and judged right: ${r.chart.x.places.map(q => `${q.name} ${q.at}`).join(', ')}`); continue; } }
+    out.push(await simplify(s, i, r.wrong[0].sentence, shots, f));
   }
   return out;
 }
@@ -706,7 +740,14 @@ async function makeShot(plan, stage, tl, i, notes = null, recheck = false) {
     const craft = LPMODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: is the subject big and clearly the real thing, does the slice open it where the line explains it and does the one label point at the right part, is the host beside it (never inside it) in a pose that fits the sentence, is the header readable?' : D3MODE() ? 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge like a viewer: does everyone stand where a person could stand, face whom they deal with, does each camera setup show the right person clearly, do the expressions match the lines, do the insert panels read? Fix staging with positions, facing, poses and camera types.' : 'These are three frames of your shot (20%, 55% and 92% of its length, side by side; each is a separate vertical frame). Judge staging, hero size, depth, motion and payoff timing against the template directions and the storyboard.';
     // what must stay when the shot is drawn again simpler (make, try 3); 3D and low-poly reels get a short list (plan_checks mustStay)
     const keep = mustStay({ s, i, prev: plan.shots[i - 1], notes, hero: sc.hero, scenery: sc.scenery, ck: own, strip, carryNote, carried, speakers: sh.lines.map(l => l.who), mine, d3: D3MODE() });
-    const r = await make(`shot${i + 1}${notes ? '-rev' : ''}`, `${EXPLAIN('charts') ? withoutGraph(prompt('shot')) : prompt(D3MODE() ? 'shot3d' : 'shot')}${PHOTOMODE() ? `\n\n${prompt('shotphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('shotexplain')}` : ''}\n\n${guide('look', 'motion', 'shots')}`, user, still ? still.validate : validate, craft, s.code, keep);
+    const draw = extra => make(`shot${i + 1}${notes ? '-rev' : ''}`, `${EXPLAIN('charts') ? withoutGraph(prompt('shot')) : prompt(D3MODE() ? 'shot3d' : 'shot')}${PHOTOMODE() ? `\n\n${prompt('shotphotos')}` : ''}${EXPLAINS() ? `\n\n${prompt('shotexplain')}` : ''}\n\n${guide('look', 'motion', 'shots')}`, user + extra, still ? still.validate : validate, craft, s.code, keep);
+    const r = await draw('');
+    // #176: a chart the shot's own attempts could not get past the chart checks is drawn again as its simple form (a still picture made by code), never shipped failing.
+    // Everything that depends on the chart (the hero's band, the storyboard, the request) is made again by drawing the shot again; plan.json takes the simple chart after it
+    if (EXPLAIN('charts') && s.chart && !s.chart.simple && r.errors?.some(e => CHART_ERROR.test(e))) {
+      const simple = simpleChart(s.chart);
+      if (simple) { log(`shot${i + 1}: no attempt passed the chart checks (${r.errors.slice(0, 2).join('; ').slice(0, 160)}), so the chart is replaced by its simple form and the shot is drawn again`); s.chart = sh.chart = simple; s.idea = simpleIdea(); delete s.demo; saveChart(i, simple, s.idea); await makeShot(plan, stage, tl, i, notes, recheck); return; }
+    }
     if (r.code) s.code = r.code; else shotErrors[i] = r.errors;
   } finally { await page.close(); }
 }
@@ -785,7 +826,7 @@ async function applyChartNotes(plan, notes) {
     const bad = chartErrors([{ idea: s.idea, chart: mini.shots[0].chart }], { lines: f.said, facts: f.facts, max: 1 }).filter(e => !/ uses the words? /.test(e));
     if (bad.length) { log(`director chart note for shot ${k} ignored: ${bad[0]}`); continue; }
     // the corrected chart is taken only on a real "true" about exactly it: false and unknown both leave the old chart (and the shot) alone
-    const chart = mini.shots[0].chart, checks = await judgeChart(chart, { lines: f.said, facts: f.facts });
+    const chart = mini.shots[0].chart, checks = await judgeChart(chart, { lines: f.said, facts: f.facts, shot: (s.lines || []).map(l => l.text || l.t) });
     if (!RIGHT.has(JSON.stringify(chart))) { const no = checks.find(q => q.verdict === 'false'); log(`director chart note for shot ${k} ignored: ${no ? `the facts contradict it (${no.sentence.slice(0, 100)})` : 'no judge said it is right'}, the old chart stays`); continue; }
     s.chart = chart; applied[k] = chart;
     rememberChart(plan.shots, plan.shots, { facts: f.facts }, +k - 1);
@@ -829,7 +870,7 @@ async function applyNotes(plan, stage, notes, dir) {
   const tl = timeline(plan);
   await pool(Object.entries(notes.shots || {}).map(([k, n]) => () => (plan.shots[+k - 1] ? makeShot(plan, stage, tl, +k - 1, n, recheck.has(+k)).then(() => { if (plan.shots[+k - 1].code) ckSave(`shot_${k}.js`, plan.shots[+k - 1].code); }) : null)), 10);
   if (recarried.size) { const keep = JSON.parse(ckLoad('plan.json')); for (const j of recarried) if (keep.shots[j]) { if (plan.shots[j]?.carry?.length) keep.shots[j].carry = plan.shots[j].carry; else delete keep.shots[j].carry; } ckSave('plan.json', keep); }
-  if (Object.keys(charted).length) { const keep = JSON.parse(ckLoad('plan.json')); for (const [k, c] of Object.entries(charted)) keep.shots[+k - 1].chart = c; ckSave('plan.json', keep); }
+  if (Object.keys(charted).length) { const keep = JSON.parse(ckLoad('plan.json')); for (const [k, c] of Object.entries(charted)) keep.shots[+k - 1].chart = plan.shots[+k - 1].chart || c; ckSave('plan.json', keep); }
   // --until notes: the notes are applied and saved, nothing is rendered or mixed (tests, and a look before the video is made)
   if (flag('--until') === 'notes') { log('stopped after the notes were applied (--until notes)'); return timeline(plan); }
   fs.mkdirSync(dir, { recursive: true }); if (!NOASSETS) await (D3MODE() ? renderSheets3d(plan, stage, dir) : renderSheets(plan, stage, dir));

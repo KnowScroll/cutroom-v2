@@ -43,6 +43,8 @@ const chart = (yName: string | undefined) => ({
   x: { name: 'OXYGEN', low: 'LOW', high: 'HIGH' },
   y: { ...(yName === undefined ? {} : { name: yName }), low: 'NONE', high: 'ALL' },
   lines: [{ shape: 's-curve', mid: 0.2 }],
+  means: 'The more oxygen, the more seats fill.',
+  marks: ['LITTLE OXYGEN: EMPTY', 'LOTS OF OXYGEN: FULL'],
 });
 const PLACES = ['track', 'lungs', 'blood', 'fibres', 'track'];
 const plan = (yName: string | undefined, carryScale: number) => ({
@@ -526,7 +528,7 @@ await test('chart: a wrong chart that stays wrong is swapped, and the swapped ch
   assert.deepEqual((stays.ok?.chart as Chart).x?.places, RIGHT.x?.places);
   // the swapped chart is called false: the chart is taken out, nothing is saved
   const no = await chartRun([withChart(WRONG), verdicts('false', 'false', 'true'), withChart(WRONG), verdicts('false', 'true', 'true')]); // prettier-ignore
-  assert.equal(no.requests.length, 4, no.log);
+  assert.equal(no.requests.length, 6, no.log); // + the simple chart, judged false, turned over, judged false: no graph
   assert.equal(chartOf(no.saved), undefined, no.log);
   assert.equal(no.ok, null);
   // the judge says nothing real about the swapped chart: unknown is not true, so the chart goes
@@ -544,9 +546,157 @@ await test('chart: a wrong chart that stays wrong is swapped, and the swapped ch
   // a declaration called false is never returned to: the model sends the right order back, it is called false too, and the swap of it
   // would be the first declaration again, so the chart goes without another call
   const back = await chartRun([withChart(WRONG), verdicts('false', 'false', 'true'), withChart(RIGHT), verdicts('false', 'false', 'true')]); // prettier-ignore
-  assert.equal(back.requests.length, 4, back.log);
+  assert.equal(back.requests.length, 6, back.log); // + the simple chart and its turned-over line, both called false
   assert.equal(chartOf(back.saved), undefined, back.log);
   assert.equal(back.ok, null);
+});
+
+// the simple chart: the same axes and line, still, no dot, two marks and one sentence made by code
+const assertSimple = (c: Chart | undefined, words?: { marks: string[]; says: string }) => {
+  const s = c as unknown as {
+    simple?: { marks: { label: string }[]; says: string };
+    dot?: string;
+    x?: { places?: unknown[] };
+  };
+  assert.ok(s.simple, 'a simple chart');
+  assert.equal(s.dot, undefined);
+  assert.equal(s.x?.places, undefined);
+  assert.deepEqual(
+    s.simple.marks.map((m) => m.label),
+    words?.marks ?? ['LOW: EMPTY', 'HIGH: FULL'],
+  );
+  assert.equal(s.simple.says, words?.says ?? ''); // never a "goes from ... to ..." sentence
+  assert.equal((s.simple as { candidate?: unknown }).candidate, undefined);
+};
+
+await test('chart #176: a dot that ends the wrong way (run 20261214-173809, shot 9) makes the chart its simple form, and the line is judged by itself', async () => {
+  const r = await chartRun([
+    withChart(RIGHT),
+    verdicts('true', 'true', 'true', 'false'),
+    withChart(RIGHT),
+    verdicts('true'),
+  ]);
+  assert.equal(r.requests.length, 4, r.log); // plan, judge, plan sent back, the simple chart's line
+  assert.match(r.requests[1] ?? '', /THIS SHOT'S OWN LINES/);
+  assert.match(
+    r.requests[1] ?? '',
+    /the dot \(haemoglobin\) starts at LUNGS, where SATURATION is FULL, and ends at LEGS, where SATURATION is EMPTY/,
+  );
+  assert.match(
+    r.requests[3] ?? '',
+    /SENTENCES ABOUT THE CHART\\n1\. On the chart, the line goes from EMPTY toward FULL as it goes from LOW toward HIGH/,
+  );
+  assertSimple(chartOf(r.saved));
+  assert.match(
+    r.log,
+    /plan settled: shot 9's chart was refused .*so a simple chart is shown instead: the line was judged right/,
+  );
+  // the line is false: it is turned over and asked again once; right the second time
+  const turned = await chartRun([
+    withChart(RIGHT),
+    verdicts('true', 'true', 'true', 'false'),
+    withChart(RIGHT),
+    verdicts('false'),
+    verdicts('true'),
+  ]);
+  const c = chartOf(turned.saved) as unknown as {
+    simple: { says: string; marks: { label: string }[] };
+    lines: { shape: string }[];
+  };
+  assert.deepEqual(
+    c.simple.marks.map((m) => m.label),
+    ['LOW: FULL', 'HIGH: EMPTY'], // turned over: the model's words were about the other way
+    turned.log,
+  );
+  assert.equal(c.simple.says, '');
+  assert.match(
+    turned.log,
+    /its line was judged false and turned the other way, which was judged right/,
+  );
+  // false both ways: no graph, because a wrong simple graph would still teach something false
+  const none = await chartRun([
+    withChart(RIGHT),
+    verdicts('true', 'true', 'true', 'false'),
+    withChart(RIGHT),
+    verdicts('false'),
+    verdicts('false'),
+  ]);
+  assert.equal(chartOf(none.saved), undefined, none.log);
+  assert.match(none.log, /could not be confirmed either way, so the thing itself is shown/);
+});
+
+await test("chart #176: the simple chart shows the model's sentence and marks only when the judge calls each right; a false one never costs the chart", async () => {
+  const MARKS = ['LITTLE OXYGEN: NEARLY EMPTY', 'LOTS OF OXYGEN: NEARLY FULL'];
+  const run = (...v: ('true' | 'false')[]) =>
+    chartRun([
+      withChart(RIGHT),
+      verdicts('true', 'true', 'true', 'false'),
+      withChart(RIGHT),
+      verdicts(...v),
+    ]);
+  const all = await run('true', 'true', 'true', 'true');
+  assertSimple(chartOf(all.saved), {
+    marks: MARKS,
+    says: 'The more oxygen around, the fuller the haemoglobin gets.',
+  });
+  const asked = all.requests[3] ?? '';
+  assert.match(asked, /the line goes up toward FULL/); // the judge is told which way the line goes
+  assert.match(asked, /The sentence \\"The more oxygen around/);
+  assert.match(asked, /the label \\"LITTLE OXYGEN: NEARLY EMPTY\\" is put at the low end/);
+  assert.match(
+    all.log,
+    /sentence was judged right and is used.*marks were judged right and are used/,
+  );
+  // a false sentence: the marks stay, the sentence goes, the chart is still shown
+  assertSimple(chartOf((await run('true', 'false', 'true', 'true')).saved), {
+    marks: MARKS,
+    says: '',
+  });
+  // a false mark: both marks are the plain ones, the sentence stays
+  assertSimple(chartOf((await run('true', 'true', 'true', 'false')).saved), {
+    marks: ['LOW: EMPTY', 'HIGH: FULL'],
+    says: 'The more oxygen around, the fuller the haemoglobin gets.',
+  });
+  // nothing said about them: the plain form
+  assertSimple(chartOf((await run('true')).saved));
+});
+
+await test('chart #176: an answer nobody can read is asked for once more; unreadable twice, the chart goes like a false one', async () => {
+  // run 20261214-173809: chart-judge#1 answered with broken JSON and the chart was kept unjudged
+  const unreadable = { note: 'no checks here' };
+  const again = await chartRun([withChart(RIGHT), unreadable, verdicts('true', 'true', 'true')]);
+  assert.equal(again.requests.length, 3, again.log); // plan, judge, the same judge asked once more
+  assert.match(again.log, /the answer could not be read.*asking once more/);
+  assert.deepEqual(chartOf(again.saved)?.x?.places, RIGHT.x?.places);
+  assert.deepEqual((again.ok?.chart as Chart).x?.places, RIGHT.x?.places);
+  // unreadable twice: the plan is sent back once, then the chart becomes its simple form, whose line alone is judged (right here)
+  const never = await chartRun([
+    withChart(RIGHT),
+    unreadable,
+    unreadable,
+    withChart(RIGHT),
+    verdicts('true'),
+  ]);
+  assert.equal(never.requests.length, 5, never.log); // plan, judge, judge again, plan sent back once, the simple chart's line
+  assert.match(never.requests[3] ?? '', /could not be checked against the script and the facts/);
+  assert.match(
+    never.log,
+    /plan settled: shot 9's chart was refused .* so a simple chart is shown instead: the line was judged right/,
+  );
+  assertSimple(chartOf(never.saved));
+  // and when the line cannot be confirmed either way (nothing real quoted) there is no graph at all
+  const nothing = await chartRun([
+    withChart(RIGHT),
+    unreadable,
+    unreadable,
+    withChart(RIGHT),
+    { checks: [] },
+  ]);
+  assert.equal(chartOf(nothing.saved), undefined, nothing.log);
+  assert.match(
+    nothing.log,
+    /facts say nothing about which way its line goes, so the thing itself is shown/,
+  );
 });
 
 await test('chart: a reviewer who found a chart wrong is heard by the next plan, whatever else it keeps', async () => {
@@ -571,7 +721,7 @@ await test('chart: a contradiction that swapping cannot mend, three places, or a
   ]);
   assert.match(
     dropped.log,
-    /plan settled: shot 9's chart contradicts the facts \(On the chart, LEGS is nearer HIGH than LUNGS.*so the thing itself is shown/,
+    /plan settled: shot 9's chart was refused \(On the chart, LEGS is nearer HIGH than LUNGS.*so the thing itself is shown/,
   );
   assert.equal(chartOf(dropped.saved), undefined);
   assert.equal(dropped.ok, null);

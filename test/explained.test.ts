@@ -11,6 +11,7 @@ import {
   withoutGraph,
   type Chart,
 } from '../engine/plan_checks.mjs';
+import { simpleChart } from '../engine/chart_facts.mjs';
 import { body, KIT, openStage, validateShot, type Shot, type Stage } from './fixtures/stage.ts';
 
 // cutroom-v2 #141 (the rejected oxygen Reel, run 20261213-160012): its curve had "%" and "S" for axis names, because every real name
@@ -69,6 +70,18 @@ await test('plan: an axis without a name or an end, lines without names and a ch
   );
   const two = chartErrors([{ chart: CHART }, { chart: CHART }], { lines: LINES, max: 1 });
   assert.match(two.join('\n'), /2 shots have a chart, at most 1/);
+});
+
+await test('plan: a place named like an end of the bottom axis says nothing and is refused (#176)', () => {
+  const echo: Chart = {
+    ...CHART,
+    x: { name: 'OXYGEN AROUND', low: 'LOW', high: 'HIGH', places: [{ name: 'low', at: 0.2 }, { name: 'LUNGS', at: 0.77 }] }, // prettier-ignore
+  };
+  assert.match(
+    plan(echo).join('\n'),
+    /the place "low" only repeats the low end of the bottom axis/,
+  );
+  assert.deepEqual(plan(CHART), []);
 });
 
 await test('plan: chart text is no way round the narration: unsaid words and unstated numbers are refused, facts count as said', () => {
@@ -360,7 +373,7 @@ await test('stage: a chart without names or legend, too small, on the subject, n
   });
 });
 
-await test('stage: the chart is built one part at a time: one axis, the other, then the curve', async () => {
+await test('stage: the chart is built one part at a time: one axis, the other (0.7 s later whatever the shot passes), then the curve', async () => {
   await withStage(async (stage) => {
     const errors = async (o: string) =>
       (
@@ -369,12 +382,129 @@ await test('stage: the chart is built one part at a time: one axis, the other, t
           shot(`h.chart(60, 330, 960, 560, lt - 0.1, { at: 0.5, ${o} }); ${BELOW}`),
         )
       ).errors.join('\n');
-    assert.match(await errors('lines: [lt - 2]'), /both axes of the chart come in together/);
-    assert.match(
-      await errors('axes: [lt - 0.1, lt - 1.5], lines: [lt - 1.2]'),
-      /the curve starts before both axes are up/,
-    );
+    // #176: axes passed together (the voice names both within 0.6 s) are kept 0.7 s apart by h.chart itself, so no shot is refused for it
+    assert.equal(await errors('axes: [lt - 0.1, lt - 0.1], lines: [lt - 2.4]'), '');
+    assert.equal(await errors('lines: [lt - 2.4]'), '');
+    assert.equal(await errors('axes: [lt - 0.1, lt - 1.5], lines: [lt - 1.2]'), ''); // the curve is kept 0.4 s behind the second axis too
     assert.equal(await errors('axes: [lt - 0.1, lt - 1.5], lines: [lt - 2.2]'), '');
+  });
+});
+
+await test('stage: h.chart keeps the second axis 0.7 s behind the first, and the curve and the dot after it, whatever the shot passes (#176)', async () => {
+  await withStage(async (stage) => {
+    // the voice names both axes within 0.1 s (run 20261214-173809, shot 9): the upright axis' name must not be on the card before 0.8 s
+    const probe = (o: string, extra: string) =>
+      shot(
+        `const c = h.chart(60, 330, 960, 560, lt - 0.1, { ${o} }); ${BELOW}
+        const d = ctx.getImageData(110, 350, 500, 50).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 100) n++;
+        if (lt < 0.7 && n > 0) throw new Error('the upright axis is already named at lt=' + lt);
+        if (lt > 1.5 && n === 0) throw new Error('the upright axis is never named'); ${extra}`,
+      );
+    const run = async (o: string, extra = '') =>
+      (await validateShot(stage, probe(o, extra))).errors.join('\n');
+    assert.equal(await run('axes: [lt - 0.1, lt - 0.1], lines: [lt - 2.4]'), '');
+    // the dot stays out until the curve is drawn (the curve starts 1.2 s in here, 1.1 s to draw): c.u is null before 2.3 s
+    assert.equal(
+      await run(
+        'axes: [lt - 0.1, lt - 0.1], lines: [lt - 0.2], at: 0.5',
+        "if (c.u !== null && lt < 2.2) throw new Error('the dot is on the card at lt=' + lt + ' before the curve is drawn');",
+      ),
+      '',
+    );
+  });
+});
+
+await test("stage: a simple chart is a still picture: the shot's own timing, line and dot are ignored, and nothing it asks for is refused (#176)", async () => {
+  await withStage(async (stage) => {
+    const simple = simpleChart({ ...CHART, dot: 'HERO' });
+    assert.ok(simple);
+    // a shot that moves a dot, passes its own axes one by one and reads c.moved: all ignored, no error
+    const wild = `const c = h.chart(60, 330, 960, 560, lt - 0.1, { axes: [lt - 0.1, lt - 0.1], lines: [lt - 3], at: Math.min(1, lt / 4), moved: 1 }); h.asset('hero', 540, 1150, 0.7 + 0.1 * c.moved); if (c.u !== null || c.moved !== 0) throw new Error('the simple chart has a dot or moves: ' + c.u + ' ' + c.moved);`;
+    assert.deepEqual((await validateShot(stage, shot(wild, { chart: simple }))).errors, []);
+    // it is all there from the start: the curve is drawn on the first frame the card is up (the check that a line is drawn passes at once)
+    assert.deepEqual(
+      (await validateShot(stage, shot(`${DRAW} ${BELOW}`, { chart: simple, dur: 3 }))).errors,
+      [],
+    );
+    // the words are the chart's: the axis names, the ends, two marks and the sentence
+    const probe = `h.chart(60, 330, 960, 560, lt - 0.1); const d = ctx.getImageData(0, 0, 1080, 1920).data; if (!d.length) throw new Error('no frame'); ${BELOW}`;
+    assert.deepEqual((await validateShot(stage, shot(probe, { chart: simple }))).errors, []);
+    // the card grows for the sentence under the axis name: one line 76 px, each further line 52 px more, and the box the shot reads says so
+    const grown = (says: string, y1: number) =>
+      validateShot(stage, shot(`const c = h.chart(60, 330, 960, 560, lt - 0.1); if (Math.abs(c.box.y1 - ${String(y1)}) > 1) throw new Error('the card ends at ' + c.box.y1 + ', not ${String(y1)}'); h.asset('hero', 540, 1500, 0.7);`, { chart: { ...simple, simple: { ...simple.simple, says } } })); // prettier-ignore
+    assert.deepEqual((await grown('', 330 + 560 + 60)).errors, []);
+    assert.deepEqual((await grown('The more oxygen, the fuller.', 330 + 560 + 60 + 76)).errors, []);
+    const long =
+      'The more oxygen there is around the haemoglobin, the fuller it gets, up to a point, and then it stops.';
+    assert.deepEqual((await grown(long, 330 + 748)).errors, []);
+    // the sentence and marks come from the chart's own fields: without them nothing else is drawn on the card
+    const bare = { ...simple, simple: { marks: [], says: '' } };
+    assert.deepEqual((await validateShot(stage, shot(probe, { chart: bare }))).errors, []);
+  });
+});
+
+await test('stage: the marks of a simple chart keep every word, lie clear of the line and of each other, and a long axis name gets its own rows (#176)', async () => {
+  await withStage(async (stage) => {
+    const chartOf = (x: string[], y: string[], line: object, marks: string[], x0 = 'X', y0 = 'Y') =>
+      ({ x: { name: x0, low: x[0], high: x[1] }, y: { name: y0, low: y[0], high: y[1] }, lines: [line], simple: { marks: [{ at: 0.05, label: marks[0] }, { at: 0.95, label: marks[1] }], says: '' } }) as unknown as Chart; // prettier-ignore
+    const probe = `const c = h.chart(60, 330, 960, 560, lt - 0.1); const pts = Array.from({ length: 161 }, (_, i) => c.at(i / 160));
+      const bs = c.marks; if (!bs || bs.length !== 2) throw new Error('no marks');
+      for (const b of bs) for (const [px, py] of pts) if (px > b.lx - 6 && px < b.lx + b.bw + 6 && py > b.ly - 6 && py < b.ly + b.bh + 6) throw new Error('a mark label lies on the line');
+      if (bs[0].lx < bs[1].lx + bs[1].bw && bs[1].lx < bs[0].lx + bs[0].bw && bs[0].ly < bs[1].ly + bs[1].bh && bs[1].ly < bs[0].ly + bs[0].bh) throw new Error('the marks touch');
+      const said = bs.map((b) => b.lines.join(' ')).join(' ').split(' ').sort().join(' '); if (said !== window.WANT) throw new Error('words lost: ' + said + ' / ' + window.WANT);
+      h.asset('hero', 540, 1500, 0.7);`;
+    const cases: [Chart, string][] = [
+      [
+        chartOf(['START', 'LATER'], ['COLD', 'HOT'], { shape: 'dies-away' }, [
+          'START: HOT',
+          'LATER: COLD',
+        ]),
+        'COLD HOT LATER START',
+      ],
+      [
+        chartOf(['RIGHT AWAY', 'MUCH LATER'], ['ALL EMPTY', 'ALL FILLED'], { shape: 'fall' }, [
+          'JUST CAUGHT: STILL COMPLETELY FILLED',
+          'MUCH LATER: ALMOST COMPLETELY EMPTY',
+        ]),
+        'ALMOST CAUGHT COMPLETELY COMPLETELY EMPTY FILLED JUST LATER MUCH STILL',
+      ],
+      [
+        chartOf(['LOW', 'HIGH'], ['EMPTY', 'FULL'], { shape: 's-curve', mid: 0.5 }, [
+          'LITTLE OXYGEN: NEARLY EMPTY',
+          'LOTS OF OXYGEN: NEARLY FULL',
+        ]),
+        'EMPTY FULL LITTLE LOTS NEARLY NEARLY OF OXYGEN OXYGEN',
+      ],
+    ];
+    for (const [chart, want] of cases) {
+      const r = await validateShot(
+        stage,
+        shot(probe.replace('window.WANT', JSON.stringify(want)), { chart, dur: 3 }),
+      );
+      assert.deepEqual(r.errors, [], want);
+    }
+    // a bottom axis name too long for the row between its end words goes on its own row, and the card grows by it
+    const long = chartOf(
+      ['VERY LITTLE', 'VERY MUCH'],
+      ['EMPTY', 'FULL'],
+      { shape: 'rise' },
+      ['A', 'B'],
+      'OXYGEN AROUND THE CELL IN THE MUSCLE',
+    );
+    const grown = `const c = h.chart(60, 330, 960, 560, lt - 0.1); if (c.box.y1 < 330 + 560 + 60 + 50) throw new Error('the card did not grow: ' + c.box.y1); h.asset('hero', 540, 1500, 0.7);`;
+    assert.deepEqual((await validateShot(stage, shot(grown, { chart: long, dur: 3 }))).errors, []);
+  });
+});
+
+await test('stage: a chart with no dot and no places never draws a moving dot, whatever the shot passes; small mark labels keep to 34 px (#176)', async () => {
+  await withStage(async (stage) => {
+    const flat: Chart = { ...CHART, x: { ...CHART.x, places: [] } };
+    const probe = `const c = h.chart(60, 330, 960, 560, lt - 0.1, { axes: [lt - 0.1, lt - 0.1], lines: [lt - 3], at: 0.5, moved: 1 }); if (c.u !== null || c.moved !== 0) throw new Error('a dot is drawn: ' + c.u + ' ' + c.moved); h.asset('hero', 540, 1400, 0.7);`;
+    assert.deepEqual((await validateShot(stage, shot(probe, { chart: flat, dur: 12 }))).errors, []);
+    const small = `const c = h.chart(60, 330, 960, 560, lt - 0.1); for (const b of c.marks) if (b.sz < 34) throw new Error('a mark label is ' + b.sz + ' px'); h.asset('hero', 540, 1400, 0.7);`;
+    const long = simpleChart({ x: { name: 'MINUTES SINCE CATCHING', low: 'RIGHT AWAY', high: 'MUCH LATER' }, y: { name: 'OXYGEN ON BOARD', low: 'ALL EMPTY', high: 'ALL FILLED' }, lines: [{ shape: 'fall' }], means: 'It empties.', marks: ['JUST CAUGHT: STILL COMPLETELY FILLED', 'MUCH LATER: ALMOST COMPLETELY EMPTY'] }); // prettier-ignore
+    assert.ok(long);
+    assert.deepEqual((await validateShot(stage, shot(small, { chart: long, dur: 3 }))).errors, []);
   });
 });
 
@@ -599,6 +729,8 @@ await test('one shot’s own hero size: a chart, a close view and a puzzle each 
   };
   assert.deepEqual(of({ beat: 'show', view: 'wide' }), ['0.5 - 0.85', '900 - 1060']);
   assert.deepEqual(of({ chart: CHART, view: 'wide' }), ['0.35 - 0.6', '1080 - 1200']);
+  // #176: a simple chart's card is taller (it ends at y 950 to 1078), so the hero stands lower: 1200 to 1310
+  assert.deepEqual(of({ chart: { ...CHART, simple: { marks: [], says: '' } }, view: 'wide' }), ['0.35 - 0.6', '1200 - 1310']); // prettier-ignore
   assert.deepEqual(of({ view: 'close' }), ['0.9 - 1.9', undefined]);
   assert.deepEqual(of({ beat: 'puzzle', view: 'wide' }), ['0.33 - 0.42', '900 - 1060']);
   const plain = { 'hero width': '0.5 - 0.8', 'hero centre y': '850 - 1000' };

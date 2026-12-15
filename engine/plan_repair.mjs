@@ -81,6 +81,7 @@ export function missingFields(p, story, { journey = false, view = false, charts 
   if (noStop || (journey && p.journey == null)) E.push(`${p.journey == null ? 'the top level has no "journey"' : 'no shot has a "stop"'}. Add them as in the example JSON${way ? `. At the top level: "journey": ${JSON.stringify(way.journey)}. In the shots: ${list((s, i) => `"stop": ${way.stops[i]}`)}` : ': "journey" lists the places of the steps in order ([] when there are none), and every shot has "stop", the number of its place (0 in the question, the puzzle, the picture and the answer)'}`);
   if (view && none('view')) { const v = storyViews(story); E.push(`no shot has a "view". Add to the shots: ${list((s, i) => `"view": "${v[i]}"`)}`); }
   const pic = story.findIndex(s => String(s.beat || '').toLowerCase() === 'picture'); if (charts && pic >= 0 && !shots[pic].chart) E.push(`shot ${pic + 1} is the "picture" beat and has no "chart": add one as in the example JSON, with names the script says`);
+  if (charts) shots.forEach((q, i) => { const c = q?.chart; if (c && typeof c === 'object' && !c.simple && (!String(c.means || '').trim() || !Array.isArray(c.marks) || c.marks.length !== 2)) E.push(`shot ${i + 1}'s chart has no "means" or no two "marks": add them as in the example JSON (one everyday sentence and a label for each end of the bottom axis)`); });
   const c = p.style?.palette; if (journey && obj(c) && !c.hero) E.push(`style.palette has no "hero": use these names with these values: ${JSON.stringify(wholePalette(c))}`);
   return E;
 }
@@ -252,6 +253,14 @@ export function settlePlan(p, { journey = false, charts = false, said = [], fact
     let n = 0;
     const plain = (s, i, why) => { plainShot(s); log.push(`shot ${i + 1}: ${why}, so the thing itself is shown`); };
     shots.forEach((s, i) => {
+      // #176: a bad text of the simple form, or a place that only repeats an axis end, costs only that: the chart goes on without it
+      const c = s.chart; if (c && typeof c === 'object') {
+        const nw = t => String(t ?? '').split(/\s+/).filter(Boolean).length, one = String(c.means ?? '').trim();
+        if (c.means != null && (!one || nw(one) > 12)) { delete c.means; log.push(`shot ${i + 1}: the chart's "means" was not one sentence of at most 12 words, so it is left out`); }
+        if (c.marks != null && (!Array.isArray(c.marks) || c.marks.length !== 2 || c.marks.some(m => !String(m ?? '').trim() || nw(m) > 5))) { delete c.marks; log.push(`shot ${i + 1}: the chart's "marks" were not two labels of at most 5 words, so they are left out`); }
+        const ends = ['low', 'high'].map(e => String(c.x?.[e] ?? '').trim().toLowerCase()).filter(Boolean);
+        if (Array.isArray(c.x?.places) && c.x.places.some(q => ends.includes(String(q?.name ?? '').trim().toLowerCase()))) { delete c.x.places; delete c.dot; log.push(`shot ${i + 1}: a place of the chart only repeated an end of the bottom axis, so the places and the dot are left out (the chart is shown without them)`); }
+      }
       const E = chartErrors([s], { lines: said, facts, max: 1 }); if (s.chart && n >= max) { plain(s, i, 'one chart too many'); return; }
       if (E.some(e => !/ uses the words? /.test(e))) plain(s, i, `its chart cannot be drawn (${E.find(e => !/ uses the words? /.test(e))})`); else if (s.chart) n++;
     });

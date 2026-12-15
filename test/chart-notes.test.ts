@@ -176,6 +176,7 @@ await test('a review note that corrects the places of a wrong chart updates the 
     );
     assert.ok(run.requests.length >= 2, run.log);
     assert.match(run.requests[0] ?? '', /SENTENCES ABOUT THE CHART/); // the judge
+    assert.match(run.requests[0] ?? '', /THIS SHOT'S OWN LINES \(in the order/); // with the shot's own lines (the dot's end is judged against them)
     assert.match(run.requests[1] ?? '', /The chart's declaration was corrected by the director/); // the redraw
     const now = await s.saved();
     assert.deepEqual(now.chart?.x?.places, RIGHT.x?.places);
@@ -246,5 +247,84 @@ await test('a corrected chart the judge does not call true (false, or no real qu
     assert.match(un.log, /director chart note for shot 9 ignored: no judge said it is right/);
     assert.equal(un.requests.length, 1, un.log); // the judge only: no redraw
     assert.deepEqual(await s.saved(), before);
+  });
+});
+
+await test('#176: a shot whose attempts all fail a chart check is drawn again with the simple chart, and told so (the shot step, stand-in model)', async () => {
+  await scene(RIGHT, async (s) => {
+    await rm(join(s.work, 'shot_9.js'));
+    const noChart = reply('```js\nfunction draw(ctx, lt, sh, h, kit) { kit.bg(ctx, lt); }\n```'); // the plan has a chart, this never draws it
+    const run = await engine(
+      s.dir,
+      [noChart, noChart, noChart, noChart, noChart, noChart, reply(SHOT)],
+      [],
+      'stills',
+    );
+    assert.equal(run.code, 0, run.log);
+    assert.match(run.log, /shot9: no attempt passed the chart checks .*replaced by its simple form/); // prettier-ignore
+    assert.ok(run.requests.length >= 5, run.log); // four tries, then the redraw (and its craft look)
+    const redraw = run.requests[4] ?? '';
+    assert.doesNotMatch(run.requests[3] ?? '', /A simple still chart/);
+    // the request is made again for the simple chart: its storyboard replaces the moving-dot one, and the hero band is the lower one
+    assert.match(redraw, /A simple still chart, and below it the thing itself/);
+    assert.doesNotMatch(redraw, /the S-curve draws itself|as the dot travels/);
+    // the second try of the redraw is the "simpler" one: it is built for the simple chart too (its hero band is the lower one, nothing moves)
+    const simpler = run.requests[6] ?? '';
+    assert.match(simpler, /1200 - 1310/);
+    assert.match(simpler, /the simple chart, a still picture/);
+    assert.doesNotMatch(simpler, /the dot moves once/);
+    assert.match(redraw, /up to 748 at most.*1078/);
+    assert.match((await s.saved()).shot9, /h\.chart\(60, 330, 960, 560, lt - 0\.1\)/);
+    // plan.json keeps the chart the shot was drawn with (the animated one is gone), so later rounds start from the simple one
+    const kept = (await s.saved()).chart as unknown as {
+      simple?: { marks: unknown[] };
+      dot?: string;
+    };
+    assert.ok(kept.simple && kept.dot === undefined, JSON.stringify(kept));
+    // a notes round after it: the redraw is asked for the simple chart too, and plan.json keeps it
+    const round = await s.notes({ shots: { '9': 'make the haemoglobin a little bigger' } }, [
+      reply(SHOT),
+    ]);
+    assert.equal(round.code, 0, round.log);
+    const asked = round.requests.find((q) => /make the haemoglobin a little bigger/.test(q)) ?? '';
+    assert.match(asked, /A simple still chart/);
+    assert.doesNotMatch(asked, /the S-curve draws itself/);
+    assert.ok(((await s.saved()).chart as unknown as { simple?: object }).simple, 'still simple');
+  });
+});
+
+await test('#176: a shot that fails only where the hero stands next to the chart is not given the simple chart', async () => {
+  await scene(RIGHT, async (s) => {
+    await rm(join(s.work, 'shot_9.js'));
+    const over = reply(
+      "```js\nfunction draw(ctx, lt, sh, h, kit) { kit.bg(ctx, lt); h.chart(60, 330, 960, 560, lt - 0.1); h.asset('haemoglobin', 540, 700, 0.9); }\n```",
+    );
+    const run = await engine(s.dir, [over, over, over, over], [], 'stills');
+    assert.doesNotMatch(run.log, /replaced by its simple form/);
+    assert.match(run.log, /overlap/);
+  });
+});
+
+await test('#176: the simple chart is in plan.json even when the redraw that follows it fails (the model answers 400)', async () => {
+  await scene(RIGHT, async (s) => {
+    await rm(join(s.work, 'shot_9.js'));
+    const noChart = reply('```js\nfunction draw(ctx, lt, sh, h, kit) { kit.bg(ctx, lt); }\n```');
+    const bad: Step = { kind: 'http', status: 400, body: '{"error":{"message":"bad request"}}' };
+    const run = await engine(s.dir, [noChart, noChart, noChart, noChart, bad, bad, bad, bad, bad, bad], [], 'stills'); // prettier-ignore
+    assert.match(run.log, /replaced by its simple form/, run.log);
+    const saved = JSON.parse(await readFile(join(s.work, 'plan.json'), 'utf8')) as { shots: { chart?: { simple?: object; dot?: string } }[] }; // prettier-ignore
+    const kept = saved.shots[8]?.chart;
+    assert.ok(kept?.simple && kept.dot === undefined, JSON.stringify(kept));
+  });
+});
+
+await test('#176: in a notes round, a redraw whose attempts all fail a chart check (the old code fails too) is also drawn again with the simple chart', async () => {
+  await scene(RIGHT, async (s) => {
+    const noChart = reply('```js\nfunction draw(ctx, lt, sh, h, kit) { kit.bg(ctx, lt); }\n```');
+    const run = await s.notes({ shots: { '9': 'make the haemoglobin a little bigger' } }, [noChart, noChart, noChart, noChart, reply(SHOT)]); // prettier-ignore
+    assert.equal(run.code, 0, run.log);
+    assert.match(run.log, /the previous code fails too/);
+    assert.match(run.log, /replaced by its simple form/, run.log);
+    assert.match(run.requests.at(-2) ?? run.requests[4] ?? '', /A simple still chart/);
   });
 });

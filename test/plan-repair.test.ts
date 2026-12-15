@@ -354,6 +354,18 @@ await test('a way that cannot be repaired goes without its strip, and a bad char
     /the way does not hold.*so this Reel has no strip/,
   );
   assert.deepEqual(problems(one), []);
+  // #176: a bad "means" or "marks" costs only that text, and a place that only repeats an axis end costs the places and the dot, not the chart
+  const wordy = storyboard([9, { chart: { ...CHART, means: 'one two three four five six seven eight nine ten eleven twelve thirteen', marks: ['A B C D E F', 'GOOD'] } }]); // prettier-ignore
+  assert.match(
+    settlePlan(wordy, settle).join('\n'),
+    /"means" was not one sentence.*"marks" were not two labels/s,
+  );
+  const kept = wordy.shots[8]?.chart as { means?: string; marks?: string[] } | undefined;
+  assert.ok(kept && kept.means === undefined && kept.marks === undefined);
+  const repeats = storyboard([9, { chart: { ...CHART, dot: 'HERO', x: { ...CHART.x, places: [{ name: CHART.x.high, at: 0.8 }, { name: 'ELSEWHERE', at: 0.2 }] } } }]); // prettier-ignore
+  assert.match(settlePlan(repeats, settle).join('\n'), /only repeated an end of the bottom axis/);
+  const left = repeats.shots[8]?.chart as { dot?: string; x?: { places?: unknown } } | undefined;
+  assert.ok(left && left.dot === undefined && left.x?.places === undefined);
   // a name the Reel does not say stays on the chart; a chart without a curve goes, and the shot shows the thing itself
   const unsaid = storyboard([9, { chart: { ...CHART, y: { ...CHART.y, name: 'SATURNS' } } }]);
   assert.deepEqual(settlePlan(unsaid, settle), []);

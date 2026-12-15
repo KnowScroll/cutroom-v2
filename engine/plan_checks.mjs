@@ -299,8 +299,11 @@ export function chartErrors(shots, { lines = [], facts = [], max = 2 } = {}) {
       for (const end of ['low', 'high']) if (!textOf(a?.[end])) E.push(`${at} has no "${end}" end on "${k}": mark both ends of both axes`); else E.push(...wordsProblem(textOf(a[end]), 2, 10, source, `${at}: the ${end} end of ${k}`));
     }
     const pl = c.x?.places ?? []; if (!Array.isArray(pl) || pl.length > 3) E.push(`${at}: "places" is a list of at most 3 {"name", "at"}`);
-    else { pl.forEach(p => { if (!textOf(p?.name)) E.push(`${at}: a place has no name`); else E.push(...wordsProblem(textOf(p.name), 2, 10, source, `${at}: the place`)); if (!(+p?.at >= 0.1 && +p?.at <= 0.9)) E.push(`${at}: the place "${p?.name}" needs "at" from 0.1 to 0.9 (its spot along the bottom)`); });
+    else { pl.forEach(p => { if (!textOf(p?.name)) E.push(`${at}: a place has no name`); else E.push(...wordsProblem(textOf(p.name), 2, 10, source, `${at}: the place`)); const same = ['low', 'high'].find(e => textOf(c.x?.[e]) && textOf(c.x[e]).toLowerCase() === textOf(p?.name).toLowerCase()); if (same) E.push(`${at}: the place "${textOf(p.name)}" only repeats the ${same} end of the bottom axis, which tells a viewer nothing about where the dot is: name the place with the real name the script's lines give it (the thing or the spot they talk about)`); if (!(+p?.at >= 0.1 && +p?.at <= 0.9)) E.push(`${at}: the place "${p?.name}" needs "at" from 0.1 to 0.9 (its spot along the bottom)`); });
       const o = [...pl].sort((a, b) => a?.at - b?.at); o.forEach((p, k) => { if (k && p.at - o[k - 1].at < 0.3) E.push(`${at}: the places "${o[k - 1].name}" and "${p.name}" are too close (under 0.3 apart), so their names would touch`); }); }
+    const wc = t => textOf(t).split(/\s+/).filter(Boolean).length; // #176: the words of the simple form
+    if (c.means != null && (!textOf(c.means) || wc(c.means) > 12)) E.push(`${at}: "means" is one everyday sentence of at most 12 words`);
+    if (c.marks != null && (!Array.isArray(c.marks) || c.marks.length !== 2 || c.marks.some(m => !textOf(m) || wc(m) > 5))) E.push(`${at}: "marks" are two labels of at most 5 words, the first for the low end of the bottom axis and the second for the high end`);
     const ls = c.lines; if (!Array.isArray(ls) || !ls.length || ls.length > 3) { E.push(`${at} needs 1 to 3 "lines"`); return; }
     ls.forEach((l, k) => {
       const pts = Array.isArray(l?.points) && l.points.length > 1 && l.points.every(q => Array.isArray(q) && q.length === 2 && q.every(v => +v >= 0 && +v <= 1));
@@ -421,6 +424,8 @@ export function heroCarryOut(carry, id) {
 export const shotChecks = (ck = {}, s = {}) => ({ ...ck,
   ...(s.beat === 'puzzle' && ck['puzzle hero width'] ? { 'hero width': ck['puzzle hero width'] } : {}),
   ...(s.chart ? { 'hero width': ck['chart hero width'] || ck['hero width'], 'hero centre y': ck['chart hero centre y'] || ck['hero centre y'] } : {}),
+  // #176: a simple chart's card is taller (748 px with a two-line sentence, 800 with three: it ends at y 950 to 1078), so the hero stands lower
+  ...(s.chart?.simple && (ck['chart hero centre y'] || ck['hero centre y']) ? { 'hero centre y': '1200 - 1310' } : {}),
   ...(s.view === 'close' && ck['close hero width'] ? { 'hero width': ck['close hero width'], 'hero centre y': undefined } : {}) });
 // a prompt without the bare line graph (h.graph), for a template whose charts are declared and drawn by h.chart
 export const withoutGraph = text => text.replace(/A number that changes over time is a line graph drawn with h\.graph[^;\n]*; a journey/g, 'A journey').split('\n').filter(l => !/^- h\.graph\(/.test(l)).join('\n');
@@ -451,7 +456,8 @@ export function mustStay({ s, i, prev, notes, hero, scenery = [], ck = {}, carry
     uses.length && `every asset the storyboard shows here, visible (not under 30% opacity, scale above 0): ${uses.join(', ')}`,
     +ck['acting beat'] > 0 && heroActs && `the hero's acting: about one new expression, pose or move for every ${ck['acting beat']} s of the shot`,
     who.length && `each speaking character anchored while talking (who: '<id>' on h.asset, or h.anchor): ${who.join(', ')}`,
-    ck.charts === 'explained' && s.chart && 'the declared chart whole, drawn with h.chart (all its names, ends, places and its dot), built in order: one axis as the voice says it, the other axis, the curve, then the dot moves once; nothing drawn on the card',
+    ck.charts === 'explained' && s.chart?.simple && 'the simple chart, a still picture drawn whole by h.chart(60, 330, 960, 560, lt - 0.1) with no options (nothing on it moves, no dot); the hero below its card (read c.box.y1)',
+    ck.charts === 'explained' && s.chart && !s.chart.simple && 'the declared chart whole, drawn with h.chart (all its names, ends, places and its dot), built in order: one axis as the voice says it, the other axis, the curve, then the dot moves once; nothing drawn on the card',
     strip && 'nothing but the background above y 320: the engine draws the journey strip there',
     boards && s.beat === 'question' && 'the question on h.board, from the first frame',
     boards && s.beat === 'answer' && 'the answer on h.board, as the voice says it',
