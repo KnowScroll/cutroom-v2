@@ -34,7 +34,7 @@ function arrangeBlood(plan, lib, log) {
   const outer = (plan.assets || []).filter(a => kind[a.id] === 'red_blood_cell' || (!kind[a.id] && AROUND.test(spaced(a.id)))).map(a => a.id);
   const said = s => (s.lines || []).map(l => l.text || l).join(' ');
   for (const [i, s] of (plan.shots || []).entries()) {
-    if (!Array.isArray(s.uses) || !s.uses.includes(hb)) continue;
+    if (!Array.isArray(s.uses) || !s.uses.includes(hb) || s.beat === 'meet') continue; // the shot that meets the hero may open its cell to show it inside
     const out = s.uses.filter(u => outer.includes(u)); if (!out.length) continue;
     s.uses = s.uses.filter(u => !out.includes(u)); if (Array.isArray(s.carry)) s.carry = s.carry.filter(c => !out.includes(c?.thing));
     s.idea = `${s.idea || ''} SIZE: ${hb} is one molecule inside a red blood cell, seen hugely magnified. Do not draw ${out.map(spaced).join(' or ')} in this shot, whatever the text above says: the place behind it already shows where we are.`;

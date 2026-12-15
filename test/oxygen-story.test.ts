@@ -210,3 +210,23 @@ void test('a shot that draws its own oxygen on a filled seat is refused; an empt
     /seen twice/,
   );
 });
+
+void test('the shot that meets the hero may open the cell it lives in', () => {
+  const plan = {
+    assets: [
+      { id: 'haemoglobin', kind: 'prop', description: 'x', w: 700, h: 700 },
+      { id: 'red_blood_cell', kind: 'prop', description: 'x', w: 700, h: 500 },
+    ],
+    shots: [
+      { beat: 'meet', uses: ['haemoglobin', 'red_blood_cell'], idea: 'a', lines: [] },
+      { beat: 'why', uses: ['haemoglobin', 'red_blood_cell'], idea: 'b', lines: [] },
+    ],
+    style: { backgrounds: [] },
+  };
+  applyReady(plan as never);
+  assert.deepEqual(
+    plan.shots.map((s) => s.uses),
+    [['haemoglobin', 'red_blood_cell'], ['haemoglobin']],
+  );
+  assert.equal(plan.assets.length, 2);
+});

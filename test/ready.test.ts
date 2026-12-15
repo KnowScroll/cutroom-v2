@@ -214,6 +214,7 @@ await test("a match takes the library params, states and box; the shots hear not
   assert.equal(asset(1)?.ready, undefined);
   assert.equal(asset(2)?.ready, undefined);
   assert.deepEqual(spec, {
+    arranged: true,
     look: 'ink',
     places: { lungs: 'lungs', tissue: 'tissue' },
     things: { haemoglobin: 'haemoglobin' },

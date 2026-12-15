@@ -71,14 +71,14 @@ thing('haemoglobin', {
   description: 'Haemoglobin, drawn by the engine: four blue lobes in two colours, each with a round bite cut out of its outer edge (a seat) where one oxygen pair sits. Params: seats, loose. h.asset returns seat1, seat2, seat3, seat4 as [x, y] (the seats fill in that order: top right, bottom left, top left, bottom right), where an oxygen arrives. It draws the oxygen in its seats itself, and its way in and out: never draw a ball, a ring or a mark on a seat. To load it move seats from 0 to 4; to release one move seats from 4 to 3 over a second and the oxygen flies off by itself. To send it to a place instead, set seats to 3 at once and move two small balls from that seat to the place.',
   params: [
     { name: 'seats', type: 'number', description: 'how many of its four seats hold oxygen, 0 to 4 (a fraction: the next one is on its way in or out, drawn outside its seat)' },
-    { name: 'loose', type: 'number', description: 'how loose its shape is, 0 tight and compact (hard to fill), 1 loose and open (easy to fill); left out: 1 once any seat is filled, else 0. It says nothing of how hard it holds oxygen: only the shape' },
+    { name: 'loose', type: 'number', description: 'how loose its shape is, 0 tight and compact (hard to fill), 1 loose and open (easy to fill); left out: 1. It says nothing of how hard it holds oxygen: only the shape' },
   ],
   states: [{ seats: 0, loose: 0 }, { seats: 2, loose: 1 }, { seats: 4, loose: 1 }],
   draw(p) {
     const held = window.READY_HELD ? window.READY_HELD() : null; // #188: beside a chart of the oxygen held, the seats are what the chart's dot reads
-    const seats = held == null ? fit(p.seats, 0, 0, 4) : Math.floor(held * 4) + clamp(((held * 4) % 1 - 0.4) / 0.3), g = fit(p.loose, seats > 0.5 ? 1 : 0, 0, 1), t = motion(p);
+    const seats = held == null ? fit(p.seats, 0, 0, 4) : Math.floor(held * 4) + clamp(((held * 4) % 1 - 0.4) / 0.3), g = fit(p.loose, 1, 0, 1), t = motion(p);
     // #188: the two shapes differ enough to be seen at any size (a quarter narrower, seats half closed and turned), or the story's "changes shape" shows nothing
-    const d = lerp(98, 156, g), R = lerp(150, 170, g), cup = lerp(46, 72, g), tilt = lerp(-0.5, 0.07, g), br = 1 + 0.01 * Math.sin(t * 2.2) * (0.5 + g);
+    const d = lerp(104, 156, g), R = lerp(152, 170, g), cup = lerp(46, 72, g), tilt = lerp(-0.5, 0.07, g), br = 1 + 0.01 * Math.sin(t * 2.2) * (0.5 + g);
     ctx.save(); ctx.scale(br, br);
     const L = [[1, -1, 0], [-1, 1, 1], [-1, -1, 2], [1, 1, 3]], lw = Math.max(LW, 0) ? LW + 3 : 0;
     const lobes = L.map(([sx, sy, k]) => {
@@ -466,7 +466,7 @@ place('sea', {
 
 // the soft look draws each thing at this scale (and its box too), so that half the longest side of what the stage measures of it is 272 px at
 // scale 1 (the kurzgesagt rule: a shot draws a thing of radius R at scale R / 272). The stage's own box measure gave these numbers (a test checks them)
-const FIT = { haemoglobin: 0.962, oxygen: 3.17, carbon_dioxide: 2.628, water: 2.364, red_blood_cell: 0.774, lungs: 0.63, heart: 0.704, muscle_cell: 0.633, black_hole: 0.806 };
+const FIT = { haemoglobin: 0.834, oxygen: 3.17, carbon_dioxide: 2.628, water: 2.364, red_blood_cell: 0.774, lungs: 0.63, heart: 0.704, muscle_cell: 0.633, black_hole: 0.806 };
 for (const id in FIT) THINGS[id].fit = FIT[id];
 
 // ---------- the library's own API for the engine and the stage ----------
