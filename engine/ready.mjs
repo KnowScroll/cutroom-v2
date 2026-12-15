@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url';
 // it with radius R using scale R / 272): its box and its drawing are scaled by the thing's `fit`, and the description says what is where
 const softSize = t => { const k = t.fit || 1; return { w: Math.round(t.w * k), h: Math.round(t.h * k), k }; };
 const describe = (t, look) => {
-  const k = look === 'soft' ? softSize(t).k : 1, d = t.description.replace(/@(\w)/g, (m, c) => String(Math.round({ R: 150, G: 480 }[c] * k)));
+  const k = look === 'soft' ? softSize(t).k : 1, fill = x => x.replace(/@(\w)/g, (_, c) => String(Math.round({ R: 150, G: 480 }[c] * k))), d = fill(t.description);
+  if (t.sizeNote) return `${d} ${fill(t.sizeNote)}`; // a thing whose box is not its disc says its own scale
   return look === 'soft' ? `${d} Its radius is 272 px at scale 1: a shot draws it with radius R using scale R / 272.` : d;
 };
 let LIB = null;

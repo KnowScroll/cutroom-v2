@@ -370,10 +370,38 @@ await test('the soft look (no outline, the kit palette): every thing draws in ev
   }
 });
 
-await test('the soft look: a shot that asks for R 250 gets 250, by the description or by the template R / 272', async () => {
+await test('the soft look: R 250 draws a disc of radius 250 (measured on the drawn pixels) and the other things half their longest side 250', async () => {
   const tl = { W: 1080, H: 1920, fps: 30, total: 5, pixel: 0, captions: 'phrases', ready: softSpec, kit: softKit, assets: (softPlan.assets ?? []).map(sizeOf), shots: [{ start: 0, dur: 5, lines: [], background: 'space', code: 'function draw(ctx,lt,sh,h,kit){}' }] }; // prettier-ignore
   await flat.page.evaluate(`window.setup(${JSON.stringify(tl)})`);
+  // the drawn disc: draw on black and on white; a pixel is part of the disc when under 40% of the background shows through it; its radius is the one of a circle with that area
+  // and the distance of its farthest pixel along the four axes (a glow under 50% opaque is not the disc)
+  const disc = (id: string, scale: string) =>
+    flat.page.evaluate(
+      `(() => { const shot = bg => { ctx.reset(); ctx.fillStyle = bg; ctx.fillRect(0, 0, 1080, 1920); HK.asset(${JSON.stringify(id)}, 540, 1000, ${scale}, {}); return ctx.getImageData(0, 0, 1080, 1920).data; };
+        const k = shot('#000000'), w = shot('#ffffff'); let n = 0, far = 0;
+        for (let y = 0; y < 1920; y++) for (let x = 0; x < 1080; x++) { const i = (y * 1080 + x) * 4; if (w[i] - k[i] + w[i + 1] - k[i + 1] + w[i + 2] - k[i + 2] < 306) { n++; if (y === 1000 || x === 540) far = Math.max(far, Math.abs(x - 540), Math.abs(y - 1000)); } }
+        return [Math.sqrt(n / Math.PI), far]; })()`,
+    ) as Promise<number[]>;
+  for (const id of ['earth', 'moon', 'sun', 'star']) {
+    const [area = 0, far = 0] = await disc(id, '250 / 272');
+    assert.ok(
+      Math.abs(area - 250) < 10 && Math.abs(far - 250) < 10,
+      `${id}: R 250 draws a disc of radius ${area.toFixed(0)} (edge at ${String(far)})`,
+    );
+  }
+  // the black hole: the black disc is the dark pixels straight up from the centre; the description gives the scale for it
+  const hole = softPlan.assets?.find((a) => a.id === 'black_hole');
+  const [, R = '0'] = /scale R \/ (\d+)/.exec(String(hole?.description)) ?? [];
+  assert.match(String(hole?.description), /gas then reaches 3\.2 times R/);
+  const up = (await flat.page.evaluate(
+    `(() => { ctx.reset(); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 1080, 1920); HK.asset('black_hole', 540, 1000, 250 / ${R}, {}); const d = ctx.getImageData(540, 0, 1, 1000).data; let y = 999; while (y > 0 && d[y * 4] + d[y * 4 + 1] + d[y * 4 + 2] < 150) y--; return 1000 - y; })()`,
+  )) as number;
+  assert.ok(
+    Math.abs(up - 250) < 10,
+    `black_hole: scale 250 / ${R} draws a black disc of radius ${String(up)}`,
+  );
   for (const a of softPlan.assets ?? []) {
+    if (['earth', 'moon', 'sun', 'star', 'black_hole'].includes(a.id)) continue;
     assert.match(String(a.description), /radius is 272 px at scale 1.*R \/ 272/, a.id);
     const b = (await flat.page.evaluate(
       `(() => { const q = HK.asset(${JSON.stringify(a.id)}, 540, 1000, 250 / 272, {}); return [q.x0, q.x1, q.y0, q.y1]; })()`,

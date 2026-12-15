@@ -237,7 +237,6 @@ const D2R = Math.PI / 180;
 // the Earth's light is a direction on the frame: 0 from the right, 90 from above, 180 from the left; the globe's tilt turns the globe, not the light
 const lightAt = (deg, tilt, z) => { const a = deg * D2R, s = [Math.cos(a), -Math.sin(a)], q = tilt * D2R; return [s[0] * Math.cos(q) + s[1] * Math.sin(q), -s[0] * Math.sin(q) + s[1] * Math.cos(q), z]; };
 const discPath = r => { const q = new Path2D(); q.arc(0, 0, r, 0, T2); return q; };
-const glowDisc = (r, col, k) => { const g = ctx.createRadialGradient(0, 0, r * 0.9, 0, 0, r * 1.4); g.addColorStop(0, rgba(col, 0.5 * k)); g.addColorStop(1, rgba(col, 0)); ctx.fillStyle = g; ctx.fill(discPath(r * 1.4)); };
 // a star's colour by its temperature: 0 cool and red, 0.5 yellow, 0.7 white, 1 hot and blue
 const starColour = t => {
   const S = [[0, '#ff4b2e'], [0.25, '#ff9a3c'], [0.5, '#ffd95e'], [0.7, '#fff4dc'], [1, '#86b0ff']];
@@ -249,7 +248,9 @@ const starTemp = id => { const w = words(id); return w.includes('blue') ? 1 : w.
 const glowingBall = (r, col, t, corona, warm) => {
   // lit all over, its own light: a near-white core going to its colour at the rim, a clear glow, no highlight
   const core = mix(col, '#fffdf0', 0.92), mid = mix(col, warm || '#ffffff', warm ? 0.8 : 0.5), br = 1 + 0.08 * Math.sin(t * 2.1);
-  glowDisc(r * (1 + 0.3 * corona), mix(col, warm || '#ffffff', 0.3), br * (1.2 + 0.8 * corona));
+  // the glow starts at the disc's edge under 50% opaque, so the stage's box measure (pixels over 60% opaque) is the disc and R 250 is a disc of 250
+  const gc = mix(col, warm || '#ffffff', 0.3), gr = r * (1.35 + 0.5 * corona), ga = Math.min(0.48, 0.3 * br * (1 + 0.5 * corona)), gg = ctx.createRadialGradient(0, 0, r * 0.95, 0, 0, gr);
+  gg.addColorStop(0, rgba(gc, ga)); gg.addColorStop(0.3, rgba(gc, ga * 0.45)); gg.addColorStop(1, rgba(gc, 0)); ctx.fillStyle = gg; ctx.fill(discPath(gr));
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, core); g.addColorStop(0.7, mid); g.addColorStop(1, mix(mid, col, 0.4)); // the rim is hardly darker than the middle: no outline look
   const d = discPath(r); ctx.fillStyle = g; ctx.fill(d); if (LW > 0) stroke(d, LW, ink());
 };
@@ -316,6 +317,7 @@ thing('star', {
 thing('black_hole', {
   cannot: ['jet*', 'wormhole*', 'merg*', 'collid*', 'galaxy', 'two black holes'], names: ['black hole', 'the black hole', 'blackhole', 'black hole disc'], filler: ['supermassive', 'stellar'], w: 1000, h: 1000, animated: true,
   description: 'A black hole, drawn by the engine: a black disc (radius @R at scale 1), a thin bright ring around it and a wide disc of glowing gas that reaches @G from the centre. Params: tilt, gas.',
+  sizeNote: 'The returned box is the gas that glows, not the black disc: for a black disc of radius R use scale R / @R, and the gas then reaches 3.2 times R.',
   params: [
     { name: 'tilt', type: 'number', description: 'how edge-on the gas disc is seen, 0 face-on (a ring) to 85 nearly edge-on (default 70)' },
     { name: 'gas', type: 'number', description: 'how much gas glows, 0 almost none to 1 a bright disc (default 1)' },
@@ -461,7 +463,7 @@ place('sea', {
 
 // the soft look draws each thing at this scale (and its box too), so that half the longest side of what the stage measures of it is 272 px at
 // scale 1 (the kurzgesagt rule: a shot draws a thing of radius R at scale R / 272). The stage's own box measure gave these numbers (a test checks them)
-const FIT = { haemoglobin: 0.962, oxygen: 3.17, carbon_dioxide: 2.628, water: 2.364, red_blood_cell: 0.774, lungs: 0.63, heart: 0.704, muscle_cell: 0.633, earth: 0.993, moon: 1, sun: 0.834, star: 0.872, black_hole: 0.806 };
+const FIT = { haemoglobin: 0.962, oxygen: 3.17, carbon_dioxide: 2.628, water: 2.364, red_blood_cell: 0.774, lungs: 0.63, heart: 0.704, muscle_cell: 0.633, black_hole: 0.806 };
 for (const id in FIT) THINGS[id].fit = FIT[id];
 
 // ---------- the library's own API for the engine and the stage ----------
