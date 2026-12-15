@@ -46,6 +46,7 @@ function levelAt(line, u) {
 export function dotMove(chart) {
   const c = obj(chart) ? chart : {}, dot = text(c.dot), lines = Array.isArray(c.lines) ? c.lines : [], Y = text(c.y?.name);
   const places = (Array.isArray(c.x?.places) ? c.x.places : []).filter(q => text(q?.name) && num(q?.at) != null);
+  if (chart?.shift) return null; // the dot stays at its place and the line moves (shiftMove)
   if (!dot || !Y || lines.length !== 1 || places.length < 2) return null;
   const ylo = text(c.y?.low) || 'LOW', yhi = text(c.y?.high) || 'HIGH', word = v => (v == null ? null : v < 0.3 ? ylo : v > 0.7 ? yhi : `half way between ${ylo} and ${yhi}`);
   const a = places[0], b = places.at(-1), la = word(levelAt(lines[0], +a.at)), lb = word(levelAt(lines[0], +b.at));
@@ -82,6 +83,7 @@ export function chartClaims(chart) {
     out.push({ kind: 'means', text: `On the chart, the line goes ${d0 === 'up' ? `up toward ${yhi}` : `down toward ${ylo}`} as ${X} goes from ${lo} toward ${hi}. The sentence "${cand.means}" says the same about the line as that does.` });
     [[cand.marks[0], 'low', lo, 0.05], [cand.marks[1], 'high', hi, 0.95]].forEach(([m, end, xw, u]) => out.push({ kind: 'mark', text: `On the chart, the label "${m}" is put at the ${end} end of ${X} (the end called ${xw}), where the line reads ${heightWord(lines[0], u, ylo, yhi)} on ${Y}. The label says what is the case at that end, so it fits that end.` }));
   }
+  const up = directionOf(lines[0]); if (c.shift && places[0] && (up === 'up' || up === 'down')) out.push({ kind: 'dot', text: `On the chart, the line moves to the ${c.shift.way}, so at ${text(places[0].name)} ${Y} goes ${(up === 'up') === (c.shift.way === 'right') ? `down, toward ${ylo}` : `up, toward ${yhi}`}.` });
   if (mv) out.push({ kind: 'dot', text: `On the chart, the dot (${mv.dot}) starts at ${mv.from}, where ${mv.Y} is ${mv.start}, and ends at ${mv.to}, where ${mv.Y} is ${mv.end}. What the shot shows last is the dot at ${mv.to}, with ${mv.Y} ${mv.end}.` });
   return out;
 }

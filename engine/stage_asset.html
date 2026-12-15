@@ -651,6 +651,10 @@ function curveOf(ln) {
   if (ln && ln.shape === 's-curve') { const m = clamp(+ln.mid || 0.4, 0.1, 0.9), g = u => u ** 2.7 / (u ** 2.7 + m ** 2.7); return u => g(u) / g(1); }
   return CURVES[ln && ln.shape] || CURVES.rise;
 }
+// #188: a line the script says moves right or left ("shift" in the plan's chart, set by code from the lines): g(q) is the line when its move is q done (0 to 1)
+function shiftedLine(C) { const ln = C.lines[0], w = C.shift.way === 'left' ? -1 : 1; if (ln.shape === 's-curve') { const [a, b] = w > 0 ? [0.22, 0.44] : [0.44, 0.22]; return q => curveOf({ shape: 's-curve', mid: lerp(a, b, q) }); } const f = curveOf(ln); return q => u => f(clamp(u - w * 0.2 * q)); }
+let CHART_LEVEL = null; // how high the dot stands on a chart of the oxygen held, in the frame being drawn: the ready haemoglobin below fills its seats from it
+window.READY_HELD = () => (CHART_LEVEL && CHART_LEVEL.sh === CUR.sh && CHART_LEVEL.lt === CUR.lt ? CHART_LEVEL.v : null);
 const CHART_PX = 38;
 // h.chart(x, y, w, hgt, k, o): this shot's declared chart on a card filling the box. k = seconds since it appeared: the axes with their
 // names and end marks first, then each line draws itself (o.lines: seconds since each line started; default k - 0.7, over 1.1 s).
@@ -677,6 +681,7 @@ function chart(x, y, w, hgt0, k, o = {}) {
   // nothing passed: the engine draws it all; only o.at passed: the axes and curve come in on their own timing, the dot where o.at says
   // #176: a simple chart (the plan's "simple": two marks and one sentence, made by code when the judge refused the animated one) is a still picture: the shot's own timing, line and dot are ignored
   const S = !!(C.simple && typeof C.simple === 'object'); if (S) o = { axes: [99, 99], lines: [99] };
+  else if (C.shift) { const au = autoChart({ ...C, x: { ...C.x, places: [C.x.places[0]] } }, k), t0 = (() => { try { return cueTime(CUR.sh, C.shift.word); } catch { return -1; } })(), ready = 3.3, kt = k - CUR.lt + (t0 >= 0 && t0 < CUR.sh.dur ? t0 : CUR.sh.dur * 0.55), st = Math.min(Math.max(ready, kt), Math.max(ready, k - CUR.lt + CUR.sh.dur - 2.4)); o = { ...au, moved: easeInOut(clamp((k - st) / 1.4)) }; } // the engine times a moving line itself, whatever the shot passes
   else if (o.axes == null && o.lines == null) o = o.at == null ? autoChart(C, k) : { ...autoChart(C, k), at: o.at, on: o.on, moved: +o.moved || 0 };
   const X = C.x || {}, Y = C.y || {}, L = (C.lines || []).slice(0, 3), P = (X.places || []).slice(0, 3), up = t => String(t || '').toUpperCase(), ink = pal('ink', '#1b1430'), paper = pal('paper', '#fff6e6'), hot = pal(C.dotColour, pal('hero', pal('accent', '#ffb020')));
   const cols = [L.length > 1 ? pal('strong', '#d4264b') : ink, ink, pal('other', '#7a4dff')], colOf = i => (L[i] && L[i].colour ? pal(L[i].colour, cols[i]) : cols[i]), A = ctx.globalAlpha, e = easeOut(k / 0.35), a = A * clamp(k / 0.2);
@@ -708,8 +713,9 @@ function chart(x, y, w, hgt0, k, o = {}) {
     // the places along the bottom, each with its tick; then one row: low end, what the axis is, high end
     part(aX, () => { sLine(x0, y0, lerp(x0, x1 + 8, eX), y0, 6, ink); tri(lerp(x0, x1 + 14, eX), y0, 0); for (const q of P) { const px = x0 + clamp(+q.at) * pw; sLine(px, y0 - 12, px, y0 + 12, 6, ink); put(up(q.name), px, y0 + 38, 'center'); }
     const yn = y + hgt - SB - NB - 42, xn = XL.length ? '' : up(X.name), xw = wide(xn), xc = x + w / 2 + (wide(up(X.low)) - wide(up(X.high))) / 2 - 16; put(up(X.low), x + 34, yn, 'left', 700); put(up(X.high), x + w - 34, yn, 'right', 700); if (XL.length) { let nt = XL[0], nz = CHART_PX; while (nz > 34 && text42(nt, nz, 800) > w - 150) nz -= 2; while (nt.includes(' ') && text42(nt, nz, 800) > w - 150) nt = nt.slice(0, nt.lastIndexOf(' ')); put(nt, x + w / 2 - 14, yn + 46, 'center', 800, ink, nz); tri(x + w / 2 - 14 + text42(nt, nz, 800) / 2 + 28, yn + 46, 0); } else { put(xn, xc, yn, 'center'); tri(xc + xw / 2 + 28, yn, 0); } });
-    const f = L.map(curveOf), at = (u, i = 0) => { const j = clamp(i, 0, Math.max(0, f.length - 1)), lo = Math.floor(j), hi = Math.min(f.length - 1, lo + 1); return pt(clamp(u), lerp(f[lo](clamp(u)), f[hi](clamp(u)), j - lo)); };
+    const sl = C.shift && !S && L.length === 1 ? shiftedLine(C) : null, f = sl ? [sl(o.moved || 0)] : L.map(curveOf), at = (u, i = 0) => { const j = clamp(i, 0, Math.max(0, f.length - 1)), lo = Math.floor(j), hi = Math.min(f.length - 1, lo + 1); return pt(clamp(u), lerp(f[lo](clamp(u)), f[hi](clamp(u)), j - lo)); };
     ctx.lineJoin = 'round';
+    if (sl && o.moved > 0) { const g = sl(0); ctx.save(); ctx.globalAlpha *= 0.45; ctx.setLineDash([4, 22]); ctx.lineCap = 'round'; ctx.strokeStyle = ink; ctx.lineWidth = 11; ctx.beginPath(); for (let j = 0; j <= 60; j++) { const [px, py] = pt(j / 60, g(j / 60)); if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.stroke(); ctx.restore(); }
     L.forEach((l, i) => { const kl = lineK(i), p = easeInOut(kl / 1.1); if (!(p > 0)) return; ctx.strokeStyle = colOf(i); ctx.lineWidth = 13; ctx.beginPath(); for (let j = 0; j <= 60; j++) { const [px, py] = at(p * j / 60, i); if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.stroke(); });
     let MARKS = null;
     if (S) { // two marks at the two ends of the line, each in a free place of the plot (never on the line, the other mark or the axes), with a short leader when it can be drawn clear of the line
@@ -749,6 +755,7 @@ function chart(x, y, w, hgt0, k, o = {}) {
     }
     let dot = null;
     if ((C.dot || P.length) && o.at != null && Number.isFinite(+o.at) && L.every((l, i) => lineK(i) >= 1.1)) { dot = at(+o.at, +o.on || 0); ctx.save(); ctx.setLineDash([3, 15]); ctx.strokeStyle = rgba(ink, 0.55); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(dot[0], y0); ctx.lineTo(dot[0], dot[1]); ctx.lineTo(x0, dot[1]); ctx.stroke(); ctx.restore(); sCircle(dot[0], dot[1], 36); ctx.fillStyle = rgba(hot, 0.35); ctx.fill(); sCircle(dot[0], dot[1], 22); sFillStroke(hot, 6, ink); }
+    if (C.dot && !S && L.length === 1 && /oxygen|saturation/i.test(Y.name || '') && /haemoglobin|hemoglobin/i.test(C.dot)) { const u0 = dot ? +o.at : P[0] ? clamp(+P[0].at) : null; if (u0 != null) CHART_LEVEL = { sh: CUR.sh, lt: CUR.lt, v: clamp(f[0](clamp(u0))) }; }
     const tf = ctx.getTransform(), box = { x0: tf.a * x + tf.e, x1: tf.a * (x + w) + tf.e, y0: tf.d * y + tf.f, y1: tf.d * (y + hgt) + tf.f };
     if (TRACK && IN_SHOT) (TRACK.charts = TRACK.charts || []).push({ ...box, alpha: a, dot: !!dot, ax, kl: L.map((l, i) => lineK(i)), drawn: L.map((l, i) => lineK(i) >= 0.55) });
     const s0 = at(0), d = dot || s0; return { x: d[0], y: d[1], box: { x0: x, x1: x + w, y0: y, y1: y + hgt }, at, marks: MARKS, u: dot ? +o.at : null, moved: dot ? o.moved || 0 : 0 };
@@ -756,7 +763,8 @@ function chart(x, y, w, hgt0, k, o = {}) {
 }
 // h.tag(text, x, y, to, k, o): a name tag: a paper pill sized to its words, centred on x, y (kept inside the picture), and a leader line
 // to the point "to" = [px, py] on its part (leave it out for a tag on nothing). k = seconds since it appeared. o: {colour: its dot and line}
-function tag(text, x, y, to, k, o = {}) {
+function tag(...a) { IN_TAG = true; try { return tag0(...a); } finally { IN_TAG = false; } }
+function tag0(text, x, y, to, k, o = {}) {
   k = k == null || !Number.isFinite(+k) ? 10 : +k; if (k < 0) return null; o = o && typeof o === 'object' ? o : {};
   const t = String(text).toUpperCase(), ink = pal('ink', '#1b1430'), col = pal(o.colour || o.color, pal('follow', pal('accent', '#27d3f5'))), A = ctx.globalAlpha;
   ctx.save(); ctx.font = kfont(44, 800); const tw = ctx.measureText(t).width, w = tw + 56, hh = 78, cx = clamp(+x, 60 + w / 2, W - 60 - w / 2), cy = clamp(+y, 330 + hh / 2, 1410 - hh / 2);
@@ -988,6 +996,7 @@ function placeAsset(id, x, y, s = 1, params = {}) {
   const at = (px, py) => [x + s * fl * px, y + s * py], xa = x + s * fl * u.x0, xb = x + s * fl * u.x1, out = { x, y, x0: Math.min(xa, xb), x1: Math.max(xa, xb), y0: y + s * u.y0, y1: y + s * u.y1 };
   if (dot) { const c = ct.inverse().transformPoint(new DOMPoint(dot.x, dot.y)), r = DOT_R / (Math.hypot(ct.a, ct.b) || 1); Object.assign(out, { x0: c.x - r, x1: c.x + r, y0: c.y - r, y1: c.y + r }); }
   if (got && typeof got === 'object') for (const [k, v] of Object.entries(got)) if (Array.isArray(v) && v.length === 2 && v.every(n => Number.isFinite(+n)) && !(k in out)) out[k] = at(+v[0], +v[1]);
+  if (got && got.filled > 0 && STRICT && IN_SHOT && !IN_ASSET) for (let n = 1; n <= 4; n++) if (got.filled >= n - 0.05 && out[`seat${n}`]) { const m = ctx.getTransform(), q = m.transformPoint(new DOMPoint(...out[`seat${n}`])); SEATS.push({ n, x: q.x, y: q.y, r: 45 * Math.abs(s) * Math.hypot(m.a, m.b) }); }
   if (tr) Object.defineProperty(out, '_track', { value: tr }); // hidden: h.label and h.measure tie a label to this placement (validateShot)
   return out;
 }
@@ -1046,6 +1055,14 @@ const NAN_CAUSES = 'look for an object read as an array (v[0] on {x, y}) or an a
 for (const k of ['translate', 'scale', 'rotate', 'transform', 'setTransform']) { const f0 = ctx[k]; ctx[k] = function (...a) {
   if (((STRICT && IN_SHOT && !IN_ASSET) || CHECK_ASSET) && a.some(n => typeof n !== 'object' && !Number.isFinite(+n))) throw new Error(`ctx.${k}(${a.map(n => (typeof n === 'number' ? String(n) : JSON.stringify(n) ?? String(n))).join(', ')}): a value is not a number (NaN or Infinity), so the canvas ignores this call and everything after it is drawn at the wrong place or size; ${NAN_CAUSES}`);
   return f0.apply(this, a); }; }
+// #188: the ready haemoglobin draws the oxygen in its seats; a shot's own ball, ring or mark on a filled seat shows it twice (a tag's end dot may stand there)
+let SEATS = [], IN_TAG = false;
+function offSeat(x, y) {
+  if (!(STRICT && IN_SHOT && BG_DONE) || IN_ASSET || IN_TAG || IN_CHART || !SEATS.length || !(ctx.globalAlpha > 0.05)) return; // h.ball (ink.js) goes through a Path2D, so it calls this itself
+  const q = ctx.getTransform().transformPoint(new DOMPoint(+x, +y)), hit = SEATS.find(p => Math.hypot(q.x - p.x, q.y - p.y) < p.r);
+  if (hit) throw new Error(`the shot draws its own circle on seat${hit.n} of the haemoglobin, which already shows its oxygen there, so the oxygen is seen twice: take out every ball, ring and mark on the seats; the param "seats" draws the oxygen, and its way in and out`);
+}
+for (const k of ['arc', 'ellipse']) { const f0 = ctx[k]; ctx[k] = function (x, y, ...a) { offSeat(x, y); return f0.call(this, x, y, ...a); }; }
 // a label placed at h.label(thing) or h.measure(a, b).mid belongs to those things: the point (on screen) and their placements
 function linkLabel(p, things) {
   if (!TRACK || !Number.isFinite(+p[0]) || !Number.isFinite(+p[1])) return; const q = ctx.getTransform().transformPoint(new DOMPoint(+p[0], +p[1]));
@@ -1320,7 +1337,7 @@ function render(t, opts = {}) {
   const z = opts.still || !(+TL.zoom > 0) || (TL.d3 && TL.d3.mode === 'lowpoly') ? 1 : 1 + +TL.zoom * lt / sh.dur;
   ctx.translate(W / 2, 960); ctx.scale(z, z); ctx.translate(-W / 2, -960);
   const fn = SHOTS[i];
-  SAVES = 0; BG_DONE = false; IN_SHOT = true; DEFER = PIXEL ? [] : null; DOTS = [];
+  SAVES = 0; BG_DONE = false; SEATS = []; IN_SHOT = true; DEFER = PIXEL ? [] : null; DOTS = [];
   // a crash must end the shot too: a stale IN_SHOT counted the next frame's black fill as the cover check's "solid rectangle over 100%"
   if (fn) { try { fn(ctx, lt, sh, HK, KIT); } catch (e) { DEFER = null; if (STRICT) { IN_SHOT = false; ctx.restore(); throw e; } } }
   IN_SHOT = false; const unbalanced = SAVES; ctx.restore(); flushDots();

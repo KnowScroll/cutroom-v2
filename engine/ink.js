@@ -51,7 +51,7 @@ function body(pts, fill, o) {
   const P = pts.map(p => [+p[0], +p[1]]), xs = P.map(p => p[0]), ys = P.map(p => p[1]);
   return solid(outline(P, opt(o).sharp), { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }, fill, opt(o));
 }
-function ball(x, y, r, fill, o) { o = opt(o); r = Math.max(0, r); const ry = Math.max(0, num(o.ry, r)); return solid(oval(x, y, r, ry, num(o.turn, 0)), { x0: x - r, x1: x + r, y0: y - ry, y1: y + ry }, fill, o); }
+function ball(x, y, r, fill, o) { o = opt(o); if (typeof offSeat === 'function') offSeat(x, y); r = Math.max(0, r); const ry = Math.max(0, num(o.ry, r)); return solid(oval(x, y, r, ry, num(o.turn, 0)), { x0: x - r, x1: x + r, y0: y - ry, y1: y + ry }, fill, o); }
 function slab(x, y, w, hh, fill, o) {
   o = { sharp: true, ...opt(o) }; w = Math.max(1, w); hh = Math.max(1, hh); const s = solid(box(x, y, w, hh, num(o.r, 28)), { x0: x, x1: x + w, y0: y, y1: y + hh }, fill, o);
   if (o.bolts) for (const [px, py] of [[x + 30, y + 30], [x + w - 30, y + 30], [x + 30, y + hh - 30], [x + w - 30, y + hh - 30]]) { ctx.fillStyle = mix(col(fill, 'hero'), ink(), 0.35); ctx.fill(oval(px, py, 10)); line(oval(px, py, 10), 4); }

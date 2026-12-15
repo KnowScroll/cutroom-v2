@@ -216,10 +216,19 @@ function repairCarry(p, { beats, lines, checks, labels, small }) {
 }
 
 // a chart's small slips: an unmarked end, a place off the axis or on top of another, one place too many
-export function repairCharts(p) {
+// #188: "more carbon dioxide shifts the line right": a line that moves is drawn by the engine (h.chart): the old line stays, the new one slides off it on the word,
+// and the dot stays at the first place and drops (or climbs) from one to the other. way and word come from the script's lines, never from the model
+const LINE_SHIFT = /\b(?:shift|move|slide|push)(?:s|es|ed|ing)?\b[^.]{0,20}\b(?:line|curve|graph)\b[^.]{0,20}\b(right|left)\b|\b(?:line|curve|graph)\b[^.]{0,25}\b(?:shift|move|slide|push)(?:s|es|ed|ing)?\b[^.]{0,20}\b(right|left)\b/i;
+export function chartShift(c, lines) {
+  const m = LINE_SHIFT.exec(lines.map(l => (typeof l === 'string' ? l : l?.text || '')).join(' ')), way = m && (m[1] || m[2]).toLowerCase();
+  if (!way || !Array.isArray(c.lines) || c.lines.length !== 1 || Array.isArray(c.lines[0]?.points) || !(c.x?.places || []).length) return null;
+  return { way, word: way };
+}
+export function repairCharts(p, lines = []) {
   const log = [];
   (shotsOf(p) || []).forEach((s, i) => {
     const c = s.chart; if (c == null) return; if (!obj(c)) { if (!c) delete s.chart; return; } if (!Object.keys(c).length) { delete s.chart; return; }
+    delete c.shift; const sh = chartShift(c, lines[i] || []); if (sh) { c.shift = sh; log.push(`shot ${i + 1}'s chart: its lines say the line moves ${sh.way}, so the engine draws it before and after`); }
     for (const [k, low, high] of [['x', 'LOW', 'HIGH'], ['y', 'NONE', 'ALL']]) if (obj(c[k]) && text(c[k].name)) for (const [end, word] of [['low', low], ['high', high]]) if (!text(c[k][end])) { c[k][end] = word; log.push(`shot ${i + 1}'s chart had no "${end}" end on "${k}", now "${word}"`); }
     if (obj(c.x) && Array.isArray(c.x.places)) {
       const kept = [], was = c.x.places.filter(q => text(q?.name) && Number.isFinite(+q.at));
@@ -287,7 +296,7 @@ function repairHandGraphs(p) {
 export function repairPlan(p, story, { journey = false, charts = false, view = false, labels = false, checks = {}, ink = false } = {}) {
   if (!shotsOf(p) || p.shots.length !== story.length) return [];
   const beats = beatsOf(story), lines = story.map(s => s.lines || []);
-  return [...repairForm(p), ...(ink ? repairKinds(p) : []), ...(journey || charts ? repairPalette(p) : []), ...(charts ? [...repairCharts(p), ...repairHandGraphs(p)] : []), ...(journey ? [...fillWay(p, story), ...repairJourney(p, beats)] : []), ...(view ? repairViews(p, beats) : []),
+  return [...repairForm(p), ...(ink ? repairKinds(p) : []), ...(journey || charts ? repairPalette(p) : []), ...(charts ? [...repairCharts(p, lines), ...repairHandGraphs(p)] : []), ...(journey ? [...fillWay(p, story), ...repairJourney(p, beats)] : []), ...(view ? repairViews(p, beats) : []),
     ...(journey || view ? repairCarry(p, { beats, lines, checks, labels, small: journey }) : []), ...(labels ? repairBoards(p, lines) : [])];
 }
 

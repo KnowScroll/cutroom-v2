@@ -68,15 +68,17 @@ const motion = p => (window.READY_HOLD ? 0 : num(p && p.t, 0));
 // seats 0 to 4 (a fraction: the next oxygen is on its way in); loose 0 tight and compact, 1 loose and open (the shape after the first oxygen)
 thing('haemoglobin', {
   cannot: ['carbon monoxide'], names: ['haemoglobin', 'hemoglobin', 'hb', 'haemoglobin molecule', 'hemoglobin molecule', 'haemoglobin carrier', 'hemoglobin carrier'], filler: ['molecule', 'protein'], w: 720, h: 700, animated: true,
-  description: 'Haemoglobin, drawn by the engine: four blue lobes in two colours, each with a round bite cut out of its outer edge (a seat) where one oxygen pair sits. Params: seats, loose. h.asset returns seat1, seat2, seat3, seat4 as [x, y] (the seats fill in that order: top right, bottom left, top left, bottom right), where an oxygen arrives.',
+  description: 'Haemoglobin, drawn by the engine: four blue lobes in two colours, each with a round bite cut out of its outer edge (a seat) where one oxygen pair sits. Params: seats, loose. h.asset returns seat1, seat2, seat3, seat4 as [x, y] (the seats fill in that order: top right, bottom left, top left, bottom right), where an oxygen arrives. It draws the oxygen in its seats itself, and its way in and out: never draw a ball, a ring or a mark on a seat. To load it move seats from 0 to 4; to release one move seats from 4 to 3 over a second and the oxygen flies off by itself. To send it to a place instead, set seats to 3 at once and move two small balls from that seat to the place.',
   params: [
-    { name: 'seats', type: 'number', description: 'how many of its four seats hold oxygen, 0 to 4 (2.5: the third is on its way in)' },
+    { name: 'seats', type: 'number', description: 'how many of its four seats hold oxygen, 0 to 4 (a fraction: the next one is on its way in or out, drawn outside its seat)' },
     { name: 'loose', type: 'number', description: 'how loose its shape is, 0 tight and compact (hard to fill), 1 loose and open (easy to fill); left out: 1 once any seat is filled, else 0. It says nothing of how hard it holds oxygen: only the shape' },
   ],
   states: [{ seats: 0, loose: 0 }, { seats: 2, loose: 1 }, { seats: 4, loose: 1 }],
   draw(p) {
-    const seats = fit(p.seats, 0, 0, 4), g = fit(p.loose, seats > 0.5 ? 1 : 0, 0, 1), t = motion(p);
-    const d = lerp(122, 150, g), R = lerp(160, 168, g), cup = lerp(52, 68, g), tilt = lerp(-0.13, 0.07, g), br = 1 + 0.01 * Math.sin(t * 2.2) * (0.5 + g);
+    const held = window.READY_HELD ? window.READY_HELD() : null; // #188: beside a chart of the oxygen held, the seats are what the chart's dot reads
+    const seats = held == null ? fit(p.seats, 0, 0, 4) : Math.floor(held * 4) + clamp(((held * 4) % 1 - 0.4) / 0.3), g = fit(p.loose, seats > 0.5 ? 1 : 0, 0, 1), t = motion(p);
+    // #188: the two shapes differ enough to be seen at any size (a quarter narrower, seats half closed and turned), or the story's "changes shape" shows nothing
+    const d = lerp(98, 156, g), R = lerp(150, 170, g), cup = lerp(46, 72, g), tilt = lerp(-0.5, 0.07, g), br = 1 + 0.01 * Math.sin(t * 2.2) * (0.5 + g);
     ctx.save(); ctx.scale(br, br);
     const L = [[1, -1, 0], [-1, 1, 1], [-1, -1, 2], [1, 1, 3]], lw = Math.max(LW, 0) ? LW + 3 : 0;
     const lobes = L.map(([sx, sy, k]) => {
@@ -93,9 +95,10 @@ thing('haemoglobin', {
         const lip = oval(q.mx, q.my, cup + 7); stroke(lip, 16, lw ? ink() : mix(q.col, ink(), 0.55));
       });
     }
-    for (const q of lobes) { const f = clamp(seats - q.k); if (f > 0.5) oxygen(q.mx, q.my, 0.94 * lerp(0.7, 1, (f - 0.5) * 2), q.a + Math.PI / 2); }
+    // #188: a part-filled seat shows its oxygen on the way, between open space and the seat, so `seats` going 4 to 3 is an oxygen leaving
+    for (const q of lobes) { const f = clamp(seats - q.k); if (!(f > 0)) continue; const away = (1 - f) * (1 - f) * 300; ctx.save(); ctx.globalAlpha *= clamp(f / 0.2); oxygen(q.mx + Math.cos(q.a) * away, q.my + Math.sin(q.a) * away, 0.94 * lerp(0.82, 1, g), q.a + Math.PI / 2); ctx.restore(); }
     ctx.restore();
-    return Object.fromEntries(lobes.map((q, i) => [`seat${i + 1}`, [q.mx * br, q.my * br]]));
+    return { filled: seats, ...Object.fromEntries(lobes.map((q, i) => [`seat${i + 1}`, [q.mx * br, q.my * br]])) };
   },
 });
 
