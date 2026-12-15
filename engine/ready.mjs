@@ -7,8 +7,13 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
-// the flat looks (soft) draw every thing to a radius that the shots scale from: say it in the description the shots read
-const radiusNote = (t, look) => look === 'soft' ? `${t.description} Its radius is ${t.radius || Math.max(t.w, t.h) / 2} px at scale 1: a shot draws it with radius R using scale R / ${t.radius || Math.max(t.w, t.h) / 2}.` : t.description;
+// the flat looks (soft) draw every thing so that half the longest side of what is drawn is 272 px at scale 1 (the template's rule: a shot draws
+// it with radius R using scale R / 272): its box and its drawing are scaled by the thing's `fit`, and the description says what is where
+const softSize = t => { const k = t.fit || 1; return { w: Math.round(t.w * k), h: Math.round(t.h * k), k }; };
+const describe = (t, look) => {
+  const k = look === 'soft' ? softSize(t).k : 1, d = t.description.replace(/@(\w)/g, (m, c) => String(Math.round({ R: 150, G: 480 }[c] * k)));
+  return look === 'soft' ? `${d} Its radius is 272 px at scale 1: a shot draws it with radius R using scale R / 272.` : d;
+};
 let LIB = null;
 export function library() {
   if (LIB) return LIB;
@@ -28,7 +33,7 @@ export function applyReady(plan, log = () => {}, only = null, look = 'ink') {
     if (!id || (only && only.things?.[a.id] !== id)) continue;
     const t = lib.THINGS[id], was = a.w;
     oldW[a.id] = was;
-    Object.assign(a, { ready: id, description: radiusNote(t, look), w: t.w, h: t.h, animated: t.animated, params: t.params.map(p => ({ ...p })), states: t.states.map(s => ({ ...s })), code: lib.assetCode(id, a.id) });
+    Object.assign(a, { ready: id, description: describe(t, look), ...(look === 'soft' ? { w: softSize(t).w, h: softSize(t).h } : { w: t.w, h: t.h }), animated: t.animated, params: t.params.map(p => ({ ...p })), states: t.states.map(s => ({ ...s })), code: lib.assetCode(id, a.id) });
     delete a.poses; delete a.look3d; ids[a.id] = id;
     log(`asset ${a.id}: ready drawing "${id}", no model call; its params are ${t.params.map(p => p.name).join(', ')}`);
   }
@@ -37,7 +42,7 @@ export function applyReady(plan, log = () => {}, only = null, look = 'ink') {
   // is never told about them
   for (const [i, s] of (plan.shots || []).entries()) if (Array.isArray(s.carry)) s.carry = s.carry.filter(c => {
     const id = ids[c?.thing]; if (!id) return true;
-    const was = oldW[c.thing], now = library().THINGS[id].w;
+    const was = oldW[c.thing], now = plan.assets.find(x => x.id === c.thing)?.w;
     if (was > 0 && Math.abs(now - was) / was > 0.1) { log(`shot ${i + 1}: the carry of ${c.thing} is dropped, the ready drawing is ${now} wide and the plan's was ${was}`); return false; }
     return true;
   });
@@ -46,7 +51,9 @@ export function applyReady(plan, log = () => {}, only = null, look = 'ink') {
     const known = new Set(library().THINGS[id].params.map(p => p.name)); c.look = Object.fromEntries(Object.entries(c.look).filter(([k]) => known.has(k)));
   }
   for (const b of plan.style?.backgrounds || []) {
-    const id = lib.matchPlace(b, look); if (!id || (only && only.places?.[b.name] !== id)) continue;
+    const why = {}, id = lib.matchPlace(b, look, why);
+    if (why.blocked) log(`background ${b.name}: not a ready place, it names "${why.blocked.word.replace(/\*$/, '')}", which the ${why.blocked.place} place cannot show; the model draws it`);
+    if (!id || (only && only.places?.[b.name] !== id)) continue;
     places[b.name] = id; log(`background ${b.name}: ready place "${id}" replaces the kit's drawing of it`);
   }
   plan.ready = Object.keys(ids).length || Object.keys(places).length ? { places, things: ids, look } : null;

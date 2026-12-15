@@ -11,6 +11,8 @@
 (() => {
 const T2 = Math.PI * 2, mod = (a, n) => ((a % n) + n) % n;
 const num = (v, d) => (v == null || !Number.isFinite(+v) ? d : +v), fit = (v, d, lo, hi) => Math.max(lo, Math.min(hi, num(v, d)));
+// a value that goes round: past either end it comes back in at the other (a longitude, a phase)
+const wrapTo = (v, d, lo, hi) => lo + mod(num(v, d) - lo, hi - lo);
 
 // ---------- matching a name: in code, never by asking the model ----------
 // An asset id or a background name is split into words. A few filler words may stand around the name ("the", "human", "molecule"); anything
@@ -242,28 +244,30 @@ const starColour = t => {
   for (let i = 1; i < S.length; i++) if (t <= S[i][0]) return mix(S[i - 1][1], S[i][1], (t - S[i - 1][0]) / (S[i][0] - S[i - 1][0]));
   return S[S.length - 1][1];
 };
+// the heat a star's id gives it when no temp is passed: red giants red, white dwarfs white, blue stars blue
+const starTemp = id => { const w = words(id); return w.includes('blue') ? 1 : w.includes('white') ? 0.72 : w.includes('red') ? 0.1 : 0.5; };
 const glowingBall = (r, col, t, corona, warm) => {
   // lit all over, its own light: a near-white core going to its colour at the rim, a clear glow, no highlight
   const core = mix(col, '#fffdf0', 0.92), mid = mix(col, warm || '#ffffff', warm ? 0.8 : 0.5), br = 1 + 0.08 * Math.sin(t * 2.1);
   glowDisc(r * (1 + 0.3 * corona), mix(col, warm || '#ffffff', 0.3), br * (1.2 + 0.8 * corona));
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, core); g.addColorStop(0.62, mid); g.addColorStop(1, col);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, core); g.addColorStop(0.7, mid); g.addColorStop(1, mix(mid, col, 0.4)); // the rim is hardly darker than the middle: no outline look
   const d = discPath(r); ctx.fillStyle = g; ctx.fill(d); if (LW > 0) stroke(d, LW, ink());
 };
 
 thing('earth', {
-  cannot: ['hurricane*', 'volcano*', 'core', 'crust', 'layers', 'cutaway', 'cross section', 'cities', 'map'], names: ['earth', 'planet earth', 'earth globe', 'the earth', 'earth planet'], filler: ['planet'], w: 800, h: 800, radius: 272, animated: true,
+  cannot: ['hurricane*', 'volcano*', 'core', 'crust', 'layers', 'cutaway', 'cross section', 'cities', 'map', 'bulg*', 'molten', 'frozen', 'mantle'], names: ['earth', 'planet earth', 'earth globe', 'the earth', 'earth planet'], filler: ['planet'], w: 800, h: 800, radius: 272, animated: true,
   description: 'The Earth, drawn by the engine from the real map: blue oceans, green and tan land, white polar caps and a few clouds, a thin blue air layer, a dark night side. Params: light, night, tilt, lon, axis, air.',
   params: [
-    { name: 'light', type: 'number', description: 'where the sunlight comes from, in degrees on the frame: 0 from the right (default), 90 from above, 180 from the left, -90 from below' },
+    { name: 'light', type: 'number', description: 'where the sunlight comes from, in degrees on the frame: 0 from the right (default), 90 from above, 180 from the left, -90 from below. With tilt 23.4: light 0 is a summer solstice in the north (the north pole leans toward the Sun), 180 a winter solstice, and -23.4 an equinox (the day and night line runs through both poles)' },
     { name: 'night', type: 'number', description: 'how dark the side away from the Sun is, 0 none to 1 black (default 0.7)' },
     { name: 'tilt', type: 'number', description: "how far the Earth's axis leans to the right, in degrees (default 0: upright; 23.4 is the real lean). The light does not turn with it" },
-    { name: 'lon', type: 'number', description: 'the longitude facing you, -180 to 180 (default 20: Africa and Europe; -75 the Americas, 105 Asia and Australia)' },
+    { name: 'lon', type: 'number', description: 'the longitude facing you, -180 to 180, going round past its ends (default 20: Africa and Europe; -75 the Americas, 105 Asia and Australia)' },
     { name: 'axis', type: 'number', description: '1 draws the spin axis as a line through the poles, 0 does not (default 0)' },
     { name: 'air', type: 'number', description: 'how thick the glowing air layer is, 0 none to 1 thick (default 0.4; more for a greenhouse story)' },
   ],
   states: [{ light: 0, night: 0.7, tilt: 0, lon: 20, axis: 0, air: 0.4 }, { light: 180, night: 0.7, tilt: 23.4, lon: -75, axis: 1, air: 0.4 }, { light: 90, night: 0.5, tilt: 0, lon: 105, axis: 0, air: 1 }],
   draw(p) {
-    const light = fit(p.light, 0, -360, 360), night = fit(p.night, 0.7, 0, 1), tilt = fit(p.tilt, 0, -90, 90), lon = fit(p.lon, 20, -180, 180), axis = fit(p.axis, 0, 0, 1), air = fit(p.air, 0.4, 0, 1), t = motion(p), R = 272;
+    const light = fit(p.light, 0, -360, 360), night = fit(p.night, 0.7, 0, 1), tilt = fit(p.tilt, 0, -90, 90), lon = wrapTo(p.lon, 20, -180, 180), axis = fit(p.axis, 0, 0, 1), air = fit(p.air, 0.4, 0, 1), t = motion(p), R = 272;
     const sea = soft() ? '#3a86e0' : C('water', mix('#2f7fe8', paper(), 0.1)), land = soft() ? '#5ccf7a' : C('land', '#58b368'); // the Earth's own colours, whatever tag colour the plan gave it
     ctx.save(); ctx.rotate(tilt * D2R);
     const gl = ctx.createRadialGradient(0, 0, R * 0.96, 0, 0, R * 1.3); const ac = mix(sea, '#aee4ff', 0.5); gl.addColorStop(0, rgba(ac, 0.5 * air)); gl.addColorStop(1, rgba(ac, 0));
@@ -282,10 +286,10 @@ thing('earth', {
 thing('moon', {
   cannot: ['eclipse*', 'crater close*', 'astronaut*', 'landing', 'flag', 'rover'], names: ['moon', 'the moon', 'lunar', 'luna', 'earths moon', 'earth moon'], filler: ['full', 'lunar'], w: 800, h: 800, radius: 272, animated: true,
   description: 'The Moon, drawn by the engine: a grey ball with dark maria and craters and a night side. Param: phase.',
-  params: [{ name: 'phase', type: 'number', description: 'how lit it is as seen from the Earth: 0 new (dark), 0.25 first quarter (right half lit), 0.5 full, 0.75 last quarter (left half lit), 1 new again (default 0.4)' }],
+  params: [{ name: 'phase', type: 'number', description: 'how lit it is as seen from the Earth: 0 new (dark), 0.25 first quarter (right half lit), 0.5 full, 0.75 last quarter (left half lit), 1 new again (default 0.25; 1 is new again, and a value past 1 goes round again)' }],
   states: [{ phase: 0.1 }, { phase: 0.25 }, { phase: 0.5 }, { phase: 0.75 }],
   draw(p) {
-    const ph = fit(p.phase, 0.4, 0, 1) * T2, R = 272, base = soft() ? mix(tagc('moon', '#c9c4d6'), '#ffffff', 0.2) : C('moon', '#cfcac2'), dark = mix(base, soft() ? '#2a2060' : ink(), 0.3);
+    const ph = wrapTo(p.phase, 0.25, 0, 1) * T2, R = 272, base = soft() ? mix(tagc('moon', '#c9c4d6'), '#ffffff', 0.2) : C('moon', '#cfcac2'), dark = mix(base, soft() ? '#2a2060' : ink(), 0.3);
     ctx.save();
     const mares = [[-30, 24, 24, dark, 0.8], [8, 28, 18, dark, 0.8], [-8, -2, 16, dark, 0.7], [24, 4, 14, dark, 0.7], [-52, -14, 20, dark, 0.7], [18, -34, 12, dark, 0.6], [-22, -38, 9, dark, 0.55], [46, 34, 9, dark, 0.5], [-4, 48, 10, dark, 0.5]];
     planet({ x: 0, y: 0, r: R, lon0: 0, lat0: 0 }, { base, spots: mares, soft: 3, light: [Math.sin(ph), 0, -Math.cos(ph)], night: soft() ? 0.78 : 0.7, atmo: null });
@@ -295,36 +299,33 @@ thing('moon', {
 });
 
 thing('sun', {
-  cannot: ['eclipse*', 'sunrise*', 'sunset*', 'sunspot*', 'flare*', 'prominence*', 'layers'], names: ['sun', 'the sun', 'our sun'], filler: [], w: 800, h: 800, radius: 272, animated: true,
+  cannot: ['eclipse*', 'sunrise*', 'sunset*', 'sunspot*', 'flare*', 'prominence*', 'layers', 'giant', 'dwarf', 'swell*', 'swollen', 'collaps*', 'dying', 'cut open'], names: ['sun', 'the sun', 'our sun'], filler: [], w: 800, h: 800, radius: 272, animated: true,
   description: 'The Sun, drawn by the engine: a bright yellow-white disc lit all over, with a hot core and a wide glow. Param: corona.',
   params: [{ name: 'corona', type: 'number', description: 'how far its glow reaches, 0 close to 1 wide (default 0.5)' }], states: [{ corona: 0 }, { corona: 0.5 }, { corona: 1 }],
   draw(p) { glowingBall(272, mix(soft() ? tagc('sun', '#ffcf40') : C('follow', '#ffcf40'), '#ffc83a', 0.6), motion(p), fit(p.corona, 0.5, 0, 1), '#fff2a8'); return {}; },
 });
 
 thing('star', {
-  cannot: ['supernova*', 'nebula*', 'explod*', 'binary', 'cluster*', 'constellation*', 'galaxy', 'galaxies', 'orbiting'], names: ['star', 'a star', 'the star', 'distant star', 'red giant', 'white dwarf', 'blue star', 'red dwarf'], filler: ['distant', 'bright'], w: 800, h: 800, radius: 272, animated: true,
-  description: 'A star, drawn by the engine: a glowing disc lit all over with a hotter core. Its colour follows its heat, from cool red through yellow and white to hot blue. Params: temp, size.',
-  params: [
-    { name: 'temp', type: 'number', description: 'how hot, 0 cool and red, 0.25 orange, 0.5 yellow (the Sun), 0.7 white, 1 hot and blue (default 0.5)' },
-    { name: 'size', type: 'number', description: 'how big, 0.15 a dwarf to 1 a giant, as a share of its full size (default 0.6; the Sun is about 0.4)' },
-  ],
-  states: [{ temp: 0.1, size: 1 }, { temp: 0.5, size: 0.4 }, { temp: 1, size: 0.6 }, { temp: 0.8, size: 0.15 }],
-  draw(p) { glowingBall(272 * fit(p.size, 0.6, 0.15, 1), starColour(fit(p.temp, 0.5, 0, 1)), motion(p), 0.4); return {}; },
+  cannot: ['supernova*', 'nebula*', 'explod*', 'binary', 'cluster*', 'constellation*', 'galaxy', 'galaxies', 'orbiting', 'neutron', 'pulsar*', 'cloud*', 'collaps*', 'black hole', 'pointed'], names: ['star', 'a star', 'the star', 'distant star', 'red giant', 'white dwarf', 'blue star', 'red dwarf', 'blue giant', 'red supergiant'], filler: ['distant', 'bright'], w: 800, h: 800, radius: 272, animated: true,
+  description: 'A star, drawn by the engine: a glowing disc lit all over with a hotter core, always the same size (the shot makes it big or small with its scale). Its colour follows its heat, from cool red through yellow and white to hot blue. Param: temp.',
+  params: [{ name: 'temp', type: 'number', description: "how hot, 0 cool and red, 0.25 orange, 0.5 yellow (the Sun), 0.7 white, 1 hot and blue; left out, its id decides: red (red_giant, red_dwarf) 0.1, white (white_dwarf) 0.72, blue (blue_star) 1, else 0.5" }],
+  states: [{ temp: 0.1 }, { temp: 0.5 }, { temp: 0.72 }, { temp: 1 }],
+  draw(p) { glowingBall(272, starColour(fit(p.temp, starTemp(ASSET), 0, 1)), motion(p), 0.4); return {}; },
 });
 
 thing('black_hole', {
-  cannot: ['jet*', 'wormhole*', 'merg*', 'collid*', 'galaxy', 'two black holes'], names: ['black hole', 'the black hole', 'blackhole', 'black hole disc'], filler: ['supermassive', 'stellar'], w: 1000, h: 820, animated: true,
-  description: 'A black hole, drawn by the engine: a black disc, a thin bright ring around it and a wide disc of glowing gas that bends over its top and bottom. Params: tilt, gas.',
+  cannot: ['jet*', 'wormhole*', 'merg*', 'collid*', 'galaxy', 'two black holes'], names: ['black hole', 'the black hole', 'blackhole', 'black hole disc'], filler: ['supermassive', 'stellar'], w: 1000, h: 1000, animated: true,
+  description: 'A black hole, drawn by the engine: a black disc (radius @R at scale 1), a thin bright ring around it and a wide disc of glowing gas that reaches @G from the centre. Params: tilt, gas.',
   params: [
     { name: 'tilt', type: 'number', description: 'how edge-on the gas disc is seen, 0 face-on (a ring) to 85 nearly edge-on (default 70)' },
     { name: 'gas', type: 'number', description: 'how much gas glows, 0 almost none to 1 a bright disc (default 1)' },
   ],
-  states: [{ tilt: 70, gas: 1 }, { tilt: 15, gas: 1 }, { tilt: 70, gas: 0.2 }],
+  states: [{ tilt: 70, gas: 1 }, { tilt: 15, gas: 1 }, { tilt: 0, gas: 1 }, { tilt: 70, gas: 0.2 }],
   draw(p) {
     const tilt = fit(p.tilt, 70, 0, 85), t = motion(p), gas = fit(p.gas, 1, 0, 1) * (1 + 0.04 * Math.sin(t * 1.7)), R = 150, s = Math.max(0.12, Math.cos(tilt * D2R)), hot = mix(soft() ? tagc('black_hole', '#ff9a3c') : C('follow', '#ff9a3c'), '#ffffff', 0.35), warm = mix(hot, '#ff4b2e', 0.55);
     const band = (a, b, e = s) => { const q = new Path2D(); q.ellipse(0, 0, b, b * e, 0, 0, T2); q.moveTo(a, 0); q.ellipse(0, 0, a, a * e, 0, 0, T2, true); return q; };
     const fillBand = (half, a, b, e, k) => {
-      ctx.save(); ctx.beginPath(); ctx.rect(-600, half < 0 ? -400 : 0, 1200, 400); ctx.clip();
+      ctx.save(); ctx.beginPath(); ctx.rect(-600, half < 0 ? -500 : 0, 1200, 500); ctx.clip();
       const g = ctx.createRadialGradient(0, 0, a, 0, 0, b); g.addColorStop(0, rgba(mix(hot, '#ffffff', 0.6), k)); g.addColorStop(0.2, rgba(hot, k)); g.addColorStop(0.55, rgba(warm, 0.55 * k)); g.addColorStop(1, rgba(warm, 0));
       ctx.fillStyle = g; ctx.save(); ctx.scale(1, e); ctx.fill(band(a, b, 1)); ctx.restore(); ctx.restore();
     };
@@ -416,6 +417,7 @@ place('tissue', {
 // ---------- space and sea ----------
 // calm deep space: a dark gradient, a faint haze behind the middle and small stars that twinkle; no planet, no moon, nothing big
 place('space', {
+  cannot: ['room', 'rooms', 'station', 'ship', 'spaceship', 'shuttle', 'cockpit', 'office', 'lab', 'laboratory', 'bedroom', 'classroom', 'window', 'interior', 'inside', 'indoor*', 'house', 'telescope'],
   skip: ['soft'], // the kurzgesagt template defines its own space backgrounds, which the model already draws well: not replaced there
   names: ['space', 'outer space', 'star field', 'starfield', 'deep space', 'night sky', 'space close', 'cosmos'], filler: [],
   draw(lt) {
@@ -436,6 +438,7 @@ place('space', {
 });
 // a sea seen across to the horizon, with a beach in front: the sea's level is the place's own, a shot that needs a level draws h.water
 place('sea', {
+  cannot: ['underwater', 'under water', 'beneath', 'seabed', 'sea floor', 'seafloor', 'sea wall', 'seawall', 'deep sea', 'submarine', 'aquarium', 'pool', 'harbour wall', 'cliff*', 'lighthouse', 'ship', 'boat'],
   names: ['sea', 'ocean', 'shore', 'seashore', 'sea shore', 'coast', 'coastline', 'beach', 'seaside', 'sea and shore'], filler: [],
   draw(lt) {
     const d = soft(), water = d ? mix(pal('tag_sea', '#2f7fe8'), pal('bg', '#0b072e'), 0.25) : C('water', '#35b6e8'), sky0 = d ? mix(pal('bg', '#0b072e'), '#ffffff', 0.05) : mix(water, paper(), 0.78), sky1 = d ? mix(pal('bg', '#0b072e'), '#6a2a7a', 0.35) : mix(water, paper(), 0.92);
@@ -456,6 +459,11 @@ place('sea', {
   },
 });
 
+// the soft look draws each thing at this scale (and its box too), so that half the longest side of what the stage measures of it is 272 px at
+// scale 1 (the kurzgesagt rule: a shot draws a thing of radius R at scale R / 272). The stage's own box measure gave these numbers (a test checks them)
+const FIT = { haemoglobin: 0.962, oxygen: 3.17, carbon_dioxide: 2.628, water: 2.364, red_blood_cell: 0.774, lungs: 0.63, heart: 0.704, muscle_cell: 0.633, earth: 0.993, moon: 1, sun: 0.834, star: 0.872, black_hole: 0.806 };
+for (const id in FIT) THINGS[id].fit = FIT[id];
+
 // ---------- the library's own API for the engine and the stage ----------
 const API = {
   THINGS, PLACES,
@@ -469,10 +477,15 @@ const API = {
     }
     return null;
   },
-  matchPlace(b, look) {
+  // the place a background belongs to, by its name; its description may still send it back to the model (an underwater ocean, a sea wall,
+  // a room called space): why.blocked is then {place, word}
+  matchPlace(b, look, why) {
     if (!b || b.plain) return null;
     const w = words(b.name);
-    for (const t of Object.values(PLACES)) if (!(t.skip || []).includes(look) && said(w, t.names, PLACE_FILLER)) return t.id;
+    for (const t of Object.values(PLACES)) if (!(t.skip || []).includes(look) && said(w, t.names, PLACE_FILLER)) {
+      const word = cannotShow({ id: b.name, description: b.description }, t.cannot); if (word) { if (why) why.blocked = { place: t.id, word }; return null; }
+      return t.id;
+    }
     return null;
   },
 };
@@ -493,7 +506,9 @@ window.useReady = spec => {
       const own = t.params.map(q => q.name), bad = Object.keys(p).filter(k => !own.includes(k) && !STAGE_PARAMS.includes(k));
       if (bad.length) throw new Error(`the ready drawing "${id}" has no param ${bad.map(k => `"${k}"`).join(', ')}; its params are: ${own.join(', ')}`);
     }
-    withLine(p); ASSET = asset || null; ctx.save(); try { return t.draw(p) || {}; } finally { ctx.restore(); ASSET = null; }
+    // in the soft look every thing is drawn so that half the longest side of what is drawn is 272 px at scale 1 (the template's R / 272 rule)
+    const k = soft() && t.fit ? t.fit : 1;
+    withLine(p); ASSET = asset || null; ctx.save(); try { if (k !== 1) ctx.scale(k, k); const got = t.draw(p) || {}; return k === 1 ? got : Object.fromEntries(Object.entries(got).map(([n, v]) => [n, Array.isArray(v) && v.length === 2 ? [v[0] * k, v[1] * k] : v])); } finally { ctx.restore(); ASSET = null; }
   };
   // a matched place replaces that place of the kit's background and nothing else the kit draws
   window.readyKit = kit => {

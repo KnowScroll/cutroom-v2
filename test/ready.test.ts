@@ -94,6 +94,53 @@ await test('names match in code: the id only, and a word the drawing cannot show
   assert.equal(blocked('moon', 'a Moon pulling on the Earth sea'), 'moon');
   assert.equal(blocked('star', 'a star that explodes'), 'explod*');
   assert.equal(blocked('black_hole', 'two black holes in orbit'), 'two black holes');
+  // a thing whose story needs it to change goes to the model
+  for (const d of [
+    'a swollen sun',
+    'the Sun swells into a red giant',
+    'a dying sun',
+    'the sun cut open',
+    'a collapsing sun',
+    'a giant sun',
+    'a dwarf sun',
+  ])
+    assert.equal(thing('sun', d), null, d);
+  for (const d of ['the sun glows with a hot core', 'a flat disc of light'])
+    assert.equal(thing('sun', d), 'sun', d);
+  for (const d of [
+    'the oceans bulge toward the Moon',
+    'molten rock',
+    'a frozen Earth',
+    'the mantle',
+  ])
+    assert.equal(thing('earth', d), null, d);
+  assert.equal(
+    thing('earth', 'a flat blue ball with a core of heat'),
+    null,
+    'core is blocked on Earth, flat is not',
+  );
+  assert.equal(thing('earth', 'a flat map'), null);
+  for (const d of [
+    'a neutron star',
+    'a pulsar',
+    'inside a cloud',
+    'it collapses',
+    'next to a black hole',
+    'a pointed star',
+  ])
+    assert.equal(thing('star', d), null, d);
+  for (const id of ['red_giant', 'white_dwarf', 'blue_star'])
+    assert.equal(thing(id, 'a hot glowing ball'), 'star', id);
+  // a place reads its description too: an underwater ocean, a sea wall, a room called space
+  const placeOf = (name: string, description: string) => {
+    const why: { blocked?: { place: string; word: string } } = {};
+    return lib.matchPlace({ name, description }, 'ink', why) ?? why.blocked?.word;
+  };
+  assert.equal(placeOf('sea', 'a calm sea with a sandy shore'), 'sea');
+  assert.equal(placeOf('sea', 'an underwater ocean with fish'), 'underwater');
+  assert.equal(placeOf('ocean', 'the sea wall of a harbour'), 'sea wall');
+  assert.equal(placeOf('space', 'a room on a space station'), 'room');
+  assert.equal(placeOf('space', 'deep space with a few stars'), 'space');
   // from the review of the first slice: left and single lung, a crescent red cell, smooth and heart muscle cells; "above the diaphragm" is fine
   assert.equal(blocked('lungs', 'the left lung'), 'left lung');
   assert.equal(blocked('lungs', 'a single lung'), 'single lung');
@@ -186,7 +233,7 @@ await test("a match takes the library params, states and box; the shots hear not
   assert.equal(lib.matchPlace({ name: 'space' }, 'ink'), 'space');
   assert.equal(lib.matchPlace({ name: 'sea' }, 'soft'), 'sea');
   assert.match(String(flatPlan.assets?.[0]?.description), /radius is 272 px at scale 1.*R \/ 272/);
-  assert.match(String(flatPlan.assets?.[1]?.description), /radius is 390 px/);
+  assert.match(String(flatPlan.assets?.[1]?.description), /radius is 272 px/);
   assert.match(String(flatPlan.assets?.[0]?.code), /h\.ready\("earth", p, "the_earth"\)/);
   // a carried thing whose width would change by more than 10% loses its carry; 5% keeps it
   const wide = (w: number): ReadyPlan => ({
@@ -291,12 +338,26 @@ const flat = await openStage();
 await flat.page.evaluate(
   `window.useReady({ look: 'soft', places: { space: 'space', sea: 'sea' } })`,
 );
+const softPlan: ReadyPlan = {
+  assets: [
+    ...Object.keys(lib.THINGS).map((id) => ({
+      id: id === 'water' ? 'water_molecule' : id,
+      kind: 'prop',
+    })),
+    ...['red_giant', 'white_dwarf', 'blue_star'].map((id) => ({ id, kind: 'prop' })),
+  ],
+};
+const softSpec = applyReady(softPlan, () => {}, null, 'soft');
+await flat.page.evaluate(`window.useReady(${JSON.stringify(softSpec)})`);
+const sizeOf = (a: { w?: unknown; h?: unknown; code?: unknown; id: string }) => ({ id: a.id, w: a.w, h: a.h, code: a.code, poses: null }); // prettier-ignore
 await test('the soft look (no outline, the kit palette): every thing draws in every state inside its box, and its places fill the frame', async () => {
-  for (const [id, t] of Object.entries(lib.THINGS)) {
+  for (const a of softPlan.assets ?? []) {
+    const id = String(softSpec?.things[a.id]);
+    const t = lib.THINGS[id];
     const r = (await flat.page.evaluate(
-      `window.validateAsset(${JSON.stringify(library().assetCode(id, id))}, ${JSON.stringify({ id, w: t.w, h: t.h, states: t.states })}, ${JSON.stringify(softKit)}, { assetText: 'none' })`,
+      `window.validateAsset(${JSON.stringify(a.code)}, ${JSON.stringify({ id: a.id, w: a.w, h: a.h, states: t?.states })}, ${JSON.stringify(softKit)}, { assetText: 'none' })`,
     )) as Verdict;
-    assert.deepEqual(r.errors, [], id);
+    assert.deepEqual(r.errors, [], a.id);
   }
   await flat.page.evaluate(
     `window.validateKit(${JSON.stringify(softKit)}, { palette: ${JSON.stringify(KURZ)}, backgrounds: [] }, {})`,
@@ -307,6 +368,42 @@ await test('the soft look (no outline, the kit palette): every thing draws in ev
     );
     assert.equal(black, 0, name);
   }
+});
+
+await test('the soft look: a shot that asks for R 250 gets 250, by the description or by the template R / 272', async () => {
+  const tl = { W: 1080, H: 1920, fps: 30, total: 5, pixel: 0, captions: 'phrases', ready: softSpec, kit: softKit, assets: (softPlan.assets ?? []).map(sizeOf), shots: [{ start: 0, dur: 5, lines: [], background: 'space', code: 'function draw(ctx,lt,sh,h,kit){}' }] }; // prettier-ignore
+  await flat.page.evaluate(`window.setup(${JSON.stringify(tl)})`);
+  for (const a of softPlan.assets ?? []) {
+    assert.match(String(a.description), /radius is 272 px at scale 1.*R \/ 272/, a.id);
+    const b = (await flat.page.evaluate(
+      `(() => { const q = HK.asset(${JSON.stringify(a.id)}, 540, 1000, 250 / 272, {}); return [q.x0, q.x1, q.y0, q.y1]; })()`,
+    )) as number[];
+    const r = Math.max((b[1] ?? 0) - (b[0] ?? 0), (b[3] ?? 0) - (b[2] ?? 0)) / 2;
+    assert.ok(Math.abs(r - 250) < 10, `${a.id}: R 250 draws ${String(Math.round(r))}`);
+  }
+});
+
+await test("a star's heat follows its id, and a longitude or a phase goes round", async () => {
+  const px = (id: string, who: string, p: string) =>
+    flat.page.evaluate(
+      `(() => { ctx.reset(); ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, 1080, 1920); ctx.save(); ctx.translate(540, 960); HK.ready(${JSON.stringify(id)}, ${p}, ${JSON.stringify(who)}); ctx.restore(); const d = ctx.getImageData(540 + 150, 960, 1, 1).data; return [d[0], d[1], d[2]]; })()`,
+    ) as Promise<number[]>;
+  const [rr = 0, , rb = 0] = await px('star', 'red_giant', '{ t: 0 }');
+  const [br = 0, , bb = 0] = await px('star', 'blue_star', '{ t: 0 }');
+  const [wr = 0, , wb = 0] = await px('star', 'white_dwarf', '{ t: 0 }');
+  assert.ok(rr > rb + 60, 'a red giant is red');
+  assert.ok(bb > br + 20, 'a blue star is blue');
+  assert.ok(Math.abs(wr - wb) < 40 && wr > 200, 'a white dwarf is white');
+  const hash = (id: string, p: string) =>
+    flat.page.evaluate(
+      `(() => { ctx.reset(); ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, 1080, 1920); ctx.save(); ctx.translate(540, 960); HK.ready(${JSON.stringify(id)}, ${p}); ctx.restore(); const d = ctx.getImageData(240, 660, 600, 600).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0; return h; })()`,
+    ) as Promise<number>;
+  assert.equal(
+    await hash('earth', '{ lon: 200, t: 0 }'),
+    await hash('earth', '{ lon: -160, t: 0 }'),
+  );
+  assert.equal(await hash('moon', '{ phase: 1.25 }'), await hash('moon', '{ phase: 0.25 }'));
+  assert.notEqual(await hash('moon', '{ phase: 0.5 }'), await hash('moon', '{ phase: 0.25 }'));
 });
 await flat.close();
 
