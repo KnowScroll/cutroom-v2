@@ -177,7 +177,7 @@ thing('lungs', {
 
 // ---------- heart ----------
 thing('heart', {
-  cannot: ['valve*','chamber*','cut','cuts','cutting','inside'], names: ['heart', 'human heart', 'heart muscle'], filler: [], w: 700, h: 780, animated: true,
+  cannot: ['valve*','chamber*','cut','cuts','cutting','cutaway*','cross section*','atri*','ventricle*'], names: ['heart', 'human heart', 'heart muscle'], filler: [], w: 700, h: 780, animated: true,
   description: 'A heart, drawn by the engine: the real shape with its big vessels on top (red to the body, blue from it). Param: squeeze.',
   params: [{ name: 'squeeze', type: 'number', description: 'how squeezed it is, 0 relaxed and wide to 1 squeezed and small' }], states: [{ squeeze: 0 }, { squeeze: 1 }],
   draw(p) {

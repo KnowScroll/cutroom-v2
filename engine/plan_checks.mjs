@@ -420,7 +420,9 @@ export function carriedHeroErrors(p, width) {
 const CANNOT_RUN = /SyntaxError|runtime error|crashed|not defined|is not a function|forbidden browser global|nearly blank|makeKit failed|makeKit must return|buildAsset must return/i;
 // quoted text (a label, a word of the code) never decides: text "THE MARKET CRASHED" overlaps ... is not a crash
 const unquoted = e => e.replace(/"[^"]*"/g, '""');
-export const cannotRun = errors => errors.some(e => CANNOT_RUN.test(unquoted(e)));
+// a param the ready drawing does not have throws while a shot is checked, but the final render ignores it: it is a mistake to fix, not a drawing that cannot run (#183)
+const UNKNOWN_PARAM = /^runtime error[^:]*: the ready drawing "[^"]*" has no param /;
+export const cannotRun = errors => errors.some(e => !UNKNOWN_PARAM.test(e) && CANNOT_RUN.test(unquoted(e)));
 // An asset that draws nothing in its first state: it runs, so it ships as a last resort when no other try runs (it still counts as failing)
 export const drawsNothing = errors => errors.some(e => /draws nothing visible/.test(unquoted(e)));
 const ERROR_RANKS = [

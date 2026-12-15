@@ -128,6 +128,12 @@ await test('a kit that does not compile, a kit or a 3D builder that returns noth
     assert.equal(orderErrors([overlap, e])[0], e, 'and they are fixed first');
   }
   assert.ok(!cannotRun([overlap, spill, hero]));
+  // a ready drawing called with a param it does not have: the final render ignores it, so the shot is not blank
+  assert.ok(
+    !cannotRun([
+      'runtime error at lt=0.25s: the ready drawing "lungs" has no param "slots"; its params are: breath',
+    ]),
+  );
   assert.ok(!cannotRun([]));
 });
 
