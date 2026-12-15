@@ -45,8 +45,11 @@ await test('names match in code: the id first, the description only for a generi
   assert.equal(lib.matchPlace({ name: 'lungs' }), 'lungs');
   assert.equal(lib.matchPlace({ name: 'inside_the_lungs' }), 'lungs');
   assert.equal(lib.matchPlace({ name: 'blood_vessel' }), 'vessel');
-  assert.equal(lib.matchPlace({ name: 'active_tissue' }), 'muscle');
-  for (const name of ['tissue', 'blood_cell_interior', 'chart_field', 'brick_wall'])
+  for (const name of ['tissue', 'tissues', 'body_tissue', 'active_tissue', 'body_cells'])
+    assert.equal(lib.matchPlace({ name }), 'tissue', name);
+  for (const name of ['muscle', 'muscle_tissue', 'active_muscle', 'leg_muscle'])
+    assert.equal(lib.matchPlace({ name }), 'muscle', name);
+  for (const name of ['blood_cell_interior', 'chart_field', 'brick_wall', 'tissue_paper'])
     assert.equal(lib.matchPlace({ name }), null, name);
   assert.equal(lib.matchPlace({ name: 'lungs', plain: true }), null);
 });
@@ -94,8 +97,11 @@ await test("a match takes the library params, states and box; the shots hear not
   assert.deepEqual(carry(1), { pose: 'run' });
   assert.equal(asset(1)?.ready, undefined);
   assert.equal(asset(2)?.ready, undefined);
-  assert.deepEqual(spec, { places: { lungs: 'lungs' }, things: { haemoglobin: 'haemoglobin' } });
-  assert.equal(lines.length, 2);
+  assert.deepEqual(spec, {
+    places: { lungs: 'lungs', tissue: 'tissue' },
+    things: { haemoglobin: 'haemoglobin' },
+  });
+  assert.equal(lines.length, 3);
   assert.equal(applyReady({ assets: [{ id: 'kettle', kind: 'prop' }] }), null);
 });
 

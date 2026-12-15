@@ -53,17 +53,17 @@ const withLine = p => { LW = p && p.line != null ? fit(p.line, 7, 0, 30) : 7; };
 const motion = p => num(p && p.t, 0);
 
 // ---------- haemoglobin: four lobes, each with a bite cut out of its outer edge where oxygen sits ----------
-// seats 0 to 4 (a fraction: the next oxygen is on its way in); grip 0 tight and compact, 1 loose and open (the shape after the first oxygen)
+// seats 0 to 4 (a fraction: the next oxygen is on its way in); loose 0 tight and compact, 1 loose and open (the shape after the first oxygen)
 thing('haemoglobin', {
   names: ['haemoglobin', 'hemoglobin', 'hb', 'haemoglobin molecule', 'hemoglobin molecule'], filler: ['molecule', 'protein'], w: 720, h: 700, animated: true,
-  description: 'Haemoglobin, drawn by the engine: four blue lobes in two colours, each with a round bite cut out of its outer edge (a seat) where one oxygen pair sits. Params: seats, grip. h.asset returns seat1, seat2, seat3, seat4 as [x, y] (the seats fill in that order: top right, bottom left, top left, bottom right), where an oxygen arrives.',
+  description: 'Haemoglobin, drawn by the engine: four blue lobes in two colours, each with a round bite cut out of its outer edge (a seat) where one oxygen pair sits. Params: seats, loose. h.asset returns seat1, seat2, seat3, seat4 as [x, y] (the seats fill in that order: top right, bottom left, top left, bottom right), where an oxygen arrives.',
   params: [
     { name: 'seats', type: 'number', description: 'how many of its four seats hold oxygen, 0 to 4 (2.5: the third is on its way in)' },
-    { name: 'grip', type: 'number', description: 'its shape, 0 tight and compact (hard to fill), 1 loose and open (easy to fill); left out: loose once any seat is filled, else tight' },
+    { name: 'loose', type: 'number', description: 'how loose its shape is, 0 tight and compact (hard to fill), 1 loose and open (easy to fill); left out: 1 once any seat is filled, else 0. It says nothing of how hard it holds oxygen: only the shape' },
   ],
-  states: [{ seats: 0, grip: 0 }, { seats: 2, grip: 1 }, { seats: 4, grip: 1 }],
+  states: [{ seats: 0, loose: 0 }, { seats: 2, loose: 1 }, { seats: 4, loose: 1 }],
   draw(p) {
-    const seats = fit(p.seats, 0, 0, 4), g = fit(p.grip, seats > 0.5 ? 1 : 0, 0, 1), t = motion(p);
+    const seats = fit(p.seats, 0, 0, 4), g = fit(p.loose, seats > 0.5 ? 1 : 0, 0, 1), t = motion(p);
     const d = lerp(122, 150, g), R = lerp(160, 168, g), cup = lerp(52, 68, g), tilt = lerp(-0.13, 0.07, g), br = 1 + 0.01 * Math.sin(t * 2.2) * (0.5 + g);
     ctx.save(); ctx.scale(br, br);
     const L = [[1, -1, 0], [-1, 1, 1], [-1, -1, 2], [1, 1, 3]], lw = Math.max(LW, 0) ? LW + 3 : 0;
@@ -90,15 +90,15 @@ thing('haemoglobin', {
 
 // ---------- small molecules ----------
 thing('oxygen', { names: ['oxygen', 'oxygen molecule', 'o2'], filler: ['molecule', 'gas'], w: 240, h: 240, animated: false,
-  description: 'An oxygen molecule, drawn by the engine: two touching yellow balls.', params: [{ name: 'turn', type: 'number', description: 'its angle in radians, 0 to 6.28' }], states: [{ turn: 0 }],
-  draw(p) { oxygen(0, 0, 1.45, num(p.turn, 0)); return {}; } });
+  description: 'An oxygen molecule, drawn by the engine: two touching yellow balls.', params: [{ name: 'angle', type: 'number', description: 'how far it is turned, in radians (3.14 is half a turn), 0 to 6.28' }], states: [{ angle: 0 }],
+  draw(p) { oxygen(0, 0, 1.45, num(p.angle, 0)); return {}; } });
 thing('carbon_dioxide', { names: ['carbon dioxide', 'co2'], filler: ['molecule', 'gas'], w: 300, h: 240, animated: false,
-  description: 'A carbon dioxide molecule, drawn by the engine: three balls in a row, teal, the middle one darker.', params: [{ name: 'turn', type: 'number', description: 'its angle in radians, 0 to 6.28' }], states: [{ turn: 0 }],
-  draw(p) { co2(0, 0, 1.55, num(p.turn, 0)); return {}; } });
+  description: 'A carbon dioxide molecule, drawn by the engine: three balls in a row, teal, the middle one darker.', params: [{ name: 'angle', type: 'number', description: 'how far it is turned, in radians (3.14 is half a turn), 0 to 6.28' }], states: [{ angle: 0 }],
+  draw(p) { co2(0, 0, 1.55, num(p.angle, 0)); return {}; } });
 thing('water', { names: ['water molecule', 'h2o'], filler: [], w: 260, h: 240, animated: false,
-  description: 'A water molecule, drawn by the engine: one big blue ball and two small pale ones.', params: [{ name: 'turn', type: 'number', description: 'its angle in radians, 0 to 6.28' }], states: [{ turn: 0 }],
+  description: 'A water molecule, drawn by the engine: one big blue ball and two small pale ones.', params: [{ name: 'angle', type: 'number', description: 'how far it is turned, in radians (3.14 is half a turn), 0 to 6.28' }], states: [{ angle: 0 }],
   draw(p) {
-    ctx.save(); ctx.rotate(num(p.turn, 0)); ctx.scale(1.2, 1.2);
+    ctx.save(); ctx.rotate(num(p.angle, 0)); ctx.scale(1.2, 1.2);
     const o = C('water', '#35b6e8'); ball(-62, 44, 34, paper()); ball(62, 44, 34, paper()); ball(0, -12, 62, o); ctx.restore(); return {};
   } });
 
@@ -122,7 +122,7 @@ thing('red_blood_cell', {
     clip2(inner, () => {
       // the far wall of the inside, a little darker along the top
       ctx.fillStyle = rgba(ink(), 0.08 * e); ctx.fillRect(-400, cy - iy - 4, 800, iy * 0.55);
-      if (e > 0.02) { const s = e * (0.62 + 0.0), items = [[-160, cy - 30, 0.42, 0.3], [165, cy - 36, 0.42, 0.6], [0, cy + 50, 0.42, 0.9]]; for (const [x, y, k, ph] of items) { ctx.save(); ctx.translate(x, y + 5 * Math.sin(t * 1.3 + ph * 6)); ctx.scale(k * s, k * s); THINGS.haemoglobin.draw({ seats: load, grip: load > 0.5 ? 1 : 0, t: t + ph, line: LW ? LW * 1.4 : 0 }); ctx.restore(); } }
+      if (e > 0.02) { const s = e * (0.62 + 0.0), items = [[-160, cy - 30, 0.42, 0.3], [165, cy - 36, 0.42, 0.6], [0, cy + 50, 0.42, 0.9]]; for (const [x, y, k, ph] of items) { ctx.save(); ctx.translate(x, y + 5 * Math.sin(t * 1.3 + ph * 6)); ctx.scale(k * s, k * s); THINGS.haemoglobin.draw({ seats: load, loose: load > 0.5 ? 1 : 0, t: t + ph, line: LW ? LW * 1.4 : 0 }); ctx.restore(); } }
     });
     if (!LW) stroke(inner, 5, mix(red, ink(), 0.3));
     shine(-215, -150, 92, 26, -0.55, 0.5);
@@ -175,10 +175,10 @@ thing('lungs', {
 // ---------- heart ----------
 thing('heart', {
   names: ['heart', 'human heart', 'heart muscle'], filler: [], w: 700, h: 780, animated: true,
-  description: 'A heart, drawn by the engine: the real shape with its big vessels on top (red to the body, blue from it). Param: beat.',
-  params: [{ name: 'beat', type: 'number', description: 'how squeezed it is, 0 relaxed and wide to 1 squeezed and small' }], states: [{ beat: 0 }, { beat: 1 }],
+  description: 'A heart, drawn by the engine: the real shape with its big vessels on top (red to the body, blue from it). Param: squeeze.',
+  params: [{ name: 'squeeze', type: 'number', description: 'how squeezed it is, 0 relaxed and wide to 1 squeezed and small' }], states: [{ squeeze: 0 }, { squeeze: 1 }],
   draw(p) {
-    const b = fit(p.beat, 0, 0, 1), t = motion(p), sq = 1 - 0.07 * b, red = C('strong', '#c8321f'), flesh = mix(red, paper(), 0.16), blue = C('hero2', '#5b7cf0'), art = mix(red, paper(), 0.05);
+    const b = fit(p.squeeze, 0, 0, 1), t = motion(p), sq = 1 - 0.07 * b, red = C('strong', '#c8321f'), flesh = mix(red, paper(), 0.16), blue = C('hero2', '#5b7cf0'), art = mix(red, paper(), 0.05);
     ctx.save(); const pu = 1 + 0.012 * Math.sin(t * 2.4); ctx.scale(sq * pu, (1 - 0.1 * b) * pu);
     const vessel = (d, w, c) => { const q = new Path2D(d); stroke(q, w + (LW ? LW * 2 : 0), LW ? ink() : mix(c, ink(), 0.4)); stroke(q, w, c); };
     vessel('M-150 -150 C-170 -250 -170 -300 -160 -345', 64, blue);
@@ -258,7 +258,7 @@ place('vessel', {
 });
 // muscle: long striped fibres lying across the frame that pull past each other
 place('muscle', {
-  names: ['muscle', 'muscles', 'muscle tissue', 'active muscle', 'working muscle', 'muscle fibres', 'muscle fibers', 'active tissue', 'working tissue'], filler: [],
+  names: ['muscle', 'muscles', 'muscle tissue', 'active muscle', 'working muscle', 'muscle fibres', 'muscle fibers', 'leg muscle', 'leg muscles'], filler: [],
   draw(lt) {
     const o = C('muscle', mix(C('strong', '#c8321f'), '#ffb07a', 0.5)), l = mix(o, ink(), 0.28), core = C('nucleus', mix(C('hero', '#3f46c8'), '#c070c0', 0.5)), rows = 11, hh = H / rows;
     const im = cache(key('fibre', o, l, Math.round(hh)), 1480, Math.ceil(hh) + 8, g => {
@@ -271,6 +271,24 @@ place('muscle', {
     for (let i = 0; i < rows; i++) { const y = i * hh, w = mod(lt * 620 + i * 560, 1800) - 360, g = ctx.createLinearGradient(w - 260, 0, w + 260, 0); ctx.drawImage(im, -200 + q * (i & 1 ? -1 : 1), y); g.addColorStop(0, 'rgba(255,240,225,0)'); g.addColorStop(0.5, 'rgba(255,240,225,0.4)'); g.addColorStop(1, 'rgba(255,240,225,0)'); ctx.fillStyle = g; ctx.fillRect(w - 260, y + 8, 520, hh - 12); }
     // the stage is calmer than the places above and below it: a pale veil over the middle band, soft at its edges
     const v = ctx.createLinearGradient(0, 500, 0, 1560); v.addColorStop(0, rgba(paper(), 0)); v.addColorStop(0.2, rgba(paper(), 0.34)); v.addColorStop(0.8, rgba(paper(), 0.34)); v.addColorStop(1, rgba(paper(), 0)); ctx.fillStyle = v; ctx.fillRect(0, 500, W, 1060);
+  },
+});
+
+// general body tissue: rounded body cells in pale lilac, each with its nucleus, drifting slowly; calm in the middle for a hero to read
+place('tissue', {
+  names: ['tissue', 'tissues', 'body tissue', 'active tissue', 'body cells', 'body cell'], filler: [],
+  draw(lt) {
+    const base = mix(C('hero2', '#5b7cf0'), C('strong', '#c8321f'), 0.5), a = mix(base, paper(), 0.72), b = mix(base, paper(), 0.58), gap = mix(base, paper(), 0.4), core = mix(base, ink(), 0.2), w = 220, hh = 170, rows = Math.ceil(H / hh) + 1;
+    ctx.fillStyle = gap; ctx.fillRect(0, 0, W, H);
+    for (let j = -1; j < rows; j++) {
+      const dir = j & 1 ? -1 : 1, off = mod(lt * 34 * dir, w), bob = 5 * Math.sin(lt * 0.7 + j * 1.3);
+      for (let i = -2; i * w < W + w; i++) {
+        const x = i * w + (j & 1 ? w / 2 : 0) + off, y = j * hh + bob, q = box(x + 7, y + 7, w - 14, hh - 14, 60);
+        ctx.fillStyle = (i + j) & 1 ? a : b; ctx.fill(q); stroke(q, 5, ink());
+        const n = oval(x + w / 2 + 12 * Math.sin(i * 2.1 + j), y + hh / 2 + 4, 36, 30); ctx.fillStyle = core; ctx.fill(n); stroke(n, 4, rgba(ink(), 0.7)); shine(x + w * 0.3, y + hh * 0.28, 22, 8, -0.4, 0.35);
+      }
+    }
+    const v = ctx.createLinearGradient(0, 500, 0, 1560); v.addColorStop(0, rgba(paper(), 0)); v.addColorStop(0.2, rgba(paper(), 0.4)); v.addColorStop(0.8, rgba(paper(), 0.4)); v.addColorStop(1, rgba(paper(), 0)); ctx.fillStyle = v; ctx.fillRect(0, 500, W, 1060);
   },
 });
 
