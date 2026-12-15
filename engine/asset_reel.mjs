@@ -23,8 +23,8 @@ import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
 import { createMake } from './make.mjs';
 import { applyReady } from './ready.mjs'; // #183: ready-made drawings of common things and places
-import { STILL, askStillOnce, orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
-import { missingFields, planStart, plainShot, repairCharts, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
+import { STILL, askStillOnce, orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, boardTextErrors, bgCrops, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
+import { missingFields, planStart, plainShot, plainStory, repairCharts, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
 import { applyChartNote, chartKey, chartSentences, contradiction, flippedSimple, judgedRight, judgeInput, keptChart, readVerdicts, settleChart, simpleChart, useTexts } from './chart_facts.mjs'; // #155: a declared chart is judged against the script and the facts
 
 const STAGE = pathToFileURL(path.join(HERE, 'engine', 'stage_asset.html')).href;
@@ -238,6 +238,8 @@ function checkProduction(p, story) {
   const ask = list => list.map(e => Object.assign(new String(e), { soft: true }));
   if (EXPLAIN('journey')) E.push(...ask(journeyErrors(p, said)), ...ask(carriedHeroErrors(p, range(checks()['hero width']))));
   if (checks()['close hero width']) E.push(...ask(viewErrors(p)));
+  // a board, tag or label the plan orders in its idea or demo is said too (#182): what repairPlan could not mend is asked for once
+  if (!D3MODE() && checks().labels === 'from narration') E.push(...ask(boardTextErrors(p.shots.map((q, i) => ({ lines: story.shots[i]?.lines, carry: q?.carry, idea: q?.idea, demo: q?.demo })))));
   if (EXPLAIN('charts')) E.push(...ask(chartErrors(p.shots, { lines: said, facts: (story.facts || []).map(f => f.text), max: +checks()['charts at most'] || 2 })));
   for (const [id, c] of Object.entries(p.cast || {})) if (c?.asset && !ids.has(c.asset)) E.push(`cast "${id}" is shown by unknown asset "${c.asset}"`);
   E.push(...subjectErrors(p, brief, { d3: D3MODE(), supplied: SUPPLIED && !SUPPLIED.research ? SUPPLIED.facts : null }));
@@ -338,7 +340,7 @@ async function productionPlan(story) {
   const script = story.shots.map((s, i) => ({ shot: i + 1, beat: s.beat, point: s.point, device: s.device, link: s.link, lines: s.lines.map((l, k) => `${k}. ${l.who}: ${l.text}`), cue: s.cue, see: s.see, ...(s.hold ? { hold_s: s.hold } : {}) }));
   const facts = (story.facts || []).map(f => `${f.id}: ${f.text}`).join('\n'), speakers = Object.keys(story.cast || {}).filter(k => k !== 'narrator');
   const messages = [{ role: 'user', content: `Brief: ${brief}\nTitle: ${story.title}${story.question ? `\nThe question the reel answers: ${story.question}\nThe answer: ${story.answer}` : ''}\nSpeakers besides the narrator: ${speakers.join(', ') || 'none'}\n\nSCRIPT (final; line numbers are the line indexes for sfx)\n${JSON.stringify(script, null, 1)}${facts ? `\n\nFACT SHEET\n${facts}` : ''}${planStart(story.shots, { journey: EXPLAIN('journey'), view: !!checks()['close hero width'], charts: EXPLAIN('charts') })}\n\nReturn only the JSON object.` }];
-  const fixes = { ink: INK(), journey: EXPLAIN('journey'), charts: EXPLAIN('charts'), view: !!checks()['close hero width'], labels: checks().labels === 'from narration', checks: checks(), story: story.shots, said: story.shots.flatMap(q => q.lines.map(l => l.text)), facts: (story.facts || []).map(f => f.text), max: +checks()['charts at most'] || 2 };
+  const fixes = { ink: INK(), journey: EXPLAIN('journey'), charts: EXPLAIN('charts'), view: !!checks()['close hero width'], labels: checks().labels === 'from narration' && !D3MODE(), checks: checks(), story: story.shots, said: story.shots.flatMap(q => q.lines.map(l => l.text)), facts: (story.facts || []).map(f => f.text), max: +checks()['charts at most'] || 2 };
   let kept = null, asked = 0, wanted = false;
   // #155: the chart a earlier plan of this Reel had judged right (chart-ok.json) is kept while the shot's lines and the facts are the same
   const held = fixes.charts ? (() => { try { return keptChart(JSON.parse(ckLoad('chart-ok.json') || 'null'), story.shots, fixes.facts); } catch { return null; } })() : null;
@@ -437,7 +439,7 @@ function rememberChart(shots, scriptShots, f, at = shots.findIndex(s => s?.chart
 // the shots keep the script's line objects (the voice may already be attaching its clips to them)
 function mergePlan(story, p) {
   const voices = castVoices(VM, story.cast), cast = Object.fromEntries(Object.keys(story.cast).map(id => [id, { voice: voices[id], asset: id === 'narrator' ? null : (p.cast?.[id]?.asset || null) }]));
-  const shots = story.shots.map((s, i) => { const q = p.shots[i]; return { ...s, idea: q.idea, background: q.background, uses: q.uses || [], sfx: (q.sfx || []).filter(f => SFX.includes(f.kind) && Number.isInteger(f.line) && f.line < s.lines.length),
+  const shots = story.shots.map((s, i) => { const q = p.shots[i]; return { ...s, ...(q.plain ? plainStory(s) : {}), idea: q.idea, background: q.background, uses: q.uses || [], sfx: (q.sfx || []).filter(f => SFX.includes(f.kind) && Number.isInteger(f.line) && f.line < s.lines.length),
     ...(EXPLAIN('journey') ? { stop: q.stop, ...(q.moved ? { moved: q.moved } : {}) } : {}), ...(checks()['close hero width'] && q.view ? { view: q.view } : {}), ...(EXPLAIN('charts') && q.chart ? { chart: q.chart } : {}), ...(q.demo ? { demo: q.demo } : {}), ...(!D3MODE() && i < p.shots.length - 1 && q.carry?.length ? { carry: q.carry } : {}) }; });
   const evidence = PHOTOMODE() ? { photos: (p.photos || []).map(x => ({ id: x.id, shot: +x.shot, shows: x.shows, search: x.search, also: x.also, label: x.label })), quotes: (p.quotes || []).map(q => ({ id: q.id, shot: +q.shot, text: q.text, mark: q.mark, source: q.source })) } : {};
   return { title: story.title, music: story.music, ...(story.question ? { story: { question: story.question, answer: story.answer, payoff: story.payoff, facts: story.facts } } : {}), ...(EXPLAIN('journey') ? { journey: p.journey } : {}), subject: p.subject, style: p.style, cast, assets: p.assets, shots, ...evidence };
@@ -501,6 +503,8 @@ function timeline(plan) {
     });
     const o = { start: +t.toFixed(3), dur: +st.dur.toFixed(3), lines, code: s.code, background: s.background, ...(s.cue?.word ? { cue: s.cue.word } : {}), ...(s.stop != null ? { stop: s.stop } : {}), ...(s.chart ? { chart: s.chart } : {}) }; t += o.dur; return o;
   });
+  // one background shown shot after shot gets another crop of the same place (#182); only where the static_band gate blocks and the template draws ink (its ground is at y 1300), never in 3D
+  if (INK() && !D3MODE() && !/^\s*-?\s*gate\s+static_band\s*:\s*(?:off|info)\b/im.test(TPL.own.checks || '')) bgCrops(shots).forEach((c, k) => { if (c) shots[k].bgCrop = c; });
   // "host zoom: 0.03" in a template's checks: the host's slow push-in over each shot (stage_asset.html render; off by default)
   return { W: 1080, H: 1920, fps: 30, total: +t.toFixed(3), pixel: +checks()['pixel grid'] || 0, captions: checks().captions || '', ...(checks()['caption plate'] === 'on' ? { plate: true } : {}), ...(INK() ? { ink: true } : {}), ...(readyPlan ? { ready: readyPlan } : {}), ...(FIELD() ? { field: FIELD() } : {}), zoom: +checks()['host zoom'] || 0, ...(plan.journey ? { journey: plan.journey } : {}), kit: plan.kit, assets: plan.assets.map(a => ({ id: a.id, w: a.w, h: a.h, code: a.code, poses: a.poses ? a.poses.map(p => p.name) : null })), shots, ...(D3MODE() ? { d3: d3Data(plan) } : {}), ...(PHOTOMODE() ? { photos: photoData(plan), quotes: plan.quotes || [] } : {}) };
 }

@@ -50,8 +50,15 @@ await test('names match in code: the id only, and a word the drawing cannot show
     return hit ?? why.blocked?.word;
   };
   assert.equal(blocked('heart', 'a heart with valves'), 'valve*');
-  assert.equal(blocked('heart', 'the inside of a heart'), 'inside');
-  assert.equal(blocked('heart', 'a cutaway heart'), 'heart');
+  assert.equal(blocked('heart', 'no text inside, beats inside the chest'), 'heart');
+  for (const [w, word] of [
+    ['a cutaway heart', 'cutaway*'],
+    ['a cross section of the heart', 'cross section*'],
+    ['the atria', 'atri*'],
+    ['one atrium', 'atri*'],
+    ['the ventricles', 'ventricle*'],
+  ] as const)
+    assert.equal(blocked('heart', w), word, w);
   assert.equal(blocked('heart', 'the heart is cut in two'), 'cut');
   assert.equal(blocked('red_cell', 'a sickle cell'), 'sickle*');
   assert.equal(blocked('red_cell', 'it squeezes through'), 'squeez*');
