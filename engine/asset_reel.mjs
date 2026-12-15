@@ -101,8 +101,13 @@ const EXPLAINS = () => EXPLAIN('journey') || EXPLAIN('charts');
 // "drawing: ink": the ready drawing of engine/ink.js, in every page of the run and in the render (tl.ink)
 const INK = () => checks().drawing === 'ink';
 // "ready drawings: on" in a template's checks: matched things and places are drawn by engine/ready.js, not by the model (readyPlan: what matched)
-const READY = () => /^on$/i.test(checks()['ready drawings'] || '');
+const READY = () => /^(on|ink|soft)$/i.test(checks()['ready drawings'] || '');
+// the look the ready drawings take: 'ink' (an outline) for a template that draws in ink, 'soft' (flat, no outline) otherwise; "ready drawings: ink" or "soft" says it
+const READY_LOOK = () => { const v = String(checks()['ready drawings'] || '').toLowerCase(); return v === 'ink' || v === 'soft' ? v : INK() ? 'ink' : 'soft'; };
 let readyPlan = null;
+// what the reviewers are told about a ready-made drawing: its shape and colours are fixed in the engine, so a note on it is spent for nothing
+const READY_NOTE = ' READY-MADE: drawn by the engine from a fixed library; its look cannot be changed, so give no note or fix for it (judge only how the shots place and use it).';
+const readyTag = a => (a?.ready ? READY_NOTE : '');
 const keepReady = (a, why) => { if (!a?.ready) return false; log(`asset ${a.id}: ready drawing "${a.ready}", ${why}`); return true; };
 // "field: #f3ead6" in a template's checks: the colour the stage lays under every frame instead of black, and the switch for the unpainted checks (stage_asset.html; tl.field, ck.field)
 const FIELD = () => (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(checks().field || '') ? checks().field : null);
@@ -680,7 +685,7 @@ async function renderSheets(plan, stage, dir, name = 'assets') {
 async function sheetReview(plan, stage, maxRounds = 2) {
   if (ckLoad('sheet-review.json')) { log('sheet review: restored from checkpoint'); return; }
   fs.mkdirSync(WORK, { recursive: true });
-  const looks = plan.assets.map(a => `${a.id} (${a.kind}): ${a.description}${a.poses ? `\n  poses: ${a.poses.map(p => `${p.name} = ${p.look}`).join('; ')}` : ''}`).join('\n');
+  const looks = plan.assets.map(a => `${a.id} (${a.kind}): ${a.description}${readyTag(a)}${a.poses ? `\n  poses: ${a.poses.map(p => `${p.name} = ${p.look}`).join('; ')}` : ''}`).join('\n');
   const noteText = v => (v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `- ${k}: ${typeof x === 'object' ? JSON.stringify(x) : x}`).join('\n') : String(v || '').trim());
   const history = [];
   // up to 2 rounds: review the sheet, redraw only the flagged assets, review again (a single redraw often misses part of the note)
@@ -803,7 +808,7 @@ async function review(plan, tl, dir, round) {
   const content = [{ type: 'text', text: `Brief: ${brief}\nTarget length: ${seconds} s. This cut: ${tl.total.toFixed(1)} s, ${tl.shots.length} shots. Round ${round}.${plan.story ? ` The question the reel answers: "${plan.story.question}"; its answer: "${plan.story.answer}".` : ''}${NOASSETS ? ' There are no assets in this reel: every shot draws everything itself, so put every visual fix in "shots" and leave "assets" empty.' : ' First, the sheet of every asset (each tile is one asset):'}` }];
   if (!NOASSETS) {
     for (const f of fs.readdirSync(dir).filter(x => /^assets(_d+)?.jpg$/.test(x)).sort()) content.push(img(`data:image/jpeg;base64,${fs.readFileSync(path.join(dir, f)).toString('base64')}`));
-    content.push({ type: 'text', text: `Each tile is labelled "asset: pose"; characters share one scale. Asset ids: ${plan.assets.map(a => a.id).join(', ')}` });
+    content.push({ type: 'text', text: `Each tile is labelled "asset: pose"; characters share one scale. Asset ids: ${plan.assets.map(a => a.id).join(', ')}.${plan.assets.some(a => a.ready) ? ` Ready-made drawings (fixed in the engine: put no note for them in "assets"; if one is placed or used badly, the fix is in "shots"): ${plan.assets.filter(a => a.ready).map(a => a.id).join(', ')}.` : ''}` });
   }
   for (let i = 0; i < tl.shots.length; i++) {
     const s = tl.shots[i], fr = [];
@@ -929,7 +934,7 @@ async function main() {
         if (!only) log('ready drawings: this work folder has shots drawn before ready.json was saved, so no ready drawing is used in it');
         else log('ready drawings: this work folder has shots, so only the ready drawings saved in ready.json are used');
       }
-      readyPlan = shotsDone && !only ? null : applyReady(plan, log, only);
+      readyPlan = shotsDone && !only ? null : applyReady(plan, log, only, READY_LOOK());
       if (!shotsDone) ckSave('ready.json', readyPlan || { places: {}, things: {} });
       for (const a of plan.assets) if (a.ready) { a._preview = null; if (saved.has(a.id)) log(`asset ${a.id}: a saved drawing is not used, the ready drawing is`); }
     }

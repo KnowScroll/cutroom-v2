@@ -120,6 +120,11 @@ await test('a matching thing and place: no asset call for them, the sheet review
     assert.match(first.log, new RegExp(`asset ${id}: ready drawing "[a-z_]+", the sheet review note is not applied`)); // prettier-ignore
   }
   assert.match(first.log, /background lungs: ready place "lungs"/);
+  // the sheet reviewer is told which assets are ready-made, so it spends no note on them
+  const sheet = first.requests.find((q) => q.includes('Sprite sheet of every asset')) ?? '';
+  assert.match(sheet, /haemoglobin[^\n]*READY-MADE/);
+  assert.match(sheet, /red_cell[^\n]*READY-MADE/);
+  assert.doesNotMatch(sheet, /lungs_place[^\n]*READY-MADE/);
   assert.match(first.log, /kit attempt 1: valid/);
   await assert.rejects(
     readFile(join(work, 'asset_haemoglobin.js')),

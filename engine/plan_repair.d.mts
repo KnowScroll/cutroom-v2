@@ -32,7 +32,7 @@ export function settlePlan(
   on?: RepairOn & { story?: StoryShot[]; said?: string[]; facts?: string[]; max?: number },
 ): string[];
 /** A chart's small slips mended in place (unmarked ends, places off the axis, the dot named for the subject); returns what was changed. */
-export function repairCharts(p: unknown): string[];
+export function repairCharts(p: unknown, lines?: unknown[]): string[];
 /** A shot whose chart is taken out shows the thing itself instead. */
 export function plainShot(s: { chart?: unknown; idea?: string; demo?: { end?: string }; plain?: boolean }): void;
 /** What of a plain shot's script lines (cue, see, point) speaks of a graph, replaced. */
