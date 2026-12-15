@@ -22,6 +22,7 @@ import { createWriter, words, numWords, DEVICES, numbersNotInSource, requestOf, 
 import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
 import { createMake } from './make.mjs';
+import { applyReady } from './ready.mjs'; // #183: ready-made drawings of common things and places
 import { STILL, askStillOnce, orderErrors, simplerRequest, cannotRun, drawsNothing, mustStay, carried, placeErrors, subjectErrors, carryLabelErrors, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
 import { missingFields, planStart, plainShot, repairCharts, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
 import { applyChartNote, chartKey, chartSentences, contradiction, flippedSimple, judgedRight, judgeInput, keptChart, readVerdicts, settleChart, simpleChart, useTexts } from './chart_facts.mjs'; // #155: a declared chart is judged against the script and the facts
@@ -99,6 +100,10 @@ const EXPLAIN = k => ({ journey: 'strip', charts: 'explained' })[k] === String(c
 const EXPLAINS = () => EXPLAIN('journey') || EXPLAIN('charts');
 // "drawing: ink": the ready drawing of engine/ink.js, in every page of the run and in the render (tl.ink)
 const INK = () => checks().drawing === 'ink';
+// "ready drawings: on" in a template's checks: matched things and places are drawn by engine/ready.js, not by the model (readyPlan: what matched)
+const READY = () => /^on$/i.test(checks()['ready drawings'] || '');
+let readyPlan = null;
+const keepReady = (a, why) => { if (!a?.ready) return false; log(`asset ${a.id}: ready drawing "${a.ready}", ${why}`); return true; };
 // "field: #f3ead6" in a template's checks: the colour the stage lays under every frame instead of black, and the switch for the unpainted checks (stage_asset.html; tl.field, ck.field)
 const FIELD = () => (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(checks().field || '') ? checks().field : null);
 // the longest each background is shown, estimated from the plan's words (the voice is not timed yet when the kit is made): the kit check samples a place that long
@@ -497,7 +502,7 @@ function timeline(plan) {
     const o = { start: +t.toFixed(3), dur: +st.dur.toFixed(3), lines, code: s.code, background: s.background, ...(s.cue?.word ? { cue: s.cue.word } : {}), ...(s.stop != null ? { stop: s.stop } : {}), ...(s.chart ? { chart: s.chart } : {}) }; t += o.dur; return o;
   });
   // "host zoom: 0.03" in a template's checks: the host's slow push-in over each shot (stage_asset.html render; off by default)
-  return { W: 1080, H: 1920, fps: 30, total: +t.toFixed(3), pixel: +checks()['pixel grid'] || 0, captions: checks().captions || '', ...(checks()['caption plate'] === 'on' ? { plate: true } : {}), ...(INK() ? { ink: true } : {}), ...(FIELD() ? { field: FIELD() } : {}), zoom: +checks()['host zoom'] || 0, ...(plan.journey ? { journey: plan.journey } : {}), kit: plan.kit, assets: plan.assets.map(a => ({ id: a.id, w: a.w, h: a.h, code: a.code, poses: a.poses ? a.poses.map(p => p.name) : null })), shots, ...(D3MODE() ? { d3: d3Data(plan) } : {}), ...(PHOTOMODE() ? { photos: photoData(plan), quotes: plan.quotes || [] } : {}) };
+  return { W: 1080, H: 1920, fps: 30, total: +t.toFixed(3), pixel: +checks()['pixel grid'] || 0, captions: checks().captions || '', ...(checks()['caption plate'] === 'on' ? { plate: true } : {}), ...(INK() ? { ink: true } : {}), ...(readyPlan ? { ready: readyPlan } : {}), ...(FIELD() ? { field: FIELD() } : {}), zoom: +checks()['host zoom'] || 0, ...(plan.journey ? { journey: plan.journey } : {}), kit: plan.kit, assets: plan.assets.map(a => ({ id: a.id, w: a.w, h: a.h, code: a.code, poses: a.poses ? a.poses.map(p => p.name) : null })), shots, ...(D3MODE() ? { d3: d3Data(plan) } : {}), ...(PHOTOMODE() ? { photos: photoData(plan), quotes: plan.quotes || [] } : {}) };
 }
 // the found photos as JPEG bytes for the stage (it never touches the network), read once
 const PHOTO_B64 = {};
@@ -568,7 +573,7 @@ function numbersNotIn(texts) { return numbersNotInSource(`${REF || ''} ${request
 // ---------- poses: after the storyboard, M3 lists only the body poses each character's shots need ----------
 async function planPoses(plan) {
   const saved = ckLoad('poses.json'); if (saved) { log('poses: restored from checkpoint'); return JSON.parse(saved); }
-  const chars = plan.assets.filter(a => a.kind === 'character');
+  const chars = plan.assets.filter(a => a.kind === 'character' && !a.ready);
   const must = Object.fromEntries(chars.map(c => [c.id, requiredPoses(plan, c)])); // the poses the plan and its shots carry: the reply keeps them all
   const user = `Characters: ${JSON.stringify(chars.map(a => ({ id: a.id, description: a.description, planned_box: `${a.w}x${a.h}`, ...(must[a.id].length ? { must_keep_poses: must[a.id] } : {}) })))}\n\nShots: ${JSON.stringify(plan.shots.map((s, i) => ({ shot: i + 1, idea: s.idea, uses: s.uses, lines: s.lines.map(l => `${l.who}: ${l.text}`) })))}\n\nReturn only the JSON object.`;
   const messages = [{ role: 'user', content: user }];
@@ -613,6 +618,7 @@ function applyPoses(plan, P) {
 
 // save: checkpoint the result (first drawings and sprite-sheet fixes; redraws from director notes are checkpointed too)
 async function makeAsset(plan, stage, a, notes = null, save = !notes) {
+  if (keepReady(a, `left as it is${notes ? ' (a review note cannot redraw it)' : ''}`)) return;
   // a character with many poses: draw the character with its 3 most-used poses first (full attention on the identity),
   // then add the rest to that code from the same inner functions. Ten poses in one go lost the face and the craft.
   if (a.poses && a.poses.length > 3 && !notes && !a.code) {
@@ -680,7 +686,7 @@ async function sheetReview(plan, stage, maxRounds = 2) {
       ...files.map(f => img(`data:image/jpeg;base64,${fs.readFileSync(f).toString('base64')}`)), { type: 'text', text: 'Return only the JSON object.' }];
     const text = await m3(`sheet-review-r${round}`, `${prompt('sheet')}\n\n${guide('look', 'assets')}`, [{ role: 'user', content }], 8000);
     let n; try { n = extractJson(text); } catch { log('sheet review: no usable notes'); break; }
-    const fixes = Object.entries(n.fixes || {}).map(([id, v]) => [id, noteText(v)]).filter(([id, v]) => v && plan.assets.find(a => a.id === id));
+    const fixes = Object.entries(n.fixes || {}).map(([id, v]) => [id, noteText(v)]).filter(([id, v]) => v && plan.assets.find(a => a.id === id)).filter(([id]) => !keepReady(plan.assets.find(a => a.id === id), 'the sheet review note is not applied'));
     log(`sheet review r${round}: ${fixes.length ? `fixing ${fixes.map(([id]) => id).join(', ')}` : 'approved'}${n.summary ? ` - ${String(n.summary).slice(0, 200)}` : ''}`);
     ckSave(`sheet-review-r${round}.json`, n);
     if (!fixes.length) break;
@@ -866,7 +872,7 @@ async function applyNotes(plan, stage, notes, dir) {
   // change that leaves a carried-out label no line says. Only those label entries go (thing carries stay), and the neighbour that started
   // with a dropped carry-out label is redrawn. plan.json is saved after the shots are (below), so a crashed run repeats this on a rerun
   const { recarried } = overrideCarries(plan.shots, notes.shots, relined, recheck, log);
-  if (!NOASSETS) await pool(Object.entries(notes.assets || {}).map(([id, n]) => () => { const a = plan.assets.find(x => x.id === id); if (a && D3MODE() && a.kind === 'character') { log(`director note on 3D character ${id} not applied (the engine builds it from look3d): ${String(n).slice(0, 120)}`); return null; } return a ? (D3MODE() ? makeProp3d(plan, stage, a, n, true) : makeAsset(plan, stage, a, n, true)) : null; }), 8);
+  if (!NOASSETS) await pool(Object.entries(notes.assets || {}).map(([id, n]) => () => { const a = plan.assets.find(x => x.id === id); if (keepReady(a, 'the director note is not applied')) return null; if (a && D3MODE() && a.kind === 'character') { log(`director note on 3D character ${id} not applied (the engine builds it from look3d): ${String(n).slice(0, 120)}`); return null; } return a ? (D3MODE() ? makeProp3d(plan, stage, a, n, true) : makeAsset(plan, stage, a, n, true)) : null; }), 8);
   const tl = timeline(plan);
   await pool(Object.entries(notes.shots || {}).map(([k, n]) => () => (plan.shots[+k - 1] ? makeShot(plan, stage, tl, +k - 1, n, recheck.has(+k)).then(() => { if (plan.shots[+k - 1].code) ckSave(`shot_${k}.js`, plan.shots[+k - 1].code); }) : null)), 10);
   if (recarried.size) { const keep = JSON.parse(ckLoad('plan.json')); for (const j of recarried) if (keep.shots[j]) { if (plan.shots[j]?.carry?.length) keep.shots[j].carry = plan.shots[j].carry; else delete keep.shots[j].carry; } ckSave('plan.json', keep); }
@@ -880,7 +886,7 @@ async function applyNotes(plan, stage, notes, dir) {
 async function main() {
   log(`asset_reel (${LLM.model}${LLM.provider ? ` via ${LLM.provider}` : ''}, effort ${EFFORT}): "${brief.replace(/\s+/g, " ").slice(0, 140)}${brief.length > 140 ? "..." : ""}", ${seconds}s, ${rounds} director rounds`);
   const stage = await launchStage(STAGE + '?cpu'); // validation browser: CPU canvas (see stage_asset.html)
-  const open = stage.newPage; stage.newPage = async () => { const page = await open(); if (TPL) await page.evaluate(INK() ? () => window.useInk() : () => window.useWatch()); return page; }; // the template is picked after the browser starts
+  const open = stage.newPage; stage.newPage = async () => { const page = await open(); if (TPL) await page.evaluate(INK() ? () => window.useInk() : () => window.useWatch()); if (readyPlan) await page.evaluate(r => window.useReady(r), readyPlan); return page; }; // the template is picked after the browser starts
   let plan;
   try {
     // a voice switch (the harness reruns the cut with the next voice when one is refused) leaves a script written to another speaking
@@ -909,11 +915,25 @@ async function main() {
     }
     plan.kit = ckLoad('kit.js') || plan.kit;
     plan.assets.forEach(a => { a.code = ckLoad(`asset_${a.id}.js`) || a.code; a._preview = ckLoad(`asset_${a.id}.preview`) || a._preview; });
+    if (READY() && !NOASSETS && !D3MODE()) {
+      // the match is saved as ready.json. A folder that already has shot_N.js was written against the drawings of that time (a shot calls
+      // the params its assets had), so it uses only what ready.json lists, and nothing when it is missing
+      const saved = new Set(plan.assets.filter(a => a.code).map(a => a.id)), shotsDone = fs.existsSync(WORK) && fs.readdirSync(WORK).some(f => /^shot_\d+\.js$/.test(f));
+      let only = null;
+      if (shotsDone) {
+        try { only = JSON.parse(ckLoad('ready.json') || 'null'); } catch { only = null; }
+        if (!only) log('ready drawings: this work folder has shots drawn before ready.json was saved, so no ready drawing is used in it');
+        else log('ready drawings: this work folder has shots, so only the ready drawings saved in ready.json are used');
+      }
+      readyPlan = shotsDone && !only ? null : applyReady(plan, log, only);
+      if (!shotsDone) ckSave('ready.json', readyPlan || { places: {}, things: {} });
+      for (const a of plan.assets) if (a.ready) { a._preview = null; if (saved.has(a.id)) log(`asset ${a.id}: a saved drawing is not used, the ready drawing is`); }
+    }
     log(`plan: "${plan.title}" style "${plan.style.name}", ${plan.assets.length} assets, ${plan.shots.length} shots, ${plan.shots.reduce((a, s) => a + s.lines.reduce((b, l) => b + words(l.text), 0), 0)} words`);
     if (!vp) { vp = voiceAll(plan); vp.catch(() => { }); }
     const photosP = PHOTOMODE() ? getPhotos(plan) : Promise.resolve(); // Commons search + M3's pick, while the kit and assets are made
     photosP.catch(() => { }); // a rejection before anything awaits it must not exit with a raw stack; the await below still throws it
-    const posesP = !NOASSETS && !D3MODE() && plan.assets.some(a => a.kind === 'character') ? planPoses(plan) : Promise.resolve({}); // runs while the kit is made
+    const posesP = !NOASSETS && !D3MODE() && plan.assets.some(a => a.kind === 'character' && !a.ready) ? planPoses(plan) : Promise.resolve({}); // runs while the kit is made
     if (D3MODE()) { // 3D: the engine's kit; characters are built from their look3d, so they need no drawing
       if (!plan.kit) { plan.kit = KIT3D; ckSave('kit.js', KIT3D); }
       plan.assets.filter(a => a.kind === 'character').forEach(a => { a.code = NOOP_ASSET; });
@@ -964,7 +984,7 @@ async function main() {
       dir = `${base}-v${CUT + r}`;
       tl = await applyNotes(plan, stage, notes, dir);
     }
-    const summary = { brief, template: TPL.name, model: LLM.model, ...(calls.find(c => c.provider) ? { provider: calls.find(c => c.provider).provider } : LLM.provider ? { provider: LLM.provider } : {}), seconds, final: dir, film_s: tl.total, minimax_calls: calls.length, input_tokens: calls.reduce((a, c) => a + c.input_tokens, 0), cached_tokens: calls.reduce((a, c) => a + c.cached, 0), output_tokens: calls.reduce((a, c) => a + c.output_tokens, 0), thinking_tokens: calls.reduce((a, c) => a + c.thinking, 0), llm_usd: +cost().toFixed(4), speech_usd: +speechUsd.toFixed(5), voice_model: voiceModel(VM).id, music_usd: +musicUsd.toFixed(4), audio: audioReport, wall_s: +((performance.now() - T0) / 1000).toFixed(0), calls };
+    const summary = { brief, template: TPL.name, model: LLM.model, ...(calls.find(c => c.provider) ? { provider: calls.find(c => c.provider).provider } : LLM.provider ? { provider: LLM.provider } : {}), seconds, final: dir, film_s: tl.total, minimax_calls: calls.length, ...(readyPlan ? { ready: readyPlan } : {}), input_tokens: calls.reduce((a, c) => a + c.input_tokens, 0), cached_tokens: calls.reduce((a, c) => a + c.cached, 0), output_tokens: calls.reduce((a, c) => a + c.output_tokens, 0), thinking_tokens: calls.reduce((a, c) => a + c.thinking, 0), llm_usd: +cost().toFixed(4), speech_usd: +speechUsd.toFixed(5), voice_model: voiceModel(VM).id, music_usd: +musicUsd.toFixed(4), audio: audioReport, wall_s: +((performance.now() - T0) / 1000).toFixed(0), calls };
     fs.writeFileSync(`${base}-summary.json`, JSON.stringify(summary, null, 2));
     const costs = report(summary); fs.writeFileSync(`${base}-cost.txt`, costs + '\n'); console.log(costs); // tokens and cost per phase
     log(`final: ${path.join(dir, 'reel.mp4')}`);
