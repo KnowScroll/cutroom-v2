@@ -21,8 +21,9 @@ const PLACE_FILLER = new Set([...FILLER, 'inside', 'in', 'interior', 'of', 'view
 const said = (w, names, filler) => { const rest = w.filter(x => !filler.has(x)).join(' '); return names.some(n => n === rest); };
 // What a thing cannot show: if the plan's own id, description, params or states name one of these, the model draws it as before.
 // A word ending in * is a stem (squeez* hits squeezes and squeezing); a longer entry is a phrase; any other word must match whole.
-const cannotShow = (a, list) => {
-  const text = ' ' + words(JSON.stringify({ id: a.id, description: a.description, params: a.params, states: a.states })).join(' ') + ' ';
+const cannotShow = (a, list, except) => {
+  let text = ' ' + words(JSON.stringify({ id: a.id, description: a.description, params: a.params, states: a.states })).join(' ') + ' ';
+  for (const e of except || []) text = text.split(' ' + e + ' ').join(' '); // a phrase that holds a word but means nothing the drawing lacks ("above the diaphragm")
   return (list || []).find(e => text.includes(' ' + e.replace(/\*$/, '') + (e.endsWith('*') ? '' : ' '))) || null;
 };
 
@@ -32,6 +33,11 @@ const place = (id, o) => (PLACES[id] = { id, ...o });
 
 // ---------- drawing helpers ----------
 let LW = 7;
+// the look: 'ink' (an outline of LW px around every part, the default) or 'soft' (flat vector art with no outline, lit from the right, a soft
+// halo: the kurzgesagt look; its colours come from the kit's palette: tag_<the plan's asset id or the library id> for a thing's own colour)
+let LOOK = 'ink', ASSET = null;
+const soft = () => LOOK === 'soft';
+const tagc = (id, d) => pal('tag_' + (ASSET || id), pal('tag_' + id, d));
 const INK = '#1d1a4a', PAPER = '#fffaf0';
 const ink = () => pal('ink', INK), paper = () => pal('paper', PAPER), C = (n, d) => pal(n, d);
 const hue = (name, tint, t) => mix(C(name, tint), t < 0 ? ink() : paper(), Math.abs(t));
@@ -48,18 +54,18 @@ const stroke = (path, w, c) => { if (w <= 0) return; ctx.lineWidth = w; ctx.stro
 // a flat fill with the ink outline; with no outline the part keeps a darker edge of its own colour so neighbours stay apart
 const solid = (path, fill, w = LW) => { ctx.fillStyle = fill; ctx.fill(path); if (w > 0) stroke(path, w, ink()); else { ctx.save(); ctx.clip(path); stroke(path, 10, mix(fill, ink(), 0.3)); ctx.restore(); } };
 const shine = (x, y, rx, ry, a = -0.5, k = 0.5) => { ctx.fillStyle = `rgba(255,255,255,${k})`; ctx.fill(oval(x, y, rx, ry, a)); };
-const ball = (x, y, r, fill, o = {}) => { solid(oval(x, y, r), fill, o.w ?? LW); shine(x - r * 0.34, y - r * 0.42, r * 0.26, r * 0.15, -0.6, 0.8); };
+const ball = (x, y, r, fill, o = {}) => { solid(oval(x, y, r), fill, o.w ?? LW); soft() ? shine(x + r * 0.34, y - r * 0.42, r * 0.26, r * 0.15, 0.6, 0.55) : shine(x - r * 0.34, y - r * 0.42, r * 0.26, r * 0.15, -0.6, 0.8); };
 const oxygen = (x, y, s = 1, a = 0) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(s, s); const c = C('follow', '#ffc61a'); ball(25, 0, 34, c); ball(-25, 0, 34, c); ctx.restore(); };
 const co2 = (x, y, s = 1, a = 0) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(s, s); const c = C('other', '#158a78'); ball(-42, 0, 25, c); ball(42, 0, 25, c); ball(0, 0, 32, mix(c, ink(), 0.3)); ctx.restore(); };
 const clip2 = (path, f) => { ctx.save(); ctx.clip(path); f(); ctx.restore(); };
-const withLine = p => { LW = p && p.line != null ? fit(p.line, 7, 0, 30) : 7; };
+const withLine = p => { LW = p && p.line != null ? fit(p.line, soft() ? 0 : 7, 0, 30) : soft() ? 0 : 7; };
 // idle motion comes from the clock (p.t); the stage holds it at 0 (window.READY_HOLD) while the still-picture check draws
 const motion = p => (window.READY_HOLD ? 0 : num(p && p.t, 0));
 
 // ---------- haemoglobin: four lobes, each with a bite cut out of its outer edge where oxygen sits ----------
 // seats 0 to 4 (a fraction: the next oxygen is on its way in); loose 0 tight and compact, 1 loose and open (the shape after the first oxygen)
 thing('haemoglobin', {
-  cannot: ['carbon monoxide'], names: ['haemoglobin', 'hemoglobin', 'hb', 'haemoglobin molecule', 'hemoglobin molecule'], filler: ['molecule', 'protein'], w: 720, h: 700, animated: true,
+  cannot: ['carbon monoxide'], names: ['haemoglobin', 'hemoglobin', 'hb', 'haemoglobin molecule', 'hemoglobin molecule', 'haemoglobin carrier', 'hemoglobin carrier'], filler: ['molecule', 'protein'], w: 720, h: 700, animated: true,
   description: 'Haemoglobin, drawn by the engine: four blue lobes in two colours, each with a round bite cut out of its outer edge (a seat) where one oxygen pair sits. Params: seats, loose. h.asset returns seat1, seat2, seat3, seat4 as [x, y] (the seats fill in that order: top right, bottom left, top left, bottom right), where an oxygen arrives.',
   params: [
     { name: 'seats', type: 'number', description: 'how many of its four seats hold oxygen, 0 to 4 (2.5: the third is on its way in)' },
@@ -107,7 +113,7 @@ thing('water', { names: ['water molecule', 'h2o'], filler: [], w: 260, h: 240, a
 
 // ---------- red blood cell: a red disc with its dimple; cut open, the dimple widens into a pale inside with haemoglobin in it ----------
 thing('red_blood_cell', {
-  cannot: ['sickle*','squeez*','fold*','burst*'], names: ['red blood cell', 'red cell', 'erythrocyte', 'rbc', 'red blood corpuscle'], filler: [], w: 760, h: 560, animated: true,
+  cannot: ['sickle*','crescent*','squeez*','fold*','burst*'], names: ['red blood cell', 'red cell', 'erythrocyte', 'rbc', 'red blood corpuscle'], filler: [], w: 760, h: 560, animated: true,
   description: 'A red blood cell, drawn by the engine: a red disc with a dimple. Cut open, it shows its pale inside with three haemoglobin molecules in it. Params: cut, load.',
   params: [
     { name: 'cut', type: 'number', description: '0 closed, 1 cut open so its inside shows (0.5: half way)' },
@@ -135,7 +141,7 @@ thing('red_blood_cell', {
 
 // ---------- lungs: a real pair with the windpipe and the branches inside, filling with breath ----------
 thing('lungs', {
-  cannot: ['one lung','diaphragm*'], names: ['lungs', 'lung', 'lung tissue', 'pair of lungs', 'both lungs', 'lungs tissue', 'human lungs'], filler: [], w: 820, h: 900, animated: true,
+  cannot: ['one lung', 'single lung', 'left lung', 'right lung', 'diaphragm*'], except: ['above the diaphragm', 'below the diaphragm', 'under the diaphragm'] , names: ['lungs', 'lung', 'lung tissue', 'pair of lungs', 'both lungs', 'lungs tissue', 'human lungs'], filler: [], w: 820, h: 900, animated: true,
   description: 'A pair of lungs, drawn by the engine: the windpipe, two branches and the tree of airways inside two pink lobes. Param: breath.',
   params: [{ name: 'breath', type: 'number', description: 'how full of air the lungs are, 0 empty and small to 1 full and wide' }],
   states: [{ breath: 0 }, { breath: 1 }],
@@ -204,7 +210,7 @@ thing('heart', {
 
 // ---------- muscle cell: a long striped cell with its nuclei along the edge; contracted it is shorter and fatter ----------
 thing('muscle_cell', {
-  names: ['muscle cell', 'muscle fibre', 'muscle fiber', 'muscle cells', 'myocyte'], filler: [], w: 900, h: 420, animated: true,
+  cannot: ['smooth*', 'cardiac', 'heart'], names: ['muscle cell', 'muscle fibre', 'muscle fiber', 'muscle cells', 'myocyte'], filler: [], w: 900, h: 420, animated: true,
   description: 'A muscle cell, drawn by the engine: one long orange cell with dark cross stripes and purple nuclei along its edge. Param: contract.',
   params: [{ name: 'contract', type: 'number', description: 'how contracted it is, 0 relaxed and long to 1 contracted, shorter and fatter, its stripes closer' }], states: [{ contract: 0 }, { contract: 1 }],
   draw(p) {
@@ -222,12 +228,124 @@ thing('muscle_cell', {
   },
 });
 
+// ---------- space things: Earth, Moon, Sun, a star, a black hole ----------
+// Earth and Moon are lit spheres drawn with the stage's own h.planet (the real Natural Earth land, night shading); the Sun, a star and a
+// black hole are glowing discs. The things in space have no outline in the soft look and a thin one in the ink look.
+const D2R = Math.PI / 180;
+// the Earth's light is a direction on the frame: 0 from the right, 90 from above, 180 from the left; the globe's tilt turns the globe, not the light
+const lightAt = (deg, tilt, z) => { const a = deg * D2R, s = [Math.cos(a), -Math.sin(a)], q = tilt * D2R; return [s[0] * Math.cos(q) + s[1] * Math.sin(q), -s[0] * Math.sin(q) + s[1] * Math.cos(q), z]; };
+const discPath = r => { const q = new Path2D(); q.arc(0, 0, r, 0, T2); return q; };
+const glowDisc = (r, col, k) => { const g = ctx.createRadialGradient(0, 0, r * 0.9, 0, 0, r * 1.4); g.addColorStop(0, rgba(col, 0.5 * k)); g.addColorStop(1, rgba(col, 0)); ctx.fillStyle = g; ctx.fill(discPath(r * 1.4)); };
+// a star's colour by its temperature: 0 cool and red, 0.5 yellow, 0.7 white, 1 hot and blue
+const starColour = t => {
+  const S = [[0, '#ff4b2e'], [0.25, '#ff9a3c'], [0.5, '#ffd95e'], [0.7, '#fff4dc'], [1, '#86b0ff']];
+  for (let i = 1; i < S.length; i++) if (t <= S[i][0]) return mix(S[i - 1][1], S[i][1], (t - S[i - 1][0]) / (S[i][0] - S[i - 1][0]));
+  return S[S.length - 1][1];
+};
+const glowingBall = (r, col, t, corona) => {
+  const hot = mix(col, '#ffffff', 0.55), br = 1 + 0.08 * Math.sin(t * 2.1);
+  glowDisc(r * (1 + 0.3 * corona), col, br * (0.8 + 0.6 * corona));
+  solid(discPath(r), col, LW);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, hot); g.addColorStop(0.6, rgba(hot, 0.35)); g.addColorStop(1, rgba(hot, 0)); ctx.fillStyle = g; ctx.fill(discPath(r));
+  shine(r * 0.35, -r * 0.38, r * 0.22, r * 0.12, -0.6, 0.5);
+};
+
+thing('earth', {
+  cannot: ['hurricane*', 'volcano*', 'core', 'crust', 'layers', 'cutaway', 'cross section', 'cities', 'map'], names: ['earth', 'planet earth', 'earth globe', 'the earth', 'earth planet'], filler: ['planet'], w: 800, h: 800, radius: 272, animated: true,
+  description: 'The Earth, drawn by the engine from the real map: blue oceans, green and tan land, white polar caps and a few clouds, a thin blue air layer, a dark night side. Params: light, night, tilt, lon, axis, air.',
+  params: [
+    { name: 'light', type: 'number', description: 'where the sunlight comes from, in degrees on the frame: 0 from the right (default), 90 from above, 180 from the left, -90 from below' },
+    { name: 'night', type: 'number', description: 'how dark the side away from the Sun is, 0 none to 1 black (default 0.7)' },
+    { name: 'tilt', type: 'number', description: "how far the Earth's axis leans to the right, in degrees (default 0: upright; 23.4 is the real lean). The light does not turn with it" },
+    { name: 'lon', type: 'number', description: 'the longitude facing you, -180 to 180 (default 20: Africa and Europe; -75 the Americas, 105 Asia and Australia)' },
+    { name: 'axis', type: 'number', description: '1 draws the spin axis as a line through the poles, 0 does not (default 0)' },
+    { name: 'air', type: 'number', description: 'how thick the glowing air layer is, 0 none to 1 thick (default 0.4; more for a greenhouse story)' },
+  ],
+  states: [{ light: 0, night: 0.7, tilt: 0, lon: 20, axis: 0, air: 0.4 }, { light: 180, night: 0.7, tilt: 23.4, lon: -75, axis: 1, air: 0.4 }, { light: 90, night: 0.5, tilt: 0, lon: 105, axis: 0, air: 1 }],
+  draw(p) {
+    const light = fit(p.light, 0, -360, 360), night = fit(p.night, 0.7, 0, 1), tilt = fit(p.tilt, 0, -90, 90), lon = fit(p.lon, 20, -180, 180), axis = fit(p.axis, 0, 0, 1), air = fit(p.air, 0.4, 0, 1), t = motion(p), R = 272;
+    const sea = soft() ? '#3a86e0' : C('water', mix('#2f7fe8', paper(), 0.1)), land = soft() ? '#5ccf7a' : C('land', '#58b368'); // the Earth's own colours, whatever tag colour the plan gave it
+    ctx.save(); ctx.rotate(tilt * D2R);
+    const gl = ctx.createRadialGradient(0, 0, R * 0.96, 0, 0, R * 1.3); const ac = mix(sea, '#aee4ff', 0.5); gl.addColorStop(0, rgba(ac, 0.5 * air)); gl.addColorStop(1, rgba(ac, 0));
+    if (air > 0.01) { ctx.fillStyle = gl; ctx.fill(discPath(R * 1.3)); }
+    const L = lightAt(light, tilt, 0.35), cl = [[lon - 30, 38, 24, '#ffffff', 0.55], [lon + 28, -6, 20, '#ffffff', 0.5], [lon - 8, -32, 18, '#ffffff', 0.5], [lon + 60, 44, 16, '#ffffff', 0.45]];
+    planet({ x: 0, y: 0, r: R, lon0: lon + 3 * Math.sin(t * 0.3), lat0: 12 }, { base: sea, land, bands: [[76, 90, '#f4f8ff', 0.95], [-90, -72, '#f4f8ff', 0.95]], spots: cl, soft: 4, atmo: air > 0.01 ? ac : null, halo: 0.04 + 0.04 * air, light: L, night });
+    if (LW > 0) stroke(discPath(R), LW, ink());
+    const up = [0, -1], out = {};
+    if (axis > 0.5) { const l = new Path2D(); l.moveTo(0, -R * 1.28); l.lineTo(0, R * 1.28); ctx.save(); ctx.setLineDash([20, 16]); stroke(l, Math.max(LW, 6), mix(paper(), soft() ? '#c8b8ff' : ink(), 0.15)); ctx.restore(); }
+    ctx.restore();
+    const q = tilt * D2R; out.north = [R * Math.sin(q) * 1.28, -R * Math.cos(q) * 1.28]; out.south = [-R * Math.sin(q) * 1.28, R * Math.cos(q) * 1.28]; void up;
+    return out;
+  },
+});
+
+thing('moon', {
+  cannot: ['eclipse*', 'crater close*', 'astronaut*', 'landing', 'flag', 'rover'], names: ['moon', 'the moon', 'lunar', 'luna', 'earths moon', 'earth moon'], filler: ['full', 'lunar'], w: 800, h: 800, radius: 272, animated: true,
+  description: 'The Moon, drawn by the engine: a grey ball with dark maria and craters and a night side. Param: phase.',
+  params: [{ name: 'phase', type: 'number', description: 'how lit it is as seen from the Earth: 0 new (dark), 0.25 first quarter (right half lit), 0.5 full, 0.75 last quarter (left half lit), 1 new again (default 0.4)' }],
+  states: [{ phase: 0.1 }, { phase: 0.25 }, { phase: 0.5 }, { phase: 0.75 }],
+  draw(p) {
+    const ph = fit(p.phase, 0.4, 0, 1) * T2, R = 272, base = soft() ? mix(tagc('moon', '#c9c4d6'), '#ffffff', 0.2) : C('moon', '#cfcac2'), dark = mix(base, soft() ? '#2a2060' : ink(), 0.3);
+    ctx.save();
+    const mares = [[-30, 24, 24, dark, 0.8], [8, 28, 18, dark, 0.8], [-8, -2, 16, dark, 0.7], [24, 4, 14, dark, 0.7], [-52, -14, 20, dark, 0.7], [18, -34, 12, dark, 0.6], [-22, -38, 9, dark, 0.55], [46, 34, 9, dark, 0.5], [-4, 48, 10, dark, 0.5]];
+    planet({ x: 0, y: 0, r: R, lon0: 0, lat0: 0 }, { base, spots: mares, soft: 3, light: [Math.sin(ph), 0, -Math.cos(ph)], night: soft() ? 0.78 : 0.7, atmo: null });
+    if (LW > 0) stroke(discPath(R), LW, ink());
+    ctx.restore(); return {};
+  },
+});
+
+thing('sun', {
+  cannot: ['eclipse*', 'sunrise*', 'sunset*', 'sunspot*', 'flare*', 'prominence*', 'layers'], names: ['sun', 'the sun', 'our sun'], filler: [], w: 800, h: 800, radius: 272, animated: true,
+  description: 'The Sun, drawn by the engine: a bright yellow-white disc lit all over, with a hot core and a wide glow. Param: corona.',
+  params: [{ name: 'corona', type: 'number', description: 'how far its glow reaches, 0 close to 1 wide (default 0.5)' }], states: [{ corona: 0 }, { corona: 0.5 }, { corona: 1 }],
+  draw(p) { glowingBall(272, soft() ? tagc('sun', '#ffcf40') : C('follow', '#ffcf40'), motion(p), fit(p.corona, 0.5, 0, 1)); return {}; },
+});
+
+thing('star', {
+  cannot: ['supernova*', 'nebula*', 'explod*', 'binary', 'cluster*', 'constellation*', 'galaxy', 'galaxies', 'orbiting'], names: ['star', 'a star', 'the star', 'distant star', 'red giant', 'white dwarf', 'blue star', 'red dwarf'], filler: ['distant', 'bright'], w: 800, h: 800, radius: 272, animated: true,
+  description: 'A star, drawn by the engine: a glowing disc lit all over with a hotter core. Its colour follows its heat, from cool red through yellow and white to hot blue. Params: temp, size.',
+  params: [
+    { name: 'temp', type: 'number', description: 'how hot, 0 cool and red, 0.25 orange, 0.5 yellow (the Sun), 0.7 white, 1 hot and blue (default 0.5)' },
+    { name: 'size', type: 'number', description: 'how big, 0.15 a dwarf to 1 a giant, as a share of its full size (default 0.6; the Sun is about 0.4)' },
+  ],
+  states: [{ temp: 0.1, size: 1 }, { temp: 0.5, size: 0.4 }, { temp: 1, size: 0.6 }, { temp: 0.8, size: 0.15 }],
+  draw(p) { glowingBall(272 * fit(p.size, 0.6, 0.15, 1), starColour(fit(p.temp, 0.5, 0, 1)), motion(p), 0.4); return {}; },
+});
+
+thing('black_hole', {
+  cannot: ['jet*', 'wormhole*', 'merg*', 'collid*', 'galaxy', 'two black holes'], names: ['black hole', 'the black hole', 'blackhole', 'black hole disc'], filler: ['supermassive', 'stellar'], w: 1000, h: 820, animated: true,
+  description: 'A black hole, drawn by the engine: a black disc, a thin bright ring around it and a wide disc of glowing gas that bends over its top and bottom. Params: tilt, gas.',
+  params: [
+    { name: 'tilt', type: 'number', description: 'how edge-on the gas disc is seen, 0 face-on (a ring) to 85 nearly edge-on (default 70)' },
+    { name: 'gas', type: 'number', description: 'how much gas glows, 0 almost none to 1 a bright disc (default 1)' },
+  ],
+  states: [{ tilt: 70, gas: 1 }, { tilt: 15, gas: 1 }, { tilt: 70, gas: 0.2 }],
+  draw(p) {
+    const tilt = fit(p.tilt, 70, 0, 85), t = motion(p), gas = fit(p.gas, 1, 0, 1) * (1 + 0.04 * Math.sin(t * 1.7)), R = 150, s = Math.max(0.12, Math.cos(tilt * D2R)), hot = mix(soft() ? tagc('black_hole', '#ff9a3c') : C('follow', '#ff9a3c'), '#ffffff', 0.35), warm = mix(hot, '#ff4b2e', 0.55);
+    const band = (a, b, e = s) => { const q = new Path2D(); q.ellipse(0, 0, b, b * e, 0, 0, T2); q.moveTo(a, 0); q.ellipse(0, 0, a, a * e, 0, 0, T2, true); return q; };
+    const fillBand = (half, a, b, e, k) => {
+      ctx.save(); ctx.beginPath(); ctx.rect(-600, half < 0 ? -400 : 0, 1200, 400); ctx.clip();
+      const g = ctx.createRadialGradient(0, 0, a, 0, 0, b); g.addColorStop(0, rgba(mix(hot, '#ffffff', 0.6), k)); g.addColorStop(0.2, rgba(hot, k)); g.addColorStop(0.55, rgba(warm, 0.55 * k)); g.addColorStop(1, rgba(warm, 0));
+      ctx.fillStyle = g; ctx.save(); ctx.scale(1, e); ctx.fill(band(a, b, 1)); ctx.restore(); ctx.restore();
+    };
+    ctx.save();
+    const halo = ctx.createRadialGradient(0, 0, R, 0, 0, R * 2.7); halo.addColorStop(0, rgba(warm, 0.28 * gas)); halo.addColorStop(1, rgba(warm, 0)); ctx.fillStyle = halo; ctx.fill(discPath(R * 2.7));
+    fillBand(-1, R * 1.12, R * 3.2, s, gas);
+    // the far side of the disc, bent over the top and under the bottom of the hole: a thin ring of its light
+    const arch = Math.max(0.25, 1 - s * 0.6);
+    solid(discPath(R), '#050309', LW > 0 ? LW : 0);
+    for (const [r, w, k] of [[R * 1.06, R * 0.16, 0.22], [R * 1.05, R * 0.075, 1]]) { const ring = new Path2D(); ring.arc(0, 0, r, 0, T2); stroke(ring, w, rgba(mix(hot, '#ffffff', 0.7), k * (0.45 + 0.55 * arch) * (0.4 + 0.6 * gas))); }
+    fillBand(1, R * 1.12, R * 3.2, s, gas);
+    ctx.restore(); return {};
+  },
+});
+
 // ---------- places: each fills the whole frame and moves by itself on lt ----------
 const strip = (im, w, off, y) => { for (let x = -mod(off, w); x < W; x += w) ctx.drawImage(im, x, y); };
 const key = (...a) => 'ready:' + a.join('|');
 // round air sacs, breathing
 place('lungs', {
-  names: ['lungs', 'lung', 'lung tissue', 'air sacs', 'air sac', 'alveoli', 'lung interior'], filler: [],
+  names: ['lungs', 'lung', 'lung tissue', 'lungs tissue', 'air sacs', 'air sac', 'alveoli', 'lung alveoli', 'lung airway', 'lung airways', 'lung interior'], filler: [],
   draw(lt) {
     const wall = mix(C('strong', '#c8321f'), paper(), 0.6), cap = mix(C('strong', '#c8321f'), paper(), 0.4), size = 250, sx = size * 1.5, sy = size * 1.2;
     ctx.fillStyle = mix(wall, paper(), 0.3); ctx.fillRect(0, 0, W, H);
@@ -243,7 +361,7 @@ place('lungs', {
 });
 // a blood vessel: its wall of flat cells above and below, blood with red cells going by, tissue beyond
 place('vessel', {
-  names: ['blood vessel', 'vessel', 'capillary', 'bloodstream', 'blood stream', 'artery', 'vein', 'blood'], filler: [],
+  names: ['blood vessel', 'vessel', 'capillary', 'bloodstream', 'blood stream', 'artery', 'vein', 'blood', 'blood cell', 'blood cells', 'tissue capillary', 'capillary tissue', 'capillary bed'], filler: [],
   draw(lt) {
     const blood = mix(C('strong', '#c8321f'), paper(), 0.78), wallA = mix(C('strong', '#c8321f'), paper(), 0.66), wallB = mix(C('strong', '#c8321f'), paper(), 0.5), tis = mix(C('strong', '#c8321f'), paper(), 0.55);
     ctx.fillStyle = blood; ctx.fillRect(0, 0, W, H);
@@ -295,6 +413,49 @@ place('tissue', {
   },
 });
 
+// ---------- space and sea ----------
+// calm deep space: a dark gradient, a faint haze behind the middle and small stars that twinkle; no planet, no moon, nothing big
+place('space', {
+  skip: ['soft'], // the kurzgesagt template defines its own space backgrounds, which the model already draws well: not replaced there
+  names: ['space', 'outer space', 'star field', 'starfield', 'deep space', 'night sky', 'space close', 'cosmos'], filler: [],
+  draw(lt) {
+    const top = pal('bgtop', mix(pal('bg', '#0b072e'), '#ffffff', 0.04)), mid = pal('bg', '#0b072e'), bot = pal('bgbot', mix(mid, '#6a2a7a', 0.25)), haze = pal('haze', mix(mid, '#5a49d0', 0.55)), dots = pal('accent', '#8d7eff');
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, top); g.addColorStop(0.55, mid); g.addColorStop(1, bot); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.translate(540, 1056); ctx.scale(1, 1.77); const h = ctx.createRadialGradient(0, 0, 0, 0, 0, 650); h.addColorStop(0, rgba(haze, 0.5 * (1 + 0.1 * Math.sin(lt * 0.9)))); h.addColorStop(1, rgba(haze, 0)); ctx.fillStyle = h; ctx.beginPath(); ctx.arc(0, 0, 650, 0, T2); ctx.fill(); ctx.restore();
+    const r = rng(11); ctx.save();
+    for (let i = 0; i < 110; i++) {
+      const x = r() * W, y = r() * H, s = 1.2 + 2.2 * r() * r(), ph = r() * T2, a = 0.35 + 0.5 * r(), k = a * (0.7 + 0.3 * Math.sin(lt * (0.6 + r()) + ph));
+      ctx.fillStyle = rgba(i % 5 ? mix(dots, '#ffffff', 0.7) : mix(dots, '#ffffff', 0.35), k); ctx.beginPath(); ctx.arc(x, y, s, 0, T2); ctx.fill();
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = r() * W, y = r() * H, s = 9 + 7 * r(), k = 0.5 + 0.4 * Math.sin(lt * 0.8 + i * 1.7); ctx.fillStyle = rgba('#ffffff', 0.55 * clamp(k));
+      ctx.beginPath(); ctx.moveTo(x, y - s); ctx.quadraticCurveTo(x, y, x + s, y); ctx.quadraticCurveTo(x, y, x, y + s); ctx.quadraticCurveTo(x, y, x - s, y); ctx.quadraticCurveTo(x, y, x, y - s); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  },
+});
+// a sea seen across to the horizon, with a beach in front: the sea's level is the place's own, a shot that needs a level draws h.water
+place('sea', {
+  names: ['sea', 'ocean', 'shore', 'seashore', 'sea shore', 'coast', 'coastline', 'beach', 'seaside', 'sea and shore'], filler: [],
+  draw(lt) {
+    const d = soft(), water = d ? mix(pal('tag_sea', '#2f7fe8'), pal('bg', '#0b072e'), 0.25) : C('water', '#35b6e8'), sky0 = d ? mix(pal('bg', '#0b072e'), '#ffffff', 0.05) : mix(water, paper(), 0.78), sky1 = d ? mix(pal('bg', '#0b072e'), '#6a2a7a', 0.35) : mix(water, paper(), 0.92);
+    const sand = d ? mix('#e8b66a', pal('bg', '#0b072e'), 0.3) : mix(C('follow', '#ffc61a'), paper(), 0.62), foam = mix(water, '#ffffff', 0.8), hor = 720;
+    const g = ctx.createLinearGradient(0, 0, 0, hor); g.addColorStop(0, sky0); g.addColorStop(1, sky1); ctx.fillStyle = g; ctx.fillRect(0, 0, W, hor);
+    ctx.fillStyle = rgba(mix(sky1, '#ffffff', 0.5), d ? 0.12 : 0.55);
+    for (let i = 0; i < 4; i++) { const x = mod(i * 330 + lt * (8 + 3 * i), W + 500) - 250, y = 150 + i * 130; ctx.beginPath(); ctx.ellipse(x, y, 180, 38, 0, 0, T2); ctx.ellipse(x + 90, y - 22, 110, 34, 0, 0, T2); ctx.fill(); }
+    const sg = ctx.createLinearGradient(0, hor, 0, 1500); sg.addColorStop(0, mix(water, d ? '#000000' : paper(), d ? 0.15 : 0.25)); sg.addColorStop(1, water); ctx.fillStyle = sg; ctx.fillRect(0, hor, W, H - hor);
+    ctx.lineCap = 'round';
+    for (let j = 0; j < 9; j++) { const y = hor + 40 + j * j * 7 + j * 20, amp = 5 + j * 1.5, w = 120 + j * 40; ctx.strokeStyle = rgba(foam, 0.12 + 0.03 * j); ctx.lineWidth = 3 + j * 0.4; ctx.beginPath(); for (let x = -40; x <= W + 40; x += 20) { const yy = y + amp * Math.sin(x / w * 3 + lt * (0.5 + 0.05 * j) + j); x === -40 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy); } ctx.stroke(); }
+    const edge = x => 1440 + 60 * Math.sin(x / 190 + 0.8) + 24 * Math.sin(x / 70) + 26 * Math.sin(lt * 0.6 + x / 300);
+    const wet = new Path2D(); wet.moveTo(0, H); for (let x = 0; x <= W; x += 20) wet.lineTo(x, edge(x)); wet.lineTo(W, H); wet.closePath();
+    ctx.fillStyle = mix(sand, water, 0.3); ctx.fill(wet);
+    const dry = new Path2D(); dry.moveTo(0, H); for (let x = 0; x <= W; x += 20) dry.lineTo(x, edge(x) + 90 + 30 * Math.sin(x / 150 + 2)); dry.lineTo(W, H); dry.closePath(); ctx.fillStyle = sand; ctx.fill(dry);
+    ctx.strokeStyle = rgba(foam, 0.85); ctx.lineWidth = 9; ctx.beginPath(); for (let x = 0; x <= W; x += 20) x ? ctx.lineTo(x, edge(x)) : ctx.moveTo(x, edge(x)); ctx.stroke();
+    ctx.strokeStyle = rgba(foam, 0.35); ctx.lineWidth = 5; ctx.beginPath(); for (let x = 0; x <= W; x += 20) x ? ctx.lineTo(x, edge(x) - 40 + 12 * Math.sin(x / 80 - lt)) : ctx.moveTo(x, edge(x) - 40); ctx.stroke();
+    const v = ctx.createLinearGradient(0, 560, 0, 1400); v.addColorStop(0, rgba(sky1, 0)); v.addColorStop(0.2, rgba(sky1, d ? 0.25 : 0.35)); v.addColorStop(0.8, rgba(sky1, d ? 0.25 : 0.35)); v.addColorStop(1, rgba(sky1, 0)); ctx.fillStyle = v; ctx.fillRect(0, 560, W, 840);
+  },
+});
+
 // ---------- the library's own API for the engine and the stage ----------
 const API = {
   THINGS, PLACES,
@@ -303,42 +464,42 @@ const API = {
     if (!a || a.kind === 'character' || a.kind === 'vehicle') return null;
     const w = words(a.id);
     for (const t of Object.values(THINGS)) if (said(w, t.names, new Set([...FILLER, ...t.filler]))) {
-      const word = cannotShow(a, t.cannot); if (word) { if (why) why.blocked = { thing: t.id, word }; return null; }
+      const word = cannotShow(a, t.cannot, t.except); if (word) { if (why) why.blocked = { thing: t.id, word }; return null; }
       return t.id;
     }
     return null;
   },
-  matchPlace(b) {
+  matchPlace(b, look) {
     if (!b || b.plain) return null;
     const w = words(b.name);
-    for (const t of Object.values(PLACES)) if (said(w, t.names, PLACE_FILLER)) return t.id;
+    for (const t of Object.values(PLACES)) if (!(t.skip || []).includes(look) && said(w, t.names, PLACE_FILLER)) return t.id;
     return null;
   },
 };
 window.READY = API;
 
 // the asset's own code: one call into the library
-API.assetCode = id => `function drawAsset(ctx, p, h, kit) {\n  return h.ready(${JSON.stringify(id)}, p);\n}`;
+API.assetCode = (id, asset) => `function drawAsset(ctx, p, h, kit) {\n  return h.ready(${JSON.stringify(id)}, p${asset ? ', ' + JSON.stringify(asset) : ''});\n}`;
 
-const STAGE_PARAMS = ['t', 'dt', 'line', 'who', 'mouth', 'flip', 'front', 'pose'];
+const STAGE_PARAMS = ['t', 'dt', 'line', 'who', 'mouth', 'flip', 'front', 'pose', 'glow']; // glow: the kurzgesagt template passes it to every thing; a ready thing has its own halo
 window.useReady = spec => {
-  window.READY_SPEC = spec || window.READY_SPEC || {};
-  HK.ready = (id, p) => {
+  window.READY_SPEC = spec || window.READY_SPEC || {}; LOOK = window.READY_SPEC.look === 'soft' ? 'soft' : 'ink';
+  HK.ready = (id, p, asset) => {
     const t = THINGS[id]; if (!t) throw new Error(`no ready drawing "${id}"; the library has ${Object.keys(THINGS).join(', ')}`);
     p = p && typeof p === 'object' ? p : {};
     // while a shot is being checked, a param the drawing does not have is an error that names the real ones (it would silently draw the
-    // default); in the final render it is ignored. t, dt, line, who, mouth, flip, front and pose belong to the stage, not to the drawing
+    // default); in the final render it is ignored. t, dt, line, who, mouth, flip, front, pose and glow belong to the stage or the template, not to the drawing
     if (typeof STRICT !== 'undefined' && STRICT && typeof IN_SHOT !== 'undefined' && IN_SHOT) {
       const own = t.params.map(q => q.name), bad = Object.keys(p).filter(k => !own.includes(k) && !STAGE_PARAMS.includes(k));
       if (bad.length) throw new Error(`the ready drawing "${id}" has no param ${bad.map(k => `"${k}"`).join(', ')}; its params are: ${own.join(', ')}`);
     }
-    withLine(p); ctx.save(); try { return t.draw(p) || {}; } finally { ctx.restore(); }
+    withLine(p); ASSET = asset || null; ctx.save(); try { return t.draw(p) || {}; } finally { ctx.restore(); ASSET = null; }
   };
   // a matched place replaces that place of the kit's background and nothing else the kit draws
   window.readyKit = kit => {
     const map = (window.READY_SPEC && window.READY_SPEC.places) || {};
     if (!kit || typeof kit.bg !== 'function' || !Object.keys(map).length) return kit;
-    const bg0 = kit.bg; kit.bg = function (c, lt, name, ...r) { const id = map[name]; if (!id || !PLACES[id]) return bg0.call(this, c, lt, name, ...r); LW = 7; PLACES[id].draw(window.READY_HOLD ? 0 : num(lt, 0)); };
+    const bg0 = kit.bg; kit.bg = function (c, lt, name, ...r) { const id = map[name]; if (!id || !PLACES[id]) return bg0.call(this, c, lt, name, ...r); LW = soft() ? 0 : 7; PLACES[id].draw(window.READY_HOLD ? 0 : num(lt, 0)); };
     return kit;
   };
 };

@@ -171,6 +171,7 @@ hook (alone) "How tall can the tree on your street grow? You would think it just
 
 ## checks
 asset text: none
+ready drawings: on
 shots: 6 - 8
 length: 70 - 80
 words per second: 2.1

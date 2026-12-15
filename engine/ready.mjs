@@ -7,6 +7,8 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
+// the flat looks (soft) draw every thing to a radius that the shots scale from: say it in the description the shots read
+const radiusNote = (t, look) => look === 'soft' ? `${t.description} Its radius is ${t.radius || Math.max(t.w, t.h) / 2} px at scale 1: a shot draws it with radius R using scale R / ${t.radius || Math.max(t.w, t.h) / 2}.` : t.description;
 let LIB = null;
 export function library() {
   if (LIB) return LIB;
@@ -16,8 +18,9 @@ export function library() {
 
 // match the plan's assets and backgrounds; changes the matched assets in place and returns the spec the stage needs ({places}), or null
 // when nothing matched. A restored plan gets the same answer: the plan itself is never saved with these changes.
+// look: 'ink' (an outline round every part) or 'soft' (flat, no outline; the kurzgesagt look); the stage draws in it
 // only: a saved match ({things: {assetId: libraryId}, places: {name: libraryId}}); with it, nothing else is matched (a resumed work folder)
-export function applyReady(plan, log = () => {}, only = null) {
+export function applyReady(plan, log = () => {}, only = null, look = 'ink') {
   const lib = library(), places = {}, ids = {}, oldW = {};
   for (const a of plan.assets || []) {
     const why = {}, id = lib.matchThing(a, why);
@@ -25,7 +28,7 @@ export function applyReady(plan, log = () => {}, only = null) {
     if (!id || (only && only.things?.[a.id] !== id)) continue;
     const t = lib.THINGS[id], was = a.w;
     oldW[a.id] = was;
-    Object.assign(a, { ready: id, description: t.description, w: t.w, h: t.h, animated: t.animated, params: t.params.map(p => ({ ...p })), states: t.states.map(s => ({ ...s })), code: lib.assetCode(id) });
+    Object.assign(a, { ready: id, description: radiusNote(t, look), w: t.w, h: t.h, animated: t.animated, params: t.params.map(p => ({ ...p })), states: t.states.map(s => ({ ...s })), code: lib.assetCode(id, a.id) });
     delete a.poses; delete a.look3d; ids[a.id] = id;
     log(`asset ${a.id}: ready drawing "${id}", no model call; its params are ${t.params.map(p => p.name).join(', ')}`);
   }
@@ -43,9 +46,9 @@ export function applyReady(plan, log = () => {}, only = null) {
     const known = new Set(library().THINGS[id].params.map(p => p.name)); c.look = Object.fromEntries(Object.entries(c.look).filter(([k]) => known.has(k)));
   }
   for (const b of plan.style?.backgrounds || []) {
-    const id = lib.matchPlace(b); if (!id || (only && only.places?.[b.name] !== id)) continue;
+    const id = lib.matchPlace(b, look); if (!id || (only && only.places?.[b.name] !== id)) continue;
     places[b.name] = id; log(`background ${b.name}: ready place "${id}" replaces the kit's drawing of it`);
   }
-  plan.ready = Object.keys(ids).length || Object.keys(places).length ? { places, things: ids } : null;
+  plan.ready = Object.keys(ids).length || Object.keys(places).length ? { places, things: ids, look } : null;
   return plan.ready;
 }

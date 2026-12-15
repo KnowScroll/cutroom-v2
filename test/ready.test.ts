@@ -63,6 +63,47 @@ await test('names match in code: the id only, and a word the drawing cannot show
   assert.equal(blocked('lungs', 'the diaphragm moves'), 'diaphragm*');
   assert.equal(blocked('haemoglobin', 'binding carbon monoxide'), 'carbon monoxide');
   assert.equal(thing('runner', 'a runner with a heart', 'character'), null);
+  // the second slice: space things, and the names the first slice missed
+  for (const [id, want] of [
+    ['earth', 'earth'],
+    ['the_moon', 'moon'],
+    ['sun', 'sun'],
+    ['red_giant', 'star'],
+    ['white_dwarf', 'star'],
+    ['black_hole', 'black_hole'],
+    ['haemoglobin_carrier', 'haemoglobin'],
+  ] as const)
+    assert.equal(thing(id), want, id);
+  for (const id of [
+    'globe',
+    'earth_core',
+    'moon_base',
+    'star_shaped_cookie',
+    'sun_cream',
+    'black_hole_galaxy',
+  ])
+    assert.equal(thing(id), null, id);
+  assert.equal(blocked('earth', 'a cutaway of the Earth'), 'cutaway');
+  assert.equal(blocked('moon', 'a Moon pulling on the Earth sea'), 'moon');
+  assert.equal(blocked('star', 'a star that explodes'), 'explod*');
+  assert.equal(blocked('black_hole', 'two black holes in orbit'), 'two black holes');
+  // from the review of the first slice: left and single lung, a crescent red cell, smooth and heart muscle cells; "above the diaphragm" is fine
+  assert.equal(blocked('lungs', 'the left lung'), 'left lung');
+  assert.equal(blocked('lungs', 'a single lung'), 'single lung');
+  assert.equal(blocked('lungs', 'the lungs sit above the diaphragm'), 'lungs');
+  assert.equal(blocked('red_cell', 'a crescent shaped cell'), 'crescent*');
+  assert.equal(blocked('muscle_cell', 'a smooth muscle cell'), 'smooth*');
+  assert.equal(blocked('muscle_cell', 'a heart muscle cell'), 'heart');
+  for (const name of ['lungs_tissue', 'lung_alveoli', 'lung_airway'])
+    assert.equal(lib.matchPlace({ name }), 'lungs', name);
+  for (const name of ['blood_cell_interior', 'tissue_capillary'])
+    assert.equal(lib.matchPlace({ name }), 'vessel', name);
+  for (const name of ['space', 'outer_space', 'star_field', 'deep_space'])
+    assert.equal(lib.matchPlace({ name }), 'space', name);
+  for (const name of ['sea', 'ocean', 'shore', 'sea_shore', 'beach', 'coast'])
+    assert.equal(lib.matchPlace({ name }), 'sea', name);
+  for (const name of ['space_station', 'sea_level_chart', 'beach_ball'])
+    assert.equal(lib.matchPlace({ name }), null, name);
   assert.equal(lib.matchPlace({ name: 'lungs' }), 'lungs');
   assert.equal(lib.matchPlace({ name: 'inside_the_lungs' }), 'lungs');
   assert.equal(lib.matchPlace({ name: 'blood_vessel' }), 'vessel');
@@ -70,7 +111,7 @@ await test('names match in code: the id only, and a word the drawing cannot show
     assert.equal(lib.matchPlace({ name }), 'tissue', name);
   for (const name of ['muscle', 'muscle_tissue', 'active_muscle', 'leg_muscle'])
     assert.equal(lib.matchPlace({ name }), 'muscle', name);
-  for (const name of ['blood_cell_interior', 'chart_field', 'brick_wall', 'tissue_paper'])
+  for (const name of ['chart_field', 'brick_wall', 'tissue_paper', 'seasick'])
     assert.equal(lib.matchPlace({ name }), null, name);
   assert.equal(lib.matchPlace({ name: 'lungs', plain: true }), null);
 });
@@ -113,17 +154,33 @@ await test("a match takes the library params, states and box; the shots hear not
   assert.equal(JSON.stringify(hb?.states), JSON.stringify(lib.THINGS['haemoglobin']?.states));
   assert.equal(hb?.w, 720);
   assert.equal(hb.ready, 'haemoglobin');
-  assert.match(String(hb.code), /h\.ready\("haemoglobin", p\)/);
+  assert.match(String(hb.code), /h\.ready\("haemoglobin", p, "haemoglobin"\)/);
   assert.deepEqual(carry(0), { seats: 2 });
   assert.deepEqual(carry(1), { pose: 'run' });
   assert.equal(asset(1)?.ready, undefined);
   assert.equal(asset(2)?.ready, undefined);
   assert.deepEqual(spec, {
+    look: 'ink',
     places: { lungs: 'lungs', tissue: 'tissue' },
     things: { haemoglobin: 'haemoglobin' },
   });
   assert.equal(lines.length, 3);
   assert.equal(applyReady({ assets: [{ id: 'kettle', kind: 'prop' }] }), null);
+  // the soft look (kurzgesagt) says in the description what radius the shots scale from, and the spec names the look
+  const flatPlan: ReadyPlan = {
+    assets: [
+      { id: 'the_earth', kind: 'prop', w: 800 },
+      { id: 'heart', kind: 'prop' },
+    ],
+  };
+  const flatSpec = applyReady(flatPlan, () => {}, null, 'soft');
+  assert.equal(flatSpec?.look, 'soft');
+  assert.equal(lib.matchPlace({ name: 'space' }, 'soft'), null, "kurzgesagt's own space is kept");
+  assert.equal(lib.matchPlace({ name: 'space' }, 'ink'), 'space');
+  assert.equal(lib.matchPlace({ name: 'sea' }, 'soft'), 'sea');
+  assert.match(String(flatPlan.assets?.[0]?.description), /radius is 272 px at scale 1.*R \/ 272/);
+  assert.match(String(flatPlan.assets?.[1]?.description), /radius is 390 px/);
+  assert.match(String(flatPlan.assets?.[0]?.code), /h\.ready\("earth", p, "the_earth"\)/);
   // a carried thing whose width would change by more than 10% loses its carry; 5% keeps it
   const wide = (w: number): ReadyPlan => ({
     assets: [{ id: 'haemoglobin', kind: 'prop', w }],
@@ -146,7 +203,7 @@ await test("a match takes the library params, states and box; the shots hear not
   assert.equal(again.assets?.[0]?.ready, undefined);
 });
 
-await test('only breakdown-explainer switches ready drawings on', () => {
+await test('only breakdown-explainer and kurzgesagt switch ready drawings on', () => {
   const dir = path.join(import.meta.dirname, '..', 'templates');
   const on = fs
     .readdirSync(dir)
@@ -155,7 +212,7 @@ await test('only breakdown-explainer switches ready drawings on', () => {
         f.endsWith('.md') &&
         /^ready drawings:\s*on\s*$/m.test(fs.readFileSync(path.join(dir, f), 'utf8')),
     );
-  assert.deepEqual(on, ['breakdown-explainer.md']);
+  assert.deepEqual(on, ['breakdown-explainer.md', 'kurzgesagt.md']);
 });
 
 const PAL = {
@@ -170,7 +227,7 @@ const PAL = {
 const KIT = `function makeKit(h) { return { palette: ${JSON.stringify(PAL)}, font: (s, w) => w + ' ' + s + 'px Nunito', panel: () => {}, title: () => {}, bg: (ctx, lt, name) => { ctx.fillStyle = '#123456'; ctx.fillRect(0, 0, 1080, 1920); } }; }`;
 const on = await openStage();
 await on.page.evaluate(
-  `window.useReady({ places: { cave: 'lungs', pipe_a: 'vessel', fibres: 'muscle' } })`,
+  `window.useReady({ places: { cave: 'lungs', pipe_a: 'vessel', fibres: 'muscle', void: 'space', shore: 'sea' } })`,
 );
 const off = await openStage();
 
@@ -201,7 +258,7 @@ await test("a matched place replaces only its own background, fills the frame an
     on.page.evaluate(
       `(() => { ctx.reset(); ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, 1080, 1920); KIT.bg(ctx, ${String(lt)}, ${JSON.stringify(name)}); const d = ctx.getImageData(0, 0, 1080, 1920).data; let black = 0, sum = 0; for (let i = 0; i < d.length; i += 4 * 97) { if (d[i] + d[i + 1] + d[i + 2] === 0) black++; sum += d[i] * 3 + d[i + 1]; } return { black, sum }; })()`,
     ) as Promise<{ black: number; sum: number }>;
-  for (const name of ['cave', 'pipe_a', 'fibres']) {
+  for (const name of ['cave', 'pipe_a', 'fibres', 'void', 'shore']) {
     const a = await frame(name, 0.4),
       b = await frame(name, 3.1);
     assert.equal(a.black, 0, `${name} leaves part of the frame unpainted`);
@@ -220,6 +277,31 @@ await test("a matched place replaces only its own background, fills the frame an
     0x12,
   );
 });
+
+const KURZ = { bg: '#0b072e', night: '#1b1454', accent: '#8d7eff', accent2: '#52ef98', answer: '#ff3d74', check: '#ffc73a', ink: '#190a36', text: '#fafbff', tag_earth: '#43d98d', tag_moon: '#d6d9e8', tag_sun: '#f2a72b' }; // prettier-ignore
+const softKit = `function makeKit(h) { return { palette: ${JSON.stringify(KURZ)}, font: (s, w) => w + ' ' + s + 'px Nunito', panel: () => {}, title: () => {}, bg: (ctx, lt, name) => { ctx.fillStyle = '#123456'; ctx.fillRect(0, 0, 1080, 1920); } }; }`;
+const flat = await openStage();
+await flat.page.evaluate(
+  `window.useReady({ look: 'soft', places: { space: 'space', sea: 'sea' } })`,
+);
+await test('the soft look (no outline, the kit palette): every thing draws in every state inside its box, and its places fill the frame', async () => {
+  for (const [id, t] of Object.entries(lib.THINGS)) {
+    const r = (await flat.page.evaluate(
+      `window.validateAsset(${JSON.stringify(library().assetCode(id, id))}, ${JSON.stringify({ id, w: t.w, h: t.h, states: t.states })}, ${JSON.stringify(softKit)}, { assetText: 'none' })`,
+    )) as Verdict;
+    assert.deepEqual(r.errors, [], id);
+  }
+  await flat.page.evaluate(
+    `window.validateKit(${JSON.stringify(softKit)}, { palette: ${JSON.stringify(KURZ)}, backgrounds: [] }, {})`,
+  );
+  for (const name of ['space', 'sea']) {
+    const black = await flat.page.evaluate(
+      `(() => { ctx.reset(); ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, 1080, 1920); KIT.bg(ctx, 1.3, ${JSON.stringify(name)}); const d = ctx.getImageData(0, 0, 1080, 1920).data; let n = 0; for (let i = 0; i < d.length; i += 4 * 97) if (d[i] + d[i + 1] + d[i + 2] === 0) n++; return n; })()`,
+    );
+    assert.equal(black, 0, name);
+  }
+});
+await flat.close();
 
 await test('without the switch the stage has no ready drawing and the kit draws every place itself', async () => {
   assert.equal(await off.page.evaluate('typeof HK.ready'), 'undefined');
