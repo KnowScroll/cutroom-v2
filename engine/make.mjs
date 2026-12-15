@@ -1,0 +1,56 @@
+// make(): one step of the model's work (kit, asset or shot): ask, validate, send the errors back, up to 3 tries (4 for a shot). Kept out of
+// asset_reel.mjs (a script that starts a run when imported) so a test can run it with a stand-in model; the dependencies are passed in.
+export function createMake({ LOOK_IMAGES, LOOK_NOTE, bannedIn, cannotRun, ckSave, drawsNothing, extractCode, img, log, m3, orderErrors, prompt, simplerRequest }) {
+  async function make(label, system, firstUser, validate, craftAsk, prevCode = null, keep = null) {
+  const look = LOOK_IMAGES.length && /^(kit|asset:|shot\d)/.test(label) && !label.endsWith('-rev');
+  const messages = [{ role: 'user', content: look ? [{ type: 'text', text: firstUser }, { type: 'text', text: LOOK_NOTE }, ...LOOK_IMAGES] : firstUser }];
+  let code = null, res = null, lastRunnable = null, soft = null; // soft: a passing code that stands still, asked once (askStillOnce); never worse than a redraw that fails
+  const tries = keep ? 4 : 3;
+  for (let a = 1; a <= tries; a++) {
+    const text = await m3(`${label}#${a}`, system, messages);
+    const c = extractCode(text), bad = bannedIn(c);
+    res = bad ? { ok: false, errors: [`uses the forbidden browser global "${bad}" in code (comments and strings are fine; the page has no ${bad} for you)`] } : await validate(c);
+    if (!res.ok) res.errors = orderErrors(res.errors);
+    log(`${label} attempt ${a}: ${res.ok ? 'valid' : 'rejected: ' + res.errors.slice(0, 3).join('; ')}`);
+    if (res.soft) soft = { code: c, text, res }; // passes every check but stands still: one more try, the retry replaces it only by passing
+    else if (!res.ok && soft) { code = soft.code; res = soft.res; messages.push({ role: 'assistant', content: soft.text }); log(`${label}: the retry did not pass; the code that passed (and stands still) is kept`); break; }
+    if (res.ok) { code = c; messages.push({ role: 'assistant', content: text }); break; }
+    if (c && !res.soft && !cannotRun(res.errors)) { const blank = drawsNothing(res.errors); if (!lastRunnable || (blank ? 1 : 0) < (lastRunnable.blank ? 1 : 0) || ((blank ? 1 : 0) === (lastRunnable.blank ? 1 : 0) && res.errors.length <= lastRunnable.errors.length)) lastRunnable = { code: c, errors: res.errors, a, blank }; } // the fewest errors ships, the later of equals
+    messages.push({ role: 'assistant', content: text || '(empty)' }, { role: 'user', content: keep && a === 2 && !res.soft ? simplerRequest(prompt('simpler'), res.errors, keep) : `The validator rejected it:\n- ${res.errors.join('\n- ')}\nReturn the complete corrected code.` });
+  }
+  if (!code && soft) { code = soft.code; res = soft.res; }
+  const ships = () => log(`${label}: shipping try ${lastRunnable.a} of ${tries}, the runnable one with the fewest errors (${lastRunnable.errors.length})`);
+  if (!code && !prevCode && lastRunnable) { ships(); log(`${label}: no attempt passed every check; using the best one that runs (it failed: ${lastRunnable.errors.slice(0, 2).join('; ').slice(0, 200)})`); }
+  if (!code && prevCode) { // a redraw that never passed is never silent (27 of 164 redraws kept the old code unannounced, findings §P)
+    // the old code is checked against the step as it is now (its lines may have changed): kept while it still passes (the note is
+    // not applied: a rejection the review reads), else it ships failing in the line the shipped_failing gate counts, replaced by the
+    // last attempt that runs if there is one
+    const bad = bannedIn(prevCode), old = bad ? { ok: false, errors: [`uses the forbidden browser global "${bad}" in code`] } : await validate(prevCode);
+    const errs = es => es.slice(0, 2).join('; ').replace(/\s+/g, ' ').slice(0, 200), tried = errs((lastRunnable || res).errors);
+    if (old.ok || old.soft) { log(`${label} rejected: no redraw passed every check (${tried}), so the note is not applied; the previous code still passes and is kept`); return { code: prevCode, preview: null, crafted: false }; }
+    if (lastRunnable) ships();
+    log(`${label}: no attempt passed every check; using the best one that runs (it failed: ${lastRunnable ? `${tried}; the previous code fails too: ${errs(old.errors)}` : `the previous code is kept and fails now: ${errs(old.errors)}`})`);
+    return { code: lastRunnable ? lastRunnable.code : prevCode, preview: null, crafted: false };
+  }
+  if (!code) return { code: lastRunnable?.code || null, preview: null, crafted: false, errors: (lastRunnable || res).errors };
+  if (craftAsk && res.preview && !label.endsWith('-rev')) { // craft pass: the model looks at its own render and improves it (not on director revisions: the director's notes are that review)
+    messages.push({ role: 'user', content: [{ type: 'text', text: craftAsk }, img(res.preview), { type: 'text', text: 'If it already meets the craft guide fully, reply with just KEEP. Otherwise return the complete improved code.' }] });
+    const text = await m3(`${label}-craft`, system, messages);
+    if (!/^\s*KEEP\s*$/i.test(text.replace(/```[a-z]*|```/g, '').trim()) && /function\s/.test(text)) {
+      const check = async c => { const bad = bannedIn(c); return bad ? { ok: false, errors: [`uses the forbidden browser global "${bad}" in code (comments and strings are fine)`] } : validate(c); };
+      let c = extractCode(text), r2 = await check(c);
+      if (!r2.ok) { // one repair try, so a good improvement is not thrown away over one slip
+        log(`${label} craft pass rejected (${r2.errors[0]}), one repair try`);
+        messages.push({ role: 'assistant', content: text }, { role: 'user', content: `The validator rejected your improved version:\n- ${r2.errors.join('\n- ')}\nKeep the improvements, fix only this, and return the complete corrected code.` });
+        const t2 = await m3(`${label}-craftfix`, system, messages);
+        if (/function\s/.test(t2)) { c = extractCode(t2); r2 = await check(c); }
+      }
+      log(`${label} craft pass: ${r2.ok ? 'improved' : 'improvement rejected (' + r2.errors[0] + '), keeping first version'}`);
+      if (!r2.ok) ckSave(`rejected_${label.replace(/[^w-]+/g, '_')}.js`, c); // kept for diagnosing validator rejections
+      if (r2.ok) return { code: c, preview: r2.preview, crafted: true };
+    } else log(`${label} craft pass: KEEP`);
+  }
+  return { code, preview: res.preview, crafted: false };
+}
+  return make;
+}
