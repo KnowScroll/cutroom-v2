@@ -12,7 +12,7 @@ const lib = library();
 const thing = (id: string, description = '', kind = 'prop') =>
   lib.matchThing({ id, description, kind });
 
-await test('names match in code: the id first, the description only for a generic id and only when it names one thing', () => {
+await test('names match in code: the id only, and a word the drawing cannot show sends it back to the model', () => {
   for (const [id, want] of [
     ['lung_tissue', 'lungs'],
     ['red_cell', 'red_blood_cell'],
@@ -34,13 +34,34 @@ await test('names match in code: the id first, the description only for a generi
     'blood_cell',
   ])
     assert.equal(thing(id), null, id);
-  assert.equal(thing('hero', 'A haemoglobin molecule with four seats'), 'haemoglobin');
-  assert.equal(thing('hero', 'A box shaped like a heart'), null);
   assert.equal(
-    thing('carrier', 'A red blood cell carrying haemoglobin'),
+    thing('hero', 'A haemoglobin molecule with four seats'),
     null,
-    'two things named: no match',
+    'the description decides nothing',
   );
+  assert.equal(thing('carrier', 'A red blood cell carrying haemoglobin'), null);
+  for (const id of ['muscle', 'muscle_tissue', 'skeletal_muscle'])
+    assert.equal(thing(id), null, id);
+  assert.equal(thing('muscle_cell'), 'muscle_cell');
+  // what a drawing cannot show, in the id, description, params or states: whole words or stems, "cut open" is fine on a red cell
+  const blocked = (id: string, description: string, extra = {}) => {
+    const why: { blocked?: { thing: string; word: string } } = {};
+    const hit = lib.matchThing({ id, description, ...extra }, why);
+    return hit ?? why.blocked?.word;
+  };
+  assert.equal(blocked('heart', 'a heart with valves'), 'valve*');
+  assert.equal(blocked('heart', 'the inside of a heart'), 'inside');
+  assert.equal(blocked('heart', 'a cutaway heart'), 'heart');
+  assert.equal(blocked('heart', 'the heart is cut in two'), 'cut');
+  assert.equal(blocked('red_cell', 'a sickle cell'), 'sickle*');
+  assert.equal(blocked('red_cell', 'it squeezes through'), 'squeez*');
+  assert.equal(blocked('red_cell', 'the cell is cut open to show haemoglobin'), 'red_blood_cell');
+  assert.equal(blocked('red_cell', '', { params: [{ name: 'folded' }] }), 'fold*');
+  assert.equal(blocked('oxygen', '', { states: [{ tank_level: 1 }] }), 'tank*');
+  assert.equal(blocked('carbon_dioxide', 'a bottle of it'), 'bottle*');
+  assert.equal(blocked('lungs', 'one lung and the diaphragm'), 'one lung');
+  assert.equal(blocked('lungs', 'the diaphragm moves'), 'diaphragm*');
+  assert.equal(blocked('haemoglobin', 'binding carbon monoxide'), 'carbon monoxide');
   assert.equal(thing('runner', 'a runner with a heart', 'character'), null);
   assert.equal(lib.matchPlace({ name: 'lungs' }), 'lungs');
   assert.equal(lib.matchPlace({ name: 'inside_the_lungs' }), 'lungs');
@@ -61,8 +82,8 @@ await test("a match takes the library params, states and box; the shots hear not
         id: 'haemoglobin',
         kind: 'prop',
         description: 'four lobes',
-        w: 100,
-        h: 100,
+        w: 720,
+        h: 700,
         params: [{ name: 'bound_oxygen' }],
         states: [{ bound_oxygen: 4 }],
         code: 'old',
@@ -103,6 +124,26 @@ await test("a match takes the library params, states and box; the shots hear not
   });
   assert.equal(lines.length, 3);
   assert.equal(applyReady({ assets: [{ id: 'kettle', kind: 'prop' }] }), null);
+  // a carried thing whose width would change by more than 10% loses its carry; 5% keeps it
+  const wide = (w: number): ReadyPlan => ({
+    assets: [{ id: 'haemoglobin', kind: 'prop', w }],
+    shots: [{ carry: [{ thing: 'haemoglobin', look: {} }] }],
+  });
+  const lost: string[] = [];
+  const far = wide(500);
+  applyReady(far, (l) => lost.push(l));
+  assert.equal(far.shots?.[0]?.carry?.length, 0);
+  assert.ok(lost.some((l) => /carry of haemoglobin is dropped/.test(l)));
+  const near = wide(690);
+  applyReady(near);
+  assert.equal(near.shots?.[0]?.carry?.length, 1);
+  // a saved match restricts the matching
+  const again = wide(720);
+  assert.equal(
+    applyReady(again, () => {}, { things: {}, places: {} }),
+    null,
+  );
+  assert.equal(again.assets?.[0]?.ready, undefined);
 });
 
 await test('only breakdown-explainer switches ready drawings on', () => {
@@ -189,6 +230,92 @@ await test('without the switch the stage has no ready drawing and the kit draws 
     0x12,
   );
 });
+
+// the still-picture check (#180) asks for a change in the picture at least every 3.5 s of a 5 s shot; a ready thing and a ready place breathe
+// by themselves, which would hide a shot where nothing happens, so the stage holds their idle motion at 0 while that check draws
+const STILL_CHECK = [5, 3.5, 0.002];
+const hold = await openStage();
+await hold.page.evaluate('window.useInk()');
+await hold.page.evaluate(`window.useReady({ places: { lungs: 'lungs', vessel: 'vessel' } })`);
+const stillOf = async (code: string, background: string) => {
+  const tl = {
+    W: 1080,
+    H: 1920,
+    fps: 30,
+    total: 8,
+    pixel: 0,
+    captions: 'phrases',
+    plate: true,
+    ink: true,
+    ready: { places: { lungs: 'lungs', vessel: 'vessel' } },
+    field: '#f3ead6',
+    zoom: 0,
+    kit: KIT,
+    shots: [],
+    assets: [
+      { id: 'haemoglobin', w: 720, h: 700, code: library().assetCode('haemoglobin'), poses: null },
+    ],
+  };
+  const sh = {
+    start: 10,
+    dur: 8,
+    background,
+    lines: [
+      {
+        who: 'narrator',
+        text: 'The cell fills up with oxygen and moves on now',
+        start: 0.2,
+        end: 5,
+      },
+    ],
+  };
+  const ck = {
+    hero: 'haemoglobin',
+    heroBox: await hold.page.evaluate(
+      `window.validateAsset(${JSON.stringify(tl.assets[0]?.code)}, ${JSON.stringify({ id: 'haemoglobin', w: 720, h: 700, states: [{ seats: 0 }] })}, ${JSON.stringify(KIT)}).box`,
+    ),
+    heroWidth: [0.5, 0.85],
+    heroCentreY: [900, 1060],
+    labels: 'from narration',
+    uses: ['haemoglobin'],
+    scenery: [],
+    carryIn: [],
+    carryOut: [],
+    still: STILL_CHECK,
+  };
+  return hold.page.evaluate(
+    `(() => { const r = window.validateShot(${JSON.stringify(code)}, ${JSON.stringify(sh)}, ${JSON.stringify(tl)}, ${JSON.stringify(ck)}); return { errors: r.errors, still: r.still }; })()`,
+  ) as Promise<{ errors: string[]; still: { gap: number } | null }>;
+};
+const doing = (p: string) =>
+  `function draw(ctx, lt, sh, h, kit) { kit.bg(ctx, lt, 'lungs'); h.asset('haemoglobin', 540, 980, 0.95, { ${p} }); }`;
+
+await test('a ready hero doing nothing for 8 s is flagged by the still-picture check, one that acts is not', async () => {
+  for (const bg of ['lungs', 'elsewhere']) {
+    const none = await stillOf(doing('seats: 0').replace("'lungs'", `'${bg}'`), bg);
+    assert.deepEqual(none.errors, [], bg);
+    assert.ok(
+      none.still && none.still.gap >= 7,
+      `${bg}: nothing happens, ${JSON.stringify(none.still)}`,
+    );
+    const acts = await stillOf(
+      doing('seats: h.easeInOut(h.clamp((lt - 0.5) / 6)) * 4').replace("'lungs'", `'${bg}'`),
+      bg,
+    );
+    assert.deepEqual(acts.errors, [], bg);
+    assert.equal(acts.still, null, `${bg}: the seats fill all along`);
+  }
+});
+
+await test('a param the ready drawing does not have is an error naming the real ones while a shot is checked', async () => {
+  const r = await stillOf(doing('slots_filled: 2'), 'lungs');
+  assert.equal(r.errors.length, 1);
+  assert.match(r.errors[0] ?? '', /no param "slots_filled".*seats, loose/);
+  const ok = await stillOf(doing('seats: 2, line: 0'), 'lungs');
+  assert.deepEqual(ok.errors, []);
+});
+
+await hold.close();
 
 await on.close();
 await off.close();

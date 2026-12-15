@@ -915,7 +915,20 @@ async function main() {
     }
     plan.kit = ckLoad('kit.js') || plan.kit;
     plan.assets.forEach(a => { a.code = ckLoad(`asset_${a.id}.js`) || a.code; a._preview = ckLoad(`asset_${a.id}.preview`) || a._preview; });
-    if (READY() && !NOASSETS && !D3MODE()) { const saved = new Set(plan.assets.filter(a => a.code).map(a => a.id)); readyPlan = applyReady(plan, log); for (const a of plan.assets) if (a.ready) { a._preview = null; if (saved.has(a.id)) log(`asset ${a.id}: a saved drawing is not used, the ready drawing is`); } }
+    if (READY() && !NOASSETS && !D3MODE()) {
+      // the match is saved as ready.json. A folder that already has shot_N.js was written against the drawings of that time (a shot calls
+      // the params its assets had), so it uses only what ready.json lists, and nothing when it is missing
+      const saved = new Set(plan.assets.filter(a => a.code).map(a => a.id)), shotsDone = fs.existsSync(WORK) && fs.readdirSync(WORK).some(f => /^shot_\d+\.js$/.test(f));
+      let only = null;
+      if (shotsDone) {
+        try { only = JSON.parse(ckLoad('ready.json') || 'null'); } catch { only = null; }
+        if (!only) log('ready drawings: this work folder has shots drawn before ready.json was saved, so no ready drawing is used in it');
+        else log('ready drawings: this work folder has shots, so only the ready drawings saved in ready.json are used');
+      }
+      readyPlan = shotsDone && !only ? null : applyReady(plan, log, only);
+      if (!shotsDone) ckSave('ready.json', readyPlan || { places: {}, things: {} });
+      for (const a of plan.assets) if (a.ready) { a._preview = null; if (saved.has(a.id)) log(`asset ${a.id}: a saved drawing is not used, the ready drawing is`); }
+    }
     log(`plan: "${plan.title}" style "${plan.style.name}", ${plan.assets.length} assets, ${plan.shots.length} shots, ${plan.shots.reduce((a, s) => a + s.lines.reduce((b, l) => b + words(l.text), 0), 0)} words`);
     if (!vp) { vp = voiceAll(plan); vp.catch(() => { }); }
     const photosP = PHOTOMODE() ? getPhotos(plan) : Promise.resolve(); // Commons search + M3's pick, while the kit and assets are made

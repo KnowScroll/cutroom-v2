@@ -160,6 +160,31 @@ await test('a resume from the work folder uses the ready drawing, not a saved mo
   assert.equal(drawn(run, 'haemoglobin').length, 0);
 });
 
+await test('the match is saved as ready.json; a folder that has shots uses only what it lists, or nothing when it is missing', async () => {
+  const saved = JSON.parse(await readFile(join(work, 'ready.json'), 'utf8')) as {
+    things: Record<string, string>;
+    places: Record<string, string>;
+  };
+  assert.deepEqual(saved.things, { haemoglobin: 'haemoglobin', red_cell: 'red_blood_cell' });
+  assert.equal(saved.places['lungs'], 'lungs');
+  await writeFile(join(work, 'asset_red_cell.js'), body('red_cell', '#c8321f').code);
+  // the shots were written when only haemoglobin was ready: the red cell and the lungs place stay the model's
+  await writeFile(join(work, 'ready.json'), JSON.stringify({ things: { haemoglobin: 'haemoglobin' }, places: {} })); // prettier-ignore
+  const part = await engine(dir, [], 'assets', 'The asset to draw');
+  assert.equal(part.code, 0, part.log);
+  assert.match(part.log, /only the ready drawings saved in ready\.json are used/);
+  assert.match(part.log, /asset haemoglobin: ready drawing "haemoglobin"/);
+  assert.doesNotMatch(part.log, /asset red_cell: ready drawing/);
+  assert.doesNotMatch(part.log, /background lungs: ready place/);
+  // a folder from before ready.json existed: nothing is ready in it
+  await rm(join(work, 'ready.json'));
+  const none = await engine(dir, [], 'assets', 'The asset to draw');
+  assert.equal(none.code, 0, none.log);
+  assert.match(none.log, /before ready\.json was saved, so no ready drawing is used/);
+  assert.doesNotMatch(none.log, /ready drawing "|ready place "/);
+  await assert.rejects(readFile(join(work, 'ready.json')), 'an old folder is not given a match');
+});
+
 await test('the kit that drew its own lungs: the library place is on screen and the kit still passes', async () => {
   const stage = await openStage();
   try {

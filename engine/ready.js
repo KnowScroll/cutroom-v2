@@ -19,9 +19,12 @@ const words = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').tri
 const FILLER = new Set(['the', 'a', 'an', 'my', 'your', 'human', 'single', 'one', 'whole', 'main', 'hero']);
 const PLACE_FILLER = new Set([...FILLER, 'inside', 'in', 'interior', 'of', 'view', 'place', 'scene', 'background', 'bg', 'cutaway', 'wall', 'walls']);
 const said = (w, names, filler) => { const rest = w.filter(x => !filler.has(x)).join(' '); return names.some(n => n === rest); };
-// the description decides only for a generic id, and only when it names exactly one thing and says nothing that makes it another
-const GENERIC = new Set(['hero', 'subject', 'thing', 'object', 'carrier', 'molecule', 'protein', 'organ', 'cell', 'main', 'item', 'prop', 'star', 'scenery']);
-const OTHER = /\b(shaped|shape of|like a|looks like|chart|graph|curve|diagram|icon|symbol|logo|cancer|disease|attack|car|box|toy|cartoon)\b/;
+// What a thing cannot show: if the plan's own id, description, params or states name one of these, the model draws it as before.
+// A word ending in * is a stem (squeez* hits squeezes and squeezing); a longer entry is a phrase; any other word must match whole.
+const cannotShow = (a, list) => {
+  const text = ' ' + words(JSON.stringify({ id: a.id, description: a.description, params: a.params, states: a.states })).join(' ') + ' ';
+  return (list || []).find(e => text.includes(' ' + e.replace(/\*$/, '') + (e.endsWith('*') ? '' : ' '))) || null;
+};
 
 const THINGS = {}, PLACES = {};
 const thing = (id, o) => (THINGS[id] = { id, ...o });
@@ -50,12 +53,13 @@ const oxygen = (x, y, s = 1, a = 0) => { ctx.save(); ctx.translate(x, y); ctx.ro
 const co2 = (x, y, s = 1, a = 0) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(s, s); const c = C('other', '#158a78'); ball(-42, 0, 25, c); ball(42, 0, 25, c); ball(0, 0, 32, mix(c, ink(), 0.3)); ctx.restore(); };
 const clip2 = (path, f) => { ctx.save(); ctx.clip(path); f(); ctx.restore(); };
 const withLine = p => { LW = p && p.line != null ? fit(p.line, 7, 0, 30) : 7; };
-const motion = p => num(p && p.t, 0);
+// idle motion comes from the clock (p.t); the stage holds it at 0 (window.READY_HOLD) while the still-picture check draws
+const motion = p => (window.READY_HOLD ? 0 : num(p && p.t, 0));
 
 // ---------- haemoglobin: four lobes, each with a bite cut out of its outer edge where oxygen sits ----------
 // seats 0 to 4 (a fraction: the next oxygen is on its way in); loose 0 tight and compact, 1 loose and open (the shape after the first oxygen)
 thing('haemoglobin', {
-  names: ['haemoglobin', 'hemoglobin', 'hb', 'haemoglobin molecule', 'hemoglobin molecule'], filler: ['molecule', 'protein'], w: 720, h: 700, animated: true,
+  cannot: ['carbon monoxide'], names: ['haemoglobin', 'hemoglobin', 'hb', 'haemoglobin molecule', 'hemoglobin molecule'], filler: ['molecule', 'protein'], w: 720, h: 700, animated: true,
   description: 'Haemoglobin, drawn by the engine: four blue lobes in two colours, each with a round bite cut out of its outer edge (a seat) where one oxygen pair sits. Params: seats, loose. h.asset returns seat1, seat2, seat3, seat4 as [x, y] (the seats fill in that order: top right, bottom left, top left, bottom right), where an oxygen arrives.',
   params: [
     { name: 'seats', type: 'number', description: 'how many of its four seats hold oxygen, 0 to 4 (2.5: the third is on its way in)' },
@@ -81,7 +85,6 @@ thing('haemoglobin', {
         const lip = oval(q.mx, q.my, cup + 7); stroke(lip, 16, lw ? ink() : mix(q.col, ink(), 0.55));
       });
     }
-    if (g > 0.35) { const k = (g - 0.35) / 0.65; ball(0, 0, 54 * k, C('hero', '#3f46c8'), { w: lw }); }
     for (const q of lobes) { const f = clamp(seats - q.k); if (f > 0.5) oxygen(q.mx, q.my, 0.94 * lerp(0.7, 1, (f - 0.5) * 2), q.a + Math.PI / 2); }
     ctx.restore();
     return Object.fromEntries(lobes.map((q, i) => [`seat${i + 1}`, [q.mx * br, q.my * br]]));
@@ -89,10 +92,10 @@ thing('haemoglobin', {
 });
 
 // ---------- small molecules ----------
-thing('oxygen', { names: ['oxygen', 'oxygen molecule', 'o2'], filler: ['molecule', 'gas'], w: 240, h: 240, animated: false,
+thing('oxygen', { cannot: ['tank*','mask*','cylinder*','bottle*'], names: ['oxygen', 'oxygen molecule', 'o2'], filler: ['molecule', 'gas'], w: 240, h: 240, animated: false,
   description: 'An oxygen molecule, drawn by the engine: two touching yellow balls.', params: [{ name: 'angle', type: 'number', description: 'how far it is turned, in radians (3.14 is half a turn), 0 to 6.28' }], states: [{ angle: 0 }],
   draw(p) { oxygen(0, 0, 1.45, num(p.angle, 0)); return {}; } });
-thing('carbon_dioxide', { names: ['carbon dioxide', 'co2'], filler: ['molecule', 'gas'], w: 300, h: 240, animated: false,
+thing('carbon_dioxide', { cannot: ['tank*','mask*','cylinder*','bottle*'], names: ['carbon dioxide', 'co2'], filler: ['molecule', 'gas'], w: 300, h: 240, animated: false,
   description: 'A carbon dioxide molecule, drawn by the engine: three balls in a row, teal, the middle one darker.', params: [{ name: 'angle', type: 'number', description: 'how far it is turned, in radians (3.14 is half a turn), 0 to 6.28' }], states: [{ angle: 0 }],
   draw(p) { co2(0, 0, 1.55, num(p.angle, 0)); return {}; } });
 thing('water', { names: ['water molecule', 'h2o'], filler: [], w: 260, h: 240, animated: false,
@@ -104,7 +107,7 @@ thing('water', { names: ['water molecule', 'h2o'], filler: [], w: 260, h: 240, a
 
 // ---------- red blood cell: a red disc with its dimple; cut open, the dimple widens into a pale inside with haemoglobin in it ----------
 thing('red_blood_cell', {
-  names: ['red blood cell', 'red cell', 'erythrocyte', 'rbc', 'red blood corpuscle'], filler: [], w: 760, h: 560, animated: true,
+  cannot: ['sickle*','squeez*','fold*','burst*'], names: ['red blood cell', 'red cell', 'erythrocyte', 'rbc', 'red blood corpuscle'], filler: [], w: 760, h: 560, animated: true,
   description: 'A red blood cell, drawn by the engine: a red disc with a dimple. Cut open, it shows its pale inside with three haemoglobin molecules in it. Params: cut, load.',
   params: [
     { name: 'cut', type: 'number', description: '0 closed, 1 cut open so its inside shows (0.5: half way)' },
@@ -132,7 +135,7 @@ thing('red_blood_cell', {
 
 // ---------- lungs: a real pair with the windpipe and the branches inside, filling with breath ----------
 thing('lungs', {
-  names: ['lungs', 'lung', 'lung tissue', 'pair of lungs', 'both lungs', 'lungs tissue', 'human lungs'], filler: [], w: 820, h: 900, animated: true,
+  cannot: ['one lung','diaphragm*'], names: ['lungs', 'lung', 'lung tissue', 'pair of lungs', 'both lungs', 'lungs tissue', 'human lungs'], filler: [], w: 820, h: 900, animated: true,
   description: 'A pair of lungs, drawn by the engine: the windpipe, two branches and the tree of airways inside two pink lobes. Param: breath.',
   params: [{ name: 'breath', type: 'number', description: 'how full of air the lungs are, 0 empty and small to 1 full and wide' }],
   states: [{ breath: 0 }, { breath: 1 }],
@@ -174,7 +177,7 @@ thing('lungs', {
 
 // ---------- heart ----------
 thing('heart', {
-  names: ['heart', 'human heart', 'heart muscle'], filler: [], w: 700, h: 780, animated: true,
+  cannot: ['valve*','chamber*','cut','cuts','cutting','inside'], names: ['heart', 'human heart', 'heart muscle'], filler: [], w: 700, h: 780, animated: true,
   description: 'A heart, drawn by the engine: the real shape with its big vessels on top (red to the body, blue from it). Param: squeeze.',
   params: [{ name: 'squeeze', type: 'number', description: 'how squeezed it is, 0 relaxed and wide to 1 squeezed and small' }], states: [{ squeeze: 0 }, { squeeze: 1 }],
   draw(p) {
@@ -201,7 +204,7 @@ thing('heart', {
 
 // ---------- muscle cell: a long striped cell with its nuclei along the edge; contracted it is shorter and fatter ----------
 thing('muscle_cell', {
-  names: ['muscle cell', 'muscle', 'muscle fibre', 'muscle fiber', 'muscle tissue', 'muscle cells', 'myocyte', 'skeletal muscle'], filler: [], w: 900, h: 420, animated: true,
+  names: ['muscle cell', 'muscle fibre', 'muscle fiber', 'muscle cells', 'myocyte'], filler: [], w: 900, h: 420, animated: true,
   description: 'A muscle cell, drawn by the engine: one long orange cell with dark cross stripes and purple nuclei along its edge. Param: contract.',
   params: [{ name: 'contract', type: 'number', description: 'how contracted it is, 0 relaxed and long to 1 contracted, shorter and fatter, its stripes closer' }], states: [{ contract: 0 }, { contract: 1 }],
   draw(p) {
@@ -246,7 +249,7 @@ place('vessel', {
     ctx.fillStyle = blood; ctx.fillRect(0, 0, W, H);
     const cellImg = cache(key('rbc', blood), 340, 240, g => { const m = ctx; ctx = g; ctx.save(); ctx.translate(170, 120); const red = mix(C('strong', '#c8321f'), paper(), 0.4); solid(oval(0, 0, 150, 84), red, 6); ctx.fillStyle = mix(red, ink(), 0.16); ctx.fill(oval(0, 4, 80, 38)); ctx.restore(); ctx = m; });
     const r = rng(21); ctx.save();
-    for (let i = 0; i < 12; i++) { const s = (i < 7 ? 0.5 : 0.95) * (0.7 + 0.6 * r()), sp = i < 7 ? 210 : 420, x = mod(r() * 1700 + lt * sp * (0.8 + 0.4 * r()), 1700) - 310, y = lerp(400, 1440, r()) + Math.sin(lt * 0.8 + i) * 12, a = r() * 1.2 - 0.6 + lt * 0.12; ctx.save(); ctx.globalAlpha = i < 7 ? 0.5 : 0.7; ctx.translate(x, y); ctx.rotate(a); ctx.scale(s, s); ctx.drawImage(cellImg, -170, -120); ctx.restore(); }
+    for (let i = 0; i < 12; i++) { const s = (i < 7 ? 0.5 : 0.95) * (0.7 + 0.6 * r()), sp = i < 7 ? 210 : 420, x = mod(r() * 1700 + lt * sp * (0.8 + 0.4 * r()), 1700) - 310, y = lerp(400, 1440, r()) + Math.sin(lt * 0.8 + i) * 12, a = r() * 1.2 - 0.6 + lt * 0.12; ctx.save(); ctx.globalAlpha *= i < 7 ? 0.5 : 0.7; ctx.translate(x, y); ctx.rotate(a); ctx.scale(s, s); ctx.drawImage(cellImg, -170, -120); ctx.restore(); }
     ctx.restore();
     const tissue = cache(key('tissue', tis), 1200, 340, g => { const m = ctx; ctx = g; ctx.fillStyle = tis; ctx.fillRect(0, 0, 1200, 340); for (let j = 0; j < 3; j++) for (let i = -1; i < 7; i++) { const x = i * 200 + (j & 1 ? 100 : 0) + 100, y = 70 + j * 120, q = box(x - 94, y - 56, 188, 112, 50); ctx.fillStyle = (i + j) & 1 ? mix(tis, paper(), 0.55) : mix(tis, paper(), 0.4); ctx.fill(q); stroke(q, 6, ink()); ctx.fillStyle = mix(tis, ink(), 0.12); ctx.fill(oval(x + 10, y + 4, 30, 22)); } ctx = m; });
     const wallImg = up => cache(key('wall', wallA, wallB, up), 1400, 120, g => { const m = ctx; ctx = g; ctx.translate(0, up ? 0 : 120); ctx.scale(1, up ? 1 : -1); for (let i = -1; i < 8; i++) { const x = i * 200 + 100, q = new Path2D(); q.moveTo(x - 104, 34); q.bezierCurveTo(x - 70, 4, x + 70, 4, x + 104, 34); q.lineTo(x + 104, 84); q.bezierCurveTo(x + 60, 100, x - 60, 100, x - 104, 84); q.closePath(); ctx.fillStyle = i & 1 ? wallA : wallB; ctx.fill(q); stroke(q, 6, ink()); ctx.fillStyle = mix(wallB, ink(), 0.15); ctx.fill(oval(x, 52, 34, 14)); } ctx = m; });
@@ -296,15 +299,14 @@ place('tissue', {
 const API = {
   THINGS, PLACES,
   // the thing or place an asset or background name belongs to, or null; a is {id, kind, description} (a place: {name})
-  matchThing(a) {
+  matchThing(a, why) {
     if (!a || a.kind === 'character' || a.kind === 'vehicle') return null;
     const w = words(a.id);
-    for (const t of Object.values(THINGS)) if (said(w, t.names, new Set([...FILLER, ...t.filler]))) return t.id;
-    if (!w.length || !w.every(x => GENERIC.has(x) || FILLER.has(x))) return null;
-    const d = ` ${words(a.description).join(' ')} `;
-    if (!d.trim() || OTHER.test(d)) return null;
-    const hit = Object.values(THINGS).filter(t => t.names.some(n => d.includes(` ${n} `)));
-    return hit.length === 1 ? hit[0].id : null;
+    for (const t of Object.values(THINGS)) if (said(w, t.names, new Set([...FILLER, ...t.filler]))) {
+      const word = cannotShow(a, t.cannot); if (word) { if (why) why.blocked = { thing: t.id, word }; return null; }
+      return t.id;
+    }
+    return null;
   },
   matchPlace(b) {
     if (!b || b.plain) return null;
@@ -318,17 +320,25 @@ window.READY = API;
 // the asset's own code: one call into the library
 API.assetCode = id => `function drawAsset(ctx, p, h, kit) {\n  return h.ready(${JSON.stringify(id)}, p);\n}`;
 
+const STAGE_PARAMS = ['t', 'dt', 'line', 'who', 'mouth', 'flip', 'front', 'pose'];
 window.useReady = spec => {
   window.READY_SPEC = spec || window.READY_SPEC || {};
   HK.ready = (id, p) => {
     const t = THINGS[id]; if (!t) throw new Error(`no ready drawing "${id}"; the library has ${Object.keys(THINGS).join(', ')}`);
-    p = p && typeof p === 'object' ? p : {}; withLine(p); ctx.save(); try { return t.draw(p) || {}; } finally { ctx.restore(); }
+    p = p && typeof p === 'object' ? p : {};
+    // while a shot is being checked, a param the drawing does not have is an error that names the real ones (it would silently draw the
+    // default); in the final render it is ignored. t, dt, line, who, mouth, flip, front and pose belong to the stage, not to the drawing
+    if (typeof STRICT !== 'undefined' && STRICT && typeof IN_SHOT !== 'undefined' && IN_SHOT) {
+      const own = t.params.map(q => q.name), bad = Object.keys(p).filter(k => !own.includes(k) && !STAGE_PARAMS.includes(k));
+      if (bad.length) throw new Error(`the ready drawing "${id}" has no param ${bad.map(k => `"${k}"`).join(', ')}; its params are: ${own.join(', ')}`);
+    }
+    withLine(p); ctx.save(); try { return t.draw(p) || {}; } finally { ctx.restore(); }
   };
   // a matched place replaces that place of the kit's background and nothing else the kit draws
   window.readyKit = kit => {
     const map = (window.READY_SPEC && window.READY_SPEC.places) || {};
     if (!kit || typeof kit.bg !== 'function' || !Object.keys(map).length) return kit;
-    const bg0 = kit.bg; kit.bg = function (c, lt, name, ...r) { const id = map[name]; if (!id || !PLACES[id]) return bg0.call(this, c, lt, name, ...r); LW = 7; PLACES[id].draw(num(lt, 0)); };
+    const bg0 = kit.bg; kit.bg = function (c, lt, name, ...r) { const id = map[name]; if (!id || !PLACES[id]) return bg0.call(this, c, lt, name, ...r); LW = 7; PLACES[id].draw(window.READY_HOLD ? 0 : num(lt, 0)); };
     return kit;
   };
 };

@@ -1892,7 +1892,8 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       const picAt = q => { try { render(q, { still: true, bare: true }); return snap(); } catch { return null; } };
       const bgAt = q => { try { if (ctx.reset) ctx.reset(); else ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.save(); KIT.bg(ctx, q, sh.background); ctx.restore(); return snap(); } catch { return null; } };
       const px = (a, b, i) => Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
-      const pics = qs.map(picAt), bgs = qs.map(bgAt), moves = [];
+      // ready drawings (ready.js) breathe by themselves from the clock: while this check draws they are held still, so only what the shot does counts
+      window.READY_HOLD = true; let pics, bgs; try { pics = qs.map(picAt); bgs = qs.map(bgAt); } finally { window.READY_HOLD = false; } const moves = [];
       for (let i = 1; i < qs.length; i++) { if (!pics[i] || !pics[i - 1] || !bgs[i] || !bgs[i - 1]) { moves.push(1); continue; } let n = 0; const a = pics[i - 1], b = pics[i], ba = bgs[i - 1], bb = bgs[i]; for (let j = 0; j < a.length; j += 4) if (px(a, b, j) > 25 && px(ba, bb, j) <= 25) n++; moves.push(n / (a.length / 4)); }
       let best = null, from = null; for (let i = 0; i <= moves.length; i++) { const still = i < moves.length && moves[i] < thr; if (still && from === null) from = i; if (!still && from !== null) { if (!best || i - from > best[1] - best[0]) best = [from, i]; from = null; } }
       if (best) { const gap = (best[1] - best[0]) * step; if (gap > ck.still[1]) stillGap = { from: +qs[best[0]].toFixed(1), to: +(qs[best[0]] + gap).toFixed(1), gap: +gap.toFixed(1) }; }
