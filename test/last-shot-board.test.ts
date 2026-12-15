@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { z } from 'zod';
 import { bgCrops, boardTextErrors, saidRun } from '../engine/plan_checks.mjs';
-import { repairPlan } from '../engine/plan_repair.mjs';
+import { plainStory, repairPlan } from '../engine/plan_repair.mjs';
 import { body, openStage, validateShot, type Line, type Stage } from './fixtures/stage.ts';
 
 const Plan = z.object({
@@ -82,9 +82,50 @@ await test('charts: explained: a shot with no chart that plans the curve shows t
     /oxygen curve|curve shifts|curve sits/,
   );
   assert.match(p.shots[7]?.idea ?? '', /h\.chart/);
+  // the answer shot keeps its closing board, mended like any ordered text
+  const kept = fresh();
+  repairPlan(kept, story(kept), { charts: true, labels: true });
+  assert.match(kept.shots[8]?.idea ?? '', /End on a paper board reading 'GRAB OXYGEN IN LUNGS'\.$/);
+  assert.deepEqual(asked(kept), []);
+  // a bend, a plot and a curve of a vessel are not a graph: such a shot keeps its idea
+  for (const idea of [
+    'An arrow curves from the lung into the blood.',
+    'The curve of the vessel wall guides the cell.',
+    'The plot thickens as a second cell arrives.',
+  ]) {
+    const k = fresh();
+    const t = k.shots[3];
+    if (!t) throw new Error('no shot 4');
+    t.idea = idea;
+    assert.ok(
+      !repairPlan(k, story(k), { charts: true }).some((l) => l.startsWith('shot 4 ')),
+      idea,
+    );
+    assert.equal(k.shots[3]?.idea, idea);
+  }
+  // a drawn curve is one
+  const drawn = fresh();
+  const d = drawn.shots[3];
+  if (!d) throw new Error('no shot 4');
+  d.idea = 'The whole S-curve slides smoothly to the right on the panel.';
+  assert.ok(
+    repairPlan(drawn, story(drawn), { charts: true }).some((l) => l.startsWith('shot 4 has no')),
+  );
   const q = fresh();
   assert.deepEqual(repairPlan(q, story(q), {}), [], 'a template without charts: explained');
   assert.match(q.shots[8]?.idea ?? '', /curve/);
+});
+
+await test('a plain shot is not told by the script lines that a curve shifts (cue, see, point)', () => {
+  const told = plainStory({
+    cue: { show: 'The curve shifts right and haemoglobin relaxes.' },
+    see: 'The oxygen curve shifts right.',
+    point: 'A right shift means oxygen is let go.',
+  });
+  assert.deepEqual(told, {
+    cue: { show: 'The thing itself acts out what the lines say.' },
+    see: 'The thing itself, doing what the lines say.',
+  });
 });
 
 await test('bgCrops: the recorded cut 4 stood 24.4 s on one wall (shots 3 to 6); every other shot of that run gets another crop of it', () => {

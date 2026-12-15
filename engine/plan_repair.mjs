@@ -2,7 +2,7 @@
 // died, because one shot stood on another stop's background and the model gave the same answer again. A check may end a paid run only for
 // something code cannot repair and that would make the Reel unusable. Only templates with "journey: strip", "charts: explained" or
 // "close hero width" in their checks come here (asset_reel.mjs productionPlan). Every change is said in one line for the log.
-import { BOARD_AT, carriedHeroErrors, carryLabelErrors, chartErrors, journeyErrors, roleErrors, saidIn, saidRun, shotChecks, unsaidWords, viewErrors } from './plan_checks.mjs';
+import { BOARD_AT, orderedTexts, carriedHeroErrors, carryLabelErrors, chartErrors, journeyErrors, roleErrors, saidIn, saidRun, shotChecks, unsaidWords, viewErrors } from './plan_checks.mjs';
 
 const obj = v => !!v && typeof v === 'object' && !Array.isArray(v), text = v => (typeof v === 'string' ? v.trim() : '');
 const shotsOf = p => (Array.isArray(p?.shots) && p.shots.length > 1 && p.shots.every(obj) ? p.shots : null);
@@ -253,13 +253,17 @@ function repairBoards(p, lines, cues) {
 
 // #182: in a template with "charts: explained" a shot without a "chart" shows the thing itself: it plans no graph, curve or axes (drawn by
 // hand it avoids every chart check: no named axes, a line off the card). The shot is told to show the thing; its demo says so
-const GRAPHY = /\b(?:graphs?|charts?|curves?|axis|axes|plots?|plotted)\b/i;
+// "curve" counts only as a line drawn on a graph ("the oxygen curve", "S-curve", "the curve shifts"), never a bend ("the curve of the vessel wall", "an arrow curves")
+const GRAPHY = /\b(?:graphs?|charts?|axis|axes|plotted|s-curve|(?:oxygen|dissociation|saturation|binding|completed|whole|full|sigmoid)\s+curve|curve\s+(?:shifts?|sits?|rises?|levels?|moves?))\b/i;
 function repairHandGraphs(p) {
   const log = [];
   (shotsOf(p) || []).forEach((s, i) => {
-    if (s.chart) return;
+    if (s.chart || s.plain || String(s.idea).startsWith('Show the thing itself doing')) return;
     const names = [s.idea, ...(obj(s.demo) ? [s.demo.how, s.demo.start, s.demo.end] : [])].filter(t => typeof t === 'string' && GRAPHY.test(t)).length; if (!names) return;
+    const last = i === shotsOf(p).length - 1 ? orderedTexts(s).map(o => o.text).filter(t => !/['"]/.test(t) && !GRAPHY.test(t)).pop() : null;
     plainShot(s);
+    // the answer shot keeps its closing board (its text is mended with the other ordered texts)
+    if (last) s.idea += ` End on a paper board reading '${last}'.`;
     if (obj(s.demo)) { const calm = { how: 'The thing itself acts out what the lines say.', start: 'The thing itself, before the change the lines describe.', end: 'The thing itself, after the change the lines describe.' }; for (const k of Object.keys(calm)) if (GRAPHY.test(String(s.demo[k] ?? ''))) s.demo[k] = calm[k]; }
     log.push(`shot ${i + 1} has no "chart" but plans a graph or curve, so it shows the thing itself instead`);
   });
@@ -276,7 +280,9 @@ export function repairPlan(p, story, { journey = false, charts = false, view = f
 }
 
 // a shot whose chart is taken out shows the thing itself instead
-export function plainShot(s) { delete s.chart; s.idea = `Show the thing itself doing what the lines say${s.demo?.end && !GRAPHY.test(s.demo.end) ? `, until: ${s.demo.end}` : ''}. Pictures of the thing only: no graph, curve or drawn axes.`; }
+// what a plain shot's script lines say about the graph is not told to the shot writer (asset_reel mergePlan): its cue, see and point
+export const plainStory = s => ({ ...(s.cue?.show && GRAPHY.test(s.cue.show) ? { cue: { ...s.cue, show: 'The thing itself acts out what the lines say.' } } : {}), ...(s.see && GRAPHY.test(s.see) ? { see: 'The thing itself, doing what the lines say.' } : {}), ...(s.point && GRAPHY.test(s.point) ? { point: 'The thing itself shows what the lines say.' } : {}) });
+export function plainShot(s) { s.plain = true; delete s.chart; s.idea = `Show the thing itself doing what the lines say${s.demo?.end && !GRAPHY.test(s.demo.end) ? `, until: ${s.demo.end}` : ''}. Pictures of the thing only: no graph, curve or drawn axes.`; }
 // the last word on a plan whose only problems are the way, a chart or a view, after they were asked for once: a way that does not hold goes
 // without its strip; a chart whose words the Reel does not say keeps them; a chart that cannot be drawn, or one too many, is taken out;
 // the views are set to ones that hold, and nothing is carried over a cut between two sizes. story, checks, labels: as for repairPlan
