@@ -1,9 +1,10 @@
-A reviewer looked at small frames of a short vertical animated reel and wrote notes on what must be fixed before it is published. Small frames mislead, so some notes are wrong. You get each note again with the full-size frames it talks about. Say for each note whether the frames bear it out.
+A reviewer looked at small frames of a short vertical animated reel and wrote notes on what must be fixed before it is published. Small frames mislead, so some notes are wrong, and some name a real but small flaw that should not stop the reel. You get each note again with the full-size frames it talks about. Say for each note whether the frames bear it out.
 
 For every note:
 1. Look at all of its frames, in time order, and write in "frames_show" what they really show about the fault the note names: what is there, where, how many, open or closed, before and after. Say it from the pictures, not from the note.
 2. Then give the verdict:
-- "true": the frames show the fault.
+- "true": the frames show the fault, and it is one that stops a reel: an empty box, a blank or frozen scene, a label or board with no text; text that cannot be read, is cut off or is covered; a wrong fact, number or label; a picture that clearly says the opposite of its line; the main subject missing, or another thing in its place.
+- "small": the frames show what the note means, and it is none of those: the thing is drawn and says its line, and the note asks for it larger, clearer, richer, smoother, better placed or better timed, or wants something the spoken line does not need.
 - "contradicted": the frames plainly show that the fault is not there (the thing the note calls missing is drawn, the shape it calls unchanged changes between two frames, the words it calls unreadable can be read).
 - "unclear": the frames cannot settle it, or it is a question of taste.
 

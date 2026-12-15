@@ -581,6 +581,25 @@ await test('must-fix notes are checked once, all in one call, with full-size fra
   const saved = JSON.parse(await readFile(done.file, 'utf8')) as { dropped_notes?: unknown };
   assert.deepEqual(saved.dropped_notes, done.review.dropped_notes);
 
+  // a real but small flaw stays as a polish note and no longer blocks; one whose words name a blocking defect still does
+  const small = ok(
+    (
+      await review(
+        [answer(sent)],
+        [],
+        cut,
+        [],
+        check([
+          { key: 'asset earth', verdict: 'small', frames_show: 'it is drawn, a little plain' },
+        ]),
+      )
+    ).result,
+  ).review;
+  assert.equal(small.severity?.['asset earth'], 'polish');
+  assert.deepEqual(small.notes.assets, valid.notes.assets);
+  assert.deepEqual(Object.keys(small.softened_notes ?? {}), ['asset earth']);
+  assert.deepEqual(mustFixNotes(small), ['shot 2']);
+
   for (const [what, checks] of [
     ['unclear', [{ ...contradicted, verdict: 'unclear' }]],
     ['no reason given', [{ ...contradicted, frames_show: ' ' }]],

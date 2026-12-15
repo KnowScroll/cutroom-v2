@@ -9,6 +9,8 @@ const PROMPT_FILE = new URL('./prompts/notecheck.txt', import.meta.url);
 const FRAMES_PER_NOTE = 4;
 /** Two times closer than this show the same picture. */
 const SAME_FRAME_S = 0.25;
+/** The last frame sent of a shot: the film may end a little before its last shot's planned end. */
+const END_S = 0.1;
 
 const Answer = z.object({
   checks: z.array(
@@ -35,9 +37,11 @@ export interface CheckedShot {
  * the strip's from the last back, since the cue and what follows it are where a change shows. At most FRAMES_PER_NOTE.
  */
 export function noteTimes(note: string, shot: Pick<CheckedShot, 'dur' | 'at'>): number[] {
-  const last = Math.max(0, shot.dur - 1 / 30);
+  const last = Math.max(0, shot.dur - END_S);
   const named = [
-    ...note.matchAll(/(?<![+\d.]\s?)(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?\s*s\b/g),
+    ...note.matchAll(
+      /(?<![+\d.]\s?)(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?\s*(?:s|secs?|seconds?)\b/g,
+    ),
   ]
     .flatMap((m) => [m[1], m[2]])
     .filter((t) => t !== undefined)
@@ -59,15 +63,16 @@ export interface NoteCheckInput {
   shots: readonly CheckedShot[];
   /** The asset sheet's pages, for notes on an asset. */
   sheets: readonly ContentBlock[];
-  /** The reel's frame at `t` seconds into shot `i` (0-based), full size. */
-  frame: (i: number, t: number) => Promise<ContentBlock>;
+  /** The reel's frame at `t` seconds into shot `i` (0-based), full size; null when the film has none there. */
+  frame: (i: number, t: number) => Promise<ContentBlock | null>;
   step: string;
   m3: (req: M3Request) => Promise<M3Result>;
 }
 
 /**
  * D30 (#190): before a must-fix note blocks a cut it is checked once against the full-size frames it talks about, all notes
- * in one call. A note the frames contradict leaves `notes` and is kept in `dropped_notes` with what the frames show. Only
+ * in one call. A note the frames contradict leaves `notes` and is kept in `dropped_notes` with what the frames show; one
+ * whose fault is real but not on the must-fix list becomes `polish` (`softened_notes`). Only
  * shot and asset notes are checked: fact errors, gate FAILs, changed lines and chart corrections are never dropped here. An
  * answer that cannot be used drops nothing. `result` is null when there was nothing to check, so no call was made.
  */
@@ -82,8 +87,10 @@ export async function dropContradicted(
   const add = (text: string): void => void content.push({ type: 'text', text });
   const addFrames = async (i: number, times: readonly number[]): Promise<void> => {
     for (const t of times) {
+      const frame = await input.frame(i, t);
+      if (frame === null) continue;
       add(`Shot ${String(i + 1)} at ${t.toFixed(2)} s:`);
-      content.push(await input.frame(i, t));
+      content.push(frame);
     }
   };
   let sheetSent = false;
@@ -117,12 +124,27 @@ export async function dropContradicted(
     maxTokens: 4000,
   });
   const dropped: Record<string, { note: string; frames_show: string }> = {};
+  const softened: Record<string, { frames_show: string }> = {};
   for (const c of readChecks(result.text)) {
     const key = keys.find((k) => k.toLowerCase() === c.key.trim().toLowerCase());
-    if (key === undefined || c.verdict !== 'contradicted' || c.frames_show.trim() === '') continue;
-    dropped[key] = { note: noteText(review.notes, key), frames_show: c.frames_show.trim() };
+    const frames_show = c.frames_show.trim();
+    if (key === undefined || frames_show === '') continue;
+    if (c.verdict === 'contradicted') {
+      dropped[key] = { note: noteText(review.notes, key), frames_show };
+    } else if (c.verdict === 'small') softened[key] = { frames_show };
   }
-  return { review: without(review, dropped), result };
+  return { review: soften(without(review, dropped), softened), result };
+}
+
+function soften(review: Review, softened: Record<string, { frames_show: string }>): Review {
+  const keys = Object.keys(softened);
+  if (keys.length === 0) return review;
+  const polish = Object.fromEntries(keys.map((k) => [k, 'polish' as const]));
+  return {
+    ...review,
+    severity: { ...review.severity, ...polish },
+    softened_notes: softened,
+  };
 }
 
 function readChecks(text: string): z.infer<typeof Answer>['checks'] {

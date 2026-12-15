@@ -176,6 +176,8 @@ export const Review = z.strictObject({
   dropped_notes: z
     .record(z.string(), z.object({ note: z.string(), frames_show: z.string() }))
     .optional(),
+  /** Must-fix notes that check found real but small, so marked `polish`: they stay in `notes` and no longer block (D30). */
+  softened_notes: z.record(z.string(), z.object({ frames_show: z.string() })).optional(),
   /** Claims the cut says or shows that are false (design §6.5: a cut with one ranks after every cut without). */
   fact_errors: z.preprocess(
     (v) => (Array.isArray(v) ? v.filter((x) => !isBlank(x)) : isBlank(v) ? undefined : v),
@@ -559,6 +561,7 @@ export function mustFixNotes(review: Review): string[] {
   return noteKeys(review.notes).filter(
     (k) =>
       k.startsWith('lines ') ||
+      k.startsWith('chart ') || // a chart correction says the chart shows something false
       review.severity?.[k] !== 'polish' ||
       BLOCKING_WORDS.test(noteText(review.notes, k)),
   );

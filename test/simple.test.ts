@@ -62,7 +62,62 @@ await test('haemoglobin does what the line says: oxygen leaves in shots 7 and 8 
     [0, 4],
     'the blood leaves, not the oxygen',
   );
-  assert.deepEqual(seats('Haemoglobin does not release oxygen here.'), [0], 'a "not" is no change');
+  assert.deepEqual(seats('Haemoglobin does not release oxygen here.'), [4], 'a "not" is no change');
+  // lines of the recorded Reels that an earlier word list read backwards, and a few like them
+  for (const [text, want] of [
+    [
+      'Your blood grabs oxygen in your lungs; carbon dioxide makes haemoglobin release it in active tissue.',
+      [0, 4, 1],
+    ],
+    [
+      'Haemoglobin loads oxygen in your lungs, then changes shape in active tissue, letting oxygen enter your muscle cells.',
+      [0, 4, 1],
+    ],
+    ['Loaded blood reaches active tissue, which makes carbon dioxide.', [4]],
+    ['In your legs, oxygen is scarce. The first slips out.', [4, 3]],
+    ['Losing that one changes the shape back. The other three come away easily.', [4, 3, 1]],
+    ['Haemoglobin carries four oxygen molecules.', [4]],
+    ['The muscle takes the oxygen from haemoglobin.', [4, 1]],
+    ['The first oxygen is hard to bind. Then the other three bind more easily.', [0, 1, 4]],
+    ['Carbon dioxide changes its shape, so its hold on oxygen becomes weaker.', [4, 1]],
+    ['Your lungs release carbon dioxide.', [0]],
+    [
+      'When oxygen binds it opens. It holds oxygen less tightly here. Your blood grabs oxygen, then drops it off.',
+      [4, 1, 4, 1],
+    ],
+  ] as const)
+    assert.deepEqual(seats(text), want, text);
+});
+
+await test('a line that says nothing about the oxygen leaves haemoglobin as the story left it', () => {
+  const shots = [say('In your lungs, haemoglobin fills.'), say('But active muscle is different.')];
+  const [, second] = shots;
+  assert.ok(second);
+  const a = actionOf(haemoglobin, second, 1, { assets: [haemoglobin], shots });
+  assert.deepEqual([a.from['seats'], a.moves], [4, []]);
+});
+
+await test('a param named after one end of a pair runs the way its name says, whatever its description says', () => {
+  const valve = (name: string, text: string): unknown[] => {
+    const asset = {
+      id: 'valve',
+      params: [{ name, type: 'number', description: '0 open, 1 closed' }],
+      states: [{ [name]: 0 }, { [name]: 1 }],
+    };
+    const shot = say(text);
+    const a = actionOf(asset, shot, 0, { assets: [asset], shots: [shot] });
+    return [a.from[name], ...a.moves.map((m) => m.to[name])];
+  };
+  assert.deepEqual(valve('closed', 'The valve opens.'), [1, 0]);
+  assert.deepEqual(valve('closed', 'The valve closes.'), [0, 1]);
+  assert.deepEqual(valve('open', 'The valve opens.'), [0, 1]);
+  assert.deepEqual(valve('open', 'The valve shuts.'), [1, 0]);
+  assert.deepEqual(valve('empty', 'The tank fills.'), [1, 0]);
+  assert.equal(
+    valve('turn', 'The valve opens.').length,
+    1,
+    'a description alone is a guess: no move',
+  );
 });
 
 await test('each change has its own words, in turn', () => {

@@ -406,3 +406,15 @@ await test('an unusable fact-check answer twice drops every line note; no line n
   assert.equal(none.call, null);
   assert.equal(seen.length, 2, 'no second call');
 });
+
+await test('a chart correction always blocks, whatever its severity says (D30)', () => {
+  const review = Review.parse({
+    approve: false,
+    summary: 'The chart is wrong.',
+    scores: { hook: 4, clarity: 4, visual: 4, pacing: 4, audio: 4, fit: 4 },
+    notes: { charts: { '3': { x: { name: 'OXYGEN TENSION' } } } },
+    severity: { 'chart 3': 'polish' },
+  });
+  assert.deepEqual(mustFixNotes(review), ['chart 3']);
+  assert.equal(isApproved(cutOf(review, [])), false);
+});

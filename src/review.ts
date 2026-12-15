@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
@@ -793,7 +794,7 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       frame: async (i, t) => {
         const file = path.join(stripDir, `shot${String(i + 1)}-${t.toFixed(2)}s.jpg`);
         await fullFrame(cut.reelPath, (tl.shots[i]?.start ?? 0) + t, file);
-        return jpeg(file);
+        return existsSync(file) ? jpeg(file) : null; // past the film's last frame ffmpeg writes none
       },
       step,
       m3: input.m3,

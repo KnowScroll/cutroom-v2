@@ -51,19 +51,30 @@ export function mainSubject(plan, shot) {
   const named = things.filter(a => says(a, text));
   return (named.includes(hero) && hero) || named[0] || (things.includes(hero) && hero) || things[0] || uses[0] || hero;
 }
-// the moments a line sends a level up or down: [{l, k, to}] in the order they are said ("grab oxygen in your lungs and let it go": up, then down)
+// the moments a line sends a level up or down: [{l, k, n, up, one, no}] in the order they are said ("grab oxygen in your lungs and let it go": up, then down)
+// no: the line says it does not happen. A word both ways ("the muscle takes the oxygen") is the down one
 function levelMoves(level, lines) {
   const out = [];
-  for (const [l, ln] of lines.entries()) for (const [re, up] of [[level.up, true], [level.down, false]]) for (const m of ln.text.matchAll(re)) {
-    const k = spoken(ln.text.slice(0, m.index)).length, before = spoken(ln.text).slice(Math.max(0, k - 3), k).map(w => low(w).replace(/[^a-z']/g, ''));
-    if (before.some(w => NOT.test(w)) || level.other?.test(before.join(' '))) continue; // "carbon dioxide binds" loads no oxygen
-    const said = ln.text.slice(0, m.index).split(/[.!?]/).pop() + m[0], one = level.hi > 1 && /\b(?:first|one)\b[^,]*$/i.test(said);
-    out.push({ l, k, n: spoken(m[0]).length, up, one });
-  }
-  return out.sort((a, b) => a.l - b.l || a.k - b.k).filter((m, i, all) => !i || m.up !== all[i - 1].up).slice(0, 3);
+  for (const [l, ln] of lines.entries()) { const hits = [];
+    for (const [re, up] of [[level.down, false], [level.up, true]]) for (const m of ln.text.matchAll(re)) {
+      const at = m.index, end = at + m[0].length; if (hits.some(h => at < h.end && h.at < end)) continue;
+      const before = spoken(ln.text.slice(0, at).split(/[.,;:!?]/).pop()).slice(-3).map(w => low(w).replace(/[^a-z']/g, '')), after = spoken(ln.text.slice(end).split(/[.,;:!?]/)[0]).slice(0, 2).join(' ');
+      if (level.other && ((up && level.other.test(before.join(' '))) || level.other.test(after.split(/\boxygen\b/i)[0]))) continue; // carbon dioxide binds, or is released: no oxygen moves
+      const said = `${ln.text.slice(0, at).split(/[.!?]/).pop()}${m[0]}`, one = level.hi > 1 && (/\b(?:first|one)\b[^,]*$/i.test(said) || /\b(?:the first|one)\b/i.test(after));
+      hits.push({ at, end }); out.push({ l, k: spoken(ln.text.slice(0, at)).length, n: spoken(m[0]).length, up, one, no: before.some(w => NOT.test(w)) });
+    } }
+  return out.sort((a, b) => a.l - b.l || a.k - b.k);
 }
-// two opposite states a param is named after: the line must say the same word as the param, so which end is which is never a guess
-const PAIRS = [['open', 'clos'], ['fill', 'empt'], ['grow', 'shrink'], ['ris', 'fall'], ['heat', 'cool'], ['warm', 'cool'], ['bend', 'straighten'], ['spread', 'fold'], ['melt', 'freez'], ['expand', 'shrink'], ['stretch', 'shrink'], ['swell', 'shrink']];
+const changes = moves => moves.filter(m => !m.no).filter((m, i, all) => !i || m.up !== all[i - 1].up || (all[i - 1].one && !m.one)).slice(-3); // a long line keeps its last changes: it ends as the line does
+// how a ready thing's level stands before and after a shot's lines: {from, moves: [{l, k, n, v}]}, or null when they say nothing about it
+function levelIn(L, lines) {
+  const text = lines.map(l => l.text).join(' '), all = levelMoves(L, lines), moves = changes(all), three = /\bother three\b/i.test(text);
+  if (!moves.length) { const no = all.find(m => m.no); return no ? { from: no.up ? L.lo : L.hi, moves } : L.full?.test(text) ? { from: L.hi, moves } : L.bare?.test(text) ? { from: L.lo, moves } : null; }
+  const from = moves[0].up ? (L.hi > 1 && three && !moves[0].one ? L.lo + 1 : L.lo) : L.hi; let v = from;
+  return { from, moves: moves.map(m => { v = m.one ? Math.max(L.lo, Math.min(L.hi, v + (m.up ? 1 : -1))) : m.up ? L.hi : L.hi > 1 ? L.lo + 1 : L.lo; return { ...m, v }; }) };
+}
+// two opposite states a param is named after: the line must say the same word as the param, so which end is which is never a guess; a param named after the second one runs the other way (closed: 0 open, 1 closed)
+const PAIRS = [['open', 'clos|shut'], ['fill', 'empt'], ['grow', 'shrink'], ['ris', 'fall'], ['heat', 'cool'], ['warm', 'cool'], ['bend', 'straighten'], ['spread', 'fold'], ['melt', 'freez'], ['expand', 'shrink'], ['stretch', 'shrink'], ['swell', 'shrink']];
 const WHOLE = /^(?:grow|progress|reveal|build|built|drawn?|appear|shown?|parts|complete|assembled)$/i; // a param that draws the thing bit by bit: the whole thing is shown
 const statesOf = a => (a.states || []).filter(s => s && typeof s === 'object').map(s => Object.fromEntries(Object.entries(s).filter(([k]) => k !== 't')));
 // the planned state whose words a text says most: {state, n}
@@ -72,11 +83,10 @@ const bestState = (states, text) => states.map(state => ({ state, n: Object.valu
 export function actionOf(a, shot, i, plan, who = null) {
   const lines = shot.lines || [], text = lines.map(l => l.text).join(' '), t = a.ready && library().THINGS[a.ready];
   if (t?.level) {
-    const L = t.level, look = v => ({ ...(L.with || {}), [L.param]: v }), moves = levelMoves(L, lines), amount = L.hi > 1;
-    const kept = (plan.shots[i - 1]?.carry || []).find(c => c?.thing === a.id)?.look?.[L.param];
-    if (!moves.length) return { from: look(Number.isFinite(+kept) && kept != null ? +kept : L.lo), moves: [] };
-    const [first] = moves, from = first.up ? (L.hi > 1 && /\bother three\b/i.test(text) ? L.lo + 1 : L.lo) : L.hi; let v = from;
-    return { from: look(from), moves: moves.map(m => { v = m.one ? Math.max(L.lo, Math.min(L.hi, v + (m.up ? 1 : -1))) : m.up ? L.hi : amount ? L.lo + 1 : L.lo; return { l: m.l, k: m.k, n: m.n, to: look(v) }; }) };
+    const L = t.level, look = v => ({ ...(L.with || {}), [L.param]: v }); let st = levelIn(L, lines);
+    // the line says nothing about it: it stands as the story left it (full after the lungs)
+    for (let j = i - 1; !st && L.full && j >= 0; j--) { const was = levelIn(L, plan.shots[j].lines || []); if (was) st = { from: was.moves.at(-1)?.v ?? was.from, moves: [] }; }
+    return { from: look(st ? st.from : L.lo), moves: (st?.moves || []).map(m => ({ l: m.l, k: m.k, n: m.n, to: look(m.v) })) };
   }
   if (a.ready) return { from: { ...(statesOf(a)[0] || {}) }, moves: [] };
   if (a.poses?.length) { // a figure with a pose list: who it is from the plan's own looks (a ball's flag), the pose planned for this shot
@@ -86,10 +96,10 @@ export function actionOf(a, shot, i, plan, who = null) {
   let states = statesOf(a); if (!states.length) return { from: {}, moves: [] };
   if (who) { const own = states.filter(s => s.who === who); states = own.length ? own : states.map(s => ({ ...s, who })); }
   const atCue = labelOf(shot)[0]?.[0] || { l: 0, k: 0 }, nums = Object.keys(states[0]).filter(k => states.every(s => typeof s[k] === 'number') && new Set(states.map(s => s[k])).size > 1);
-  for (const k of nums) { const about = `${k} ${(a.params || []).find(p => p.name === k)?.description || ''}`, vals = states.map(s => s[k]), lo = Math.min(...vals), hi = Math.max(...vals);
-    const p = PAIRS.find(([u]) => new RegExp(`\\b${u}`, 'i').test(k.replace(/_/g, ' ')) || new RegExp(`\\b${u}`, 'i').test(about)); if (!p) continue;
-    const moves = levelMoves({ lo, hi: Math.min(1, hi), up: new RegExp(`\\b${p[0]}\\w*`, 'gi'), down: new RegExp(`\\b${p[1]}\\w*`, 'gi') }, lines);
-    if (moves.length) return { from: { ...states[0], [k]: moves[0].up ? lo : hi }, moves: moves.map(m => ({ l: m.l, k: m.k, n: m.n, to: { ...states[0], [k]: m.up ? hi : lo } })) }; }
+  for (const k of nums) { const name = k.replace(/_/g, ' '), vals = states.map(s => s[k]), lo = Math.min(...vals), hi = Math.max(...vals), named = u => new RegExp(`\\b(?:${u})`, 'i').test(name);
+    const p = PAIRS.find(q => q.some(named)); if (!p) continue;
+    const word = u => new RegExp(`\\b(?:${u})\\w*`, 'gi'), up = named(p[0]), moves = changes(levelMoves({ lo, hi: 1, up: word(p[0]), down: word(p[1]) }, lines)), end = m => (m.up === up ? hi : lo);
+    if (moves.length) return { from: { ...states[0], [k]: end(moves[0]) === hi ? lo : hi }, moves: moves.map(m => ({ l: m.l, k: m.k, n: m.n, to: { ...states[0], [k]: end(m) } })) }; }
   const before = bestState(states, shot.demo?.start), after = bestState(states, shot.demo?.end);
   if (before.n && after.n && J(before.state) !== J(after.state)) return { from: before.state, moves: [{ l: atCue.l, k: atCue.k, to: after.state }] };
   const line = bestState(states, text), from = line.n ? line.state : bestState(states, `${shot.cue?.show || ''} ${shot.idea || ''}`).state, whole = nums.filter(k => WHOLE.test(k));

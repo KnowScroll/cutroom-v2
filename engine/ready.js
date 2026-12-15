@@ -69,8 +69,12 @@ const motion = p => (window.READY_HOLD ? 0 : num(p && p.t, 0));
 // told its shape apart from its oxygen and drew it opening while the oxygen left, the opposite of what happens. 0 tight and compact, 1 open; the big
 // steps are the first oxygen in and the first one out, so one oxygen is enough to see the change
 const OPEN = [0, 0.45, 0.5, 0.55, 1], openOf = n => { const i = Math.min(3, Math.floor(n)); return lerp(OPEN[i], OPEN[i + 1], n - i); };
-// level: the param a simple scene made by code moves (engine/simple.mjs), from lo to hi, and the words of a line
-// that send it up or down, unless another thing (other) is what binds or leaves just before them
+// level: the param a simple scene made by code moves (engine/simple.mjs), from lo to hi, and the words of a line that send it up or down, unless
+// another thing (other) is what binds or leaves there. full, bare: the words that say how it stands when the line changes nothing
+const OXYGEN = { lo: 0, hi: 4, other: /\b(dioxide|co2|acid|protons?|monoxide)\b/i,
+  up: /\b(?:bind(?:s|ing)?|bound|fill\w*|grab\w*|catch\w*|caught|pick\w* up|attach(?:es|ing)?|collect\w*|joins?|joining|lands? on|load(?:s|ing)|snaps? it full|tak(?:es?|ing) (?:on|in|up)|takes? (?:the |its |your )?oxygen|easier to hold)\b/gi,
+  down: /\b(?:releas\w*|unload\w*|(?<!(?:pressure|tension|level|small) )drop\w*|los(?:e|es|ing|t)|empt(?:ies|ied|ying)|(?:must|to) empty|deliver\w*|giv\w* (?:\w+ ){0,2}(?:up|away)|gives? it|let\w* (?:[\w’']+ ){0,4}(?:go|get away|enter|leave|out|off)|oxygen (?:molecules? )?(?:leav\w*|slips?|escapes?|moves? into|enters? (?:your |the )?(?:muscles?|cells?|tissues?|blood))|slip\w* (?:out|off|away)|com(?:es?|ing) (?:\w+ )?(?:away|off)|weak(?:en\w*|er)|loos(?:en\w*|er)|less (?:tight\w*|firm\w*|oxygen)|harder to hold|hand\w* (?:\w+ ){0,2}(?:over|off)|(?:muscles?|tissues?|cells?) (?:then |now )?(?:takes?|grabs?|pulls?|uses?|collects?|catch(?:es)?|picks?))\b/gi,
+  full: /\b(?:full|loaded|load|carr(?:y|ies|ying)|holds?|holding|held|attached)\b/i, bare: /\b(?:empty|slots?|seats?|places?)\b/i };
 thing('haemoglobin', {
   cannot: ['carbon monoxide'], names: ['haemoglobin', 'hemoglobin', 'hb', 'haemoglobin molecule', 'hemoglobin molecule', 'haemoglobin carrier', 'hemoglobin carrier'], filler: ['molecule', 'protein'], w: 720, h: 700, animated: true,
   description: 'Haemoglobin, drawn by the engine: four blue lobes in two colours, each with a round bite cut out of its outer edge (a seat) where one oxygen pair sits. Param: seats. Its shape follows the seats by itself: tight and narrow when empty, it opens wide as oxygen binds and tightens again as oxygen leaves, so to show its shape change move seats. h.asset returns seat1, seat2, seat3, seat4 as [x, y] (the seats fill in that order: top right, bottom left, top left, bottom right), where an oxygen arrives. It draws the oxygen in its seats itself, and its way in and out: never draw a ball, a ring or a mark on a seat. To load it move seats from 0 to 4; to release one move seats from 4 to 3 over a second and the oxygen flies off by itself. To send it to a place instead, set seats to 3 at once and move two small balls from that seat to the place.',
@@ -78,7 +82,7 @@ thing('haemoglobin', {
     { name: 'seats', type: 'number', description: 'how many of its four seats hold oxygen, 0 to 4 (a fraction: the next one is on its way in or out, drawn outside its seat). More oxygen opens its shape, less tightens it' },
   ],
   old: ['loose'], // shots drawn before #191 pass it; it changes nothing
-  level: { param: 'seats', lo: 0, hi: 4, other: /\b(dioxide|co2|acid|protons?|monoxide)\b/i, up: /\b(bind|bound|fill|full|load|grab|catch|pick|take|attach|collect)\w*/gi, down: /\b(oxygen (?:molecules? )?leav|releas|unload|drop|los[et]|empt|deliver|give\w* (up|away)|gives? it|let\w* (it |oxygen |them )?go|less tight|less oxygen)\w*/gi },
+  level: { param: 'seats', ...OXYGEN },
   states: [{ seats: 0 }, { seats: 1 }, { seats: 4 }],
   draw(p) {
     const held = window.READY_HELD ? window.READY_HELD() : null; // #188: beside a chart of the oxygen held, the seats are what the chart's dot reads
@@ -130,7 +134,7 @@ thing('red_blood_cell', {
     { name: 'cut', type: 'number', description: '0 closed, 1 cut open so its inside shows (0.5: half way)' },
     { name: 'load', type: 'number', description: 'how many oxygens each haemoglobin inside holds, 0 to 4 (shows only once it is cut open)' },
   ],
-  level: { param: 'load', lo: 0, hi: 4, other: /\b(dioxide|co2|acid|protons?|monoxide)\b/i, with: { cut: 1 }, up: /\b(bind|fill|full|load|grab|catch|pick|take|attach|collect|carr[yi])\w*/gi, down: /\b(oxygen (?:molecules? )?leav|releas|unload|drop|los[et]|empt|deliver|give\w* (up|away)|let\w* (it |oxygen |them )?go)\w*/gi },
+  level: { param: 'load', with: { cut: 1 }, ...OXYGEN },
   states: [{ cut: 0, load: 0 }, { cut: 1, load: 0 }, { cut: 1, load: 4 }],
   draw(p) {
     const cut = fit(p.cut, 0, 0, 1), load = fit(p.load, 0, 0, 4), t = motion(p), red = C('blood', mix(C('strong', '#c8321f'), paper(), 0.42)), pale = mix(red, paper(), 0.7);

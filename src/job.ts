@@ -1374,6 +1374,9 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
         if (droppedNotes.length > 0) {
           await event('review', 'review.notes_dropped', { cut: n, notes: review.dropped_notes });
         }
+        if (review.softened_notes !== undefined) {
+          await event('review', 'review.notes_softened', { cut: n, notes: review.softened_notes });
+        }
         log(
           `review ${String(n)}: ${isApproved(record) ? 'approved' : 'fixes wanted'}${droppedNotes.length > 0 ? ` (dropped, the frames contradict them: ${droppedNotes.join(', ')})` : ''}`,
         );
