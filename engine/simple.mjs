@@ -67,11 +67,12 @@ function levelMoves(level, lines) {
 }
 const changes = moves => moves.filter(m => !m.no).filter((m, i, all) => !i || m.up !== all[i - 1].up || (all[i - 1].one && !m.one)).slice(-3); // a long line keeps its last changes: it ends as the line does
 // how a ready thing's level stands before and after a shot's lines: {from, moves: [{l, k, n, v}]}, or null when they say nothing about it
+// rest (#199): where a thing stands unless a line says otherwise (a sky is blue): every shot starts there, and a word for what it already is changes nothing
 function levelIn(L, lines) {
   const text = lines.map(l => l.text).join(' '), all = levelMoves(L, lines), moves = changes(all), three = /\bother three\b/i.test(text);
-  if (!moves.length) { const no = all.find(m => m.no); return no ? { from: no.up ? L.lo : L.hi, moves } : L.none?.test(text) ? { from: L.lo, moves } : L.full?.test(text) ? { from: L.hi, moves } : L.bare?.test(text) ? { from: L.lo, moves } : null; }
-  const from = moves[0].up ? (L.hi > 1 && three && !moves[0].one ? L.lo + 1 : L.lo) : L.hi; let v = from;
-  return { from, moves: moves.map(m => { v = m.one ? Math.max(L.lo, Math.min(L.hi, v + (m.up ? 1 : -1))) : m.up ? L.hi : L.hi > 1 ? L.lo + 1 : L.lo; return { ...m, v }; }) };
+  if (!moves.length) { const no = all.find(m => m.no); return no ? { from: L.rest ?? (no.up ? L.lo : L.hi), moves } : L.none?.test(text) ? { from: L.lo, moves } : L.full?.test(text) ? { from: L.hi, moves } : L.bare?.test(text) ? { from: L.lo, moves } : null; }
+  const from = L.rest ?? (moves[0].up ? (L.hi > 1 && three && !moves[0].one ? L.lo + 1 : L.lo) : L.hi); let v = from;
+  return { from, moves: moves.map(m => { v = m.one ? Math.max(L.lo, Math.min(L.hi, v + (m.up ? 1 : -1))) : m.up ? L.hi : L.hi > 1 ? L.lo + 1 : L.lo; return { ...m, v }; }).filter((m, i, all) => L.rest == null || m.v !== (i ? all[i - 1].v : from)) };
 }
 // two opposite states a param is named after: the line must say the same word as the param, so which end is which is never a guess; a param named after the second one runs the other way (closed: 0 open, 1 closed)
 const PAIRS = [['open', 'clos|shut'], ['fill', 'empt'], ['grow', 'shrink'], ['ris', 'fall'], ['heat', 'cool'], ['warm', 'cool'], ['bend', 'straighten'], ['spread', 'fold'], ['melt', 'freez'], ['expand', 'shrink'], ['stretch', 'shrink'], ['swell', 'shrink']];
@@ -83,7 +84,8 @@ const bestState = (states, text) => states.map(state => ({ state, n: Object.valu
 export function actionOf(a, shot, i, plan, who = null) {
   const lines = shot.lines || [], text = lines.map(l => l.text).join(' '), t = a.ready && library().THINGS[a.ready];
   if (t?.level) {
-    const L = t.level, look = v => ({ ...(L.with || {}), [L.param]: v }); let st = levelIn(L, lines);
+    const L = t.level, look = v => ({ ...(L.with || {}), ...(L.when?.[0].test(text) ? L.when[1] : {}), [L.param]: v }); // when: a param the words of the shot set for all of it (#199: a long way through the air at sunset)
+    let st = levelIn(L, lines);
     // the line says nothing about it: it stands as the story left it (full after the lungs)
     for (let j = i - 1; !st && L.full && j >= 0; j--) { const was = levelIn(L, plan.shots[j].lines || []); if (was) st = { from: was.moves.at(-1)?.v ?? was.from, moves: [] }; }
     // gives: the line ends with the oxygen leaving: the first of its last moves down, and how much was held then (#193: it goes into a cell, engine/ready.js)

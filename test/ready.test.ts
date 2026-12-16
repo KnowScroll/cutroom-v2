@@ -170,6 +170,91 @@ await test('names match in code: the id only, and a word the drawing cannot show
   assert.equal(lib.matchPlace({ name: 'lungs', plain: true }), null);
 });
 
+// #199: run 20261216-111150 drew the sky as a blue helmet and the scattering of light as a ball with its name on it
+await test('the light drawings answer to the names plans use, and to nothing they cannot show (#199)', () => {
+  for (const [want, ids] of [
+    ['sky', ['sky_colour', 'sky_color', 'sky', 'the_sky', 'blue_sky', 'daytime_sky']],
+    ['light_scattering', ['sunlight_scattering', 'light_scattering', 'rayleigh_scattering', 'scattered_light']], // prettier-ignore
+    ['sunbeam', ['sunbeam', 'sunlight', 'light_beam', 'beam_of_light', 'white_light', 'sun_ray']],
+  ] as const)
+    for (const id of ids) assert.equal(thing(id), want, id);
+  for (const id of [
+    'night_sky',
+    'sky_scraper',
+    'skyscraper',
+    'sky_diver',
+    'sunset_sky',
+    'red_sky',
+    'mars_sky',
+    'sunlight_zone',
+    'light_bulb',
+    'light_year',
+    'laser_beam',
+    'steel_beam',
+    'scattering',
+    'scattering_chamber',
+    'scatter_plot',
+    'sun_cream',
+  ])
+    // prettier-ignore
+    assert.equal(thing(id), null, id);
+  for (const [id, words] of [
+    [
+      'sky',
+      [
+        'the night sky',
+        'stars come out',
+        'a rainbow over a hill',
+        'an aurora',
+        'heavy rain',
+        'the sky of Mars',
+        'the sea below it',
+        'split in two halves',
+      ],
+    ],
+    [
+      'light_scattering',
+      ['a glass prism', 'a cloud of droplets', 'a rainbow', 'dust in the air', 'a laser in milk'],
+    ],
+    [
+      'sunbeam',
+      [
+        'through a prism',
+        'a rainbow',
+        'from a torch',
+        'it scatters in the air',
+        'a mirror',
+        'through a window',
+      ],
+    ],
+  ] as const)
+    // prettier-ignore
+    for (const d of words) assert.equal(thing(id, d), null, `${id}: ${d}`);
+  assert.equal(thing('sunbeam', 'a white beam that opens into rainbow colours'), 'sunbeam');
+  // the words of that run's plan, and the library's own (a matched asset is matched again when a run goes on)
+  assert.equal(
+    thing(
+      'sky_colour',
+      'A broad, rounded dome representing the sky itself above the landscape, with pale cloud bands near the lower edge, changing from a simple blue arch to a red-orange sunset dome.',
+    ),
+    'sky',
+  );
+  assert.equal(
+    lib.matchThing({
+      id: 'sunlight_scattering',
+      description:
+        'A single broad white sunbeam formed from a rounded rectangular shaft. Its ends can be redirected into several outward arms, making scattering visible.',
+      params: [{ name: 'bend', description: 'how far the light paths curve and separate' }],
+      states: [{ bend: 0.75, colour: 'blue' }],
+    }),
+    'light_scattering',
+  );
+  for (const id of ['sky', 'light_scattering', 'sunbeam']) {
+    const t = lib.THINGS[id];
+    assert.equal(lib.matchThing({ id, description: t?.description ?? '', params: t?.params }), id);
+  }
+});
+
 await test("a match takes the library params, states and box; the shots hear nothing of the plan's own params; the rest is left alone", () => {
   const plan: ReadyPlan = {
     assets: [
@@ -330,6 +415,58 @@ await test("a matched place replaces only its own background, fills the frame an
       `(() => { ctx.reset(); KIT.bg(ctx, 1, 'elsewhere'); return ctx.getImageData(5, 5, 1, 1).data[0]; })()`,
     ),
     0x12,
+  );
+});
+
+// #199: the change must be seen with the sound off, so it is measured on the drawn pixels
+await test('light: blue is thrown aside, a long way leaves red; the sky turns from blue to red; a beam opens from red to violet', async () => {
+  // the mean colour of a w x h box round each point [x, y] of the drawing, and how many pixels are the blue of thrown light left and right
+  const look = (id: string, p: string, at: [number, number][]) =>
+    on.page.evaluate(
+      `(() => { ctx.reset(); ctx.fillStyle = '#fffaf0'; ctx.fillRect(0, 0, 1080, 1920); ctx.save(); ctx.translate(540, 960); HK.ready(${JSON.stringify(id)}, ${p}); ctx.restore();
+        const mean = ([x, y]) => { const d = ctx.getImageData(540 + x - 5, 960 + y - 5, 10, 10).data, m = [0, 0, 0]; for (let i = 0; i < d.length; i++) if (i % 4 < 3) m[i % 4] += d[i] / 100; return m; };
+        const d = ctx.getImageData(0, 0, 1080, 1920).data, blue = [0, 0]; for (let i = 0; i < d.length; i += 4) if (d[i] < 90 && d[i + 1] > 90 && d[i + 1] < 160 && d[i + 2] > 230) blue[(i / 4) % 1080 < 540 ? 0 : 1]++;
+        return { colours: ${JSON.stringify(at)}.map(mean), blue }; })()`,
+    ) as Promise<{ colours: [number, number, number][]; blue: [number, number] }>;
+  const beam: [number, number][] = [[-358, 40], [350, 40]]; // prettier-ignore
+  const scattering = async (p: string) => {
+    const r = await look('light_scattering', p, beam);
+    const [start = [0, 0, 0], end = [0, 0, 0]] = r.colours;
+    return { start, end, blue: r.blue };
+  };
+  const none = await scattering('{ scatter: 0, path: 1 }');
+  const short = await scattering('{ scatter: 1, path: 0 }');
+  const long = await scattering('{ scatter: 1, path: 1 }');
+  assert.ok(none.blue[0] + none.blue[1] < 50, 'nothing is thrown aside');
+  assert.ok(short.blue[0] > 5000 && short.blue[1] > 5000, JSON.stringify(short.blue));
+  assert.ok(long.blue[0] > 2 * long.blue[1], `most blue goes early ${JSON.stringify(long.blue)}`);
+  // it comes out of a yellow glow: red and green alike, so neither orange nor red
+  for (const r of [none, short, long])
+    assert.ok(r.start[0] - r.start[1] < 40, `it comes in white-yellow: ${String(r.start)}`);
+  assert.ok(none.end[2] > 180 && short.end[2] > 130, 'a short way leaves it nearly white');
+  assert.ok(long.end[0] > 240 && long.end[1] < 120 && long.end[2] < 40, `${String(long.end)}: red`);
+
+  let red = -1;
+  for (const s of [0, 0.25, 0.5, 0.75, 1]) {
+    const r = await look('sky', `{ sunset: ${String(s)} }`, [[0, -340], [-60, 40]]); // prettier-ignore
+    const [top = [0, 0, 0], low = [0, 0, 0]] = r.colours;
+    assert.ok(top[2] > top[0] + 60, `sunset ${String(s)}: blue high up`);
+    assert.ok(low[0] - low[2] > red || s === 0, `sunset ${String(s)}: redder than before`);
+    red = low[0] - low[2];
+    if (s === 0) assert.ok(red < -40, 'by day the sky is blue');
+  }
+  assert.ok(red > 120, 'at sunset it is red near the horizon');
+
+  // across the far end of the beam (turned by 0.5): the colour each band is nearest to, from the top
+  const across = [-92, -55, -18, 18, 55, 92].map((v): [number, number] => [300 * Math.cos(0.5) - v * Math.sin(0.5), 300 * Math.sin(0.5) + v * Math.cos(0.5)]); // prettier-ignore
+  const hue = ([r, g, b]: [number, number, number]) => { const hi = Math.max(r, g, b), d = hi - Math.min(r, g, b) || 1; return Math.round(60 * (hi === r ? (g - b) / d : hi === g ? 2 + (b - r) / d : 4 + (r - g) / d)); }; // prettier-ignore
+  const open = (await look('sunbeam', '{ colours: 1 }', across)).colours.map(hue);
+  assert.deepEqual(open, [...open].sort((a, b) => a - b), 'red, orange, yellow, green, blue, violet'); // prettier-ignore
+  assert.ok((open[0] ?? 99) < 15 && (open[5] ?? 0) > 250, JSON.stringify(open));
+  const shut = (await look('sunbeam', '{ colours: 0 }', across)).colours.map(hue);
+  assert.ok(
+    shut.every((h) => h > 35 && h < 60),
+    `one white-yellow beam ${JSON.stringify(shut)}`,
   );
 });
 

@@ -107,6 +107,58 @@ await test('a line that says nothing about the oxygen leaves haemoglobin as the 
   assert.deepEqual([a.from['seats'], a.moves], [4, []]);
 });
 
+// #199: the lines of run 20261216-111150, shot by shot
+const SKY_LINES = [
+  'Why does your sky change from blue to red? The Sun looks the same, but its light takes a different path.',
+  'Light reaching your eyes has bounced around in the air. The sky sends it in different directions.',
+  'Watch sunlight enter the air and bounce in different directions.',
+  'Air scatters every colour differently. Short blue light bounces aside more easily than long red light.',
+  'Blue light spreads across the whole daytime sky. That is why your sky looks blue.',
+  'As the Sun gets low, its light crosses a much longer stretch of air.',
+  'Along that long path, much of the blue and green light bounces away. Less stays in the direct sunlight.',
+  'What stays is mostly red and orange. Your evening clouds catch that colour too.',
+  'Your sky has not changed colour; the path has. By day, air sends blue light across the sky. At sunset, a longer path scatters away more blue, leaving red.',
+];
+await test('the sky is blue until a line turns it red, on the word, and light scatters on "bounce" (#199)', () => {
+  const steps = (id: string, param: string, text: string): [unknown[], string[], unknown] => {
+    const asset = { id, ready: id }, shot = say(text); // prettier-ignore
+    const a = actionOf(asset, shot, 0, { assets: [asset], shots: [shot] });
+    return [[a.from[param], ...a.moves.map((m) => m.to[param])], a.moves.map((m) => text.split(' ')[m.k] ?? ''), a.from['path']]; // prettier-ignore
+  };
+  const sky = (text: string) => steps('sky', 'sunset', text).slice(0, 2);
+  assert.deepEqual(SKY_LINES.map(sky), [
+    [[0, 1], ['red?']],
+    [[0], []],
+    [[0], []],
+    [[0], []],
+    [[0], []],
+    [[0, 1], ['Sun']],
+    [[0], []],
+    [[0, 1], ['mostly']],
+    [[0, 1], ['sunset,']],
+  ]);
+  for (const [text, want] of [
+    ['Why is the sky blue by day and red at sunset?', [0, 1]],
+    ['The sky goes from red to blue.', [0, 1, 0]],
+    ['At sunset the sky is red. By day it is blue again.', [0, 1, 0]],
+    ['Why is the sky blue and not red?', [0]],
+    ['The sky is not blue because of the sea.', [0]],
+    ['Blue scatters far more than red.', [0]],
+    ['At sunset the blue is gone, so the sky turns orange.', [0, 1]],
+  ] as const)
+    assert.deepEqual(sky(text)[0], want, text);
+  const air = (text: string) => steps('light_scattering', 'scatter', text);
+  assert.deepEqual(air(SKY_LINES[2] ?? ''), [[0, 1], ['bounce'], 0]);
+  assert.deepEqual(air(SKY_LINES[3] ?? ''), [[0, 1], ['scatters'], 0]);
+  assert.deepEqual(air(SKY_LINES[5] ?? ''), [[1], [], 1], 'a low Sun: a long way through the air');
+  assert.deepEqual(air(SKY_LINES[6] ?? ''), [[0, 1], ['bounces'], 1]);
+  assert.deepEqual(air('Blue light is thrown aside.')[0], [0, 1]);
+  assert.deepEqual(air('With no air, light goes straight on.')[0], [0]);
+  const beam = (text: string) => steps('sunbeam', 'colours', text)[0];
+  assert.deepEqual(beam('Sunlight looks white, but it is made of many colours.'), [0, 1]);
+  assert.deepEqual(beam('Sunlight reaches the air.'), [0]);
+});
+
 await test('a param named after one end of a pair runs the way its name says, whatever its description says', () => {
   const valve = (name: string, text: string): unknown[] => {
     const asset = {
