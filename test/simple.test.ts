@@ -235,6 +235,9 @@ await test('oxygen that leaves ends in a cell; a line that names another end, or
     'In your lungs, haemoglobin fills.',
     'Haemoglobin carries four oxygen molecules.',
     'It releases its oxygen into the blood.',
+    'It releases its oxygen into the bloodstream.',
+    'Haemoglobin lets go of its oxygen in the blood.',
+    'It drops its oxygen into the fluid around your cells.',
     'So the oxygen leaves and enters your blood’s plasma.',
     'Carbon monoxide makes it lose its oxygen.',
   ])
@@ -250,11 +253,19 @@ await test('drawn by the engine, the oxygen leaves haemoglobin and is still in t
     await stage.page.evaluate(
       `window.useInk(); window.useReady({ things: { haemoglobin: 'haemoglobin', red_blood_cell: 'red_blood_cell' } })`,
     );
-    for (const id of ['haemoglobin', 'red_blood_cell']) {
+    const drops = 'So it drops the oxygen off where your body is working hardest.';
+    // both words at the very end of the shot, and both in a short one: the oxygen is bound before it leaves
+    const late = 'Every red protein has the same simple job to do: it fills, then it lets go.';
+    const short = 'Its carrier must fill in one place and let go in another.';
+    for (const [id, text, dur] of [
+      ['haemoglobin', drops, 6],
+      ['red_blood_cell', drops, 6],
+      ['haemoglobin', late, 6],
+      ['haemoglobin', short, 3.4],
+    ] as const) {
       const asset = takeReady({ id, kind: 'prop' }, id);
-      const text = 'So it drops the oxygen off where your body is working hardest.';
-      const line = { who: 'narrator', text, start: 0.2, end: 4.2 };
-      const shot = { ...say(text), background: 'tissue', uses: [id], start: 0, dur: 6, lines: [line] }; // prettier-ignore
+      const line = { who: 'narrator', text, start: 0.2, end: dur - 0.8 };
+      const shot = { ...say(text), background: 'tissue', uses: [id], start: 0, dur, lines: [line] }; // prettier-ignore
       const plan: SimplePlan = { assets: [asset], shots: [shot], style };
       simplifyPlan(plan, 0, 'refused twice');
       assert.match(shot.idea ?? '', /into the cell and stays there/);
@@ -267,18 +278,29 @@ await test('drawn by the engine, the oxygen leaves haemoglobin and is still in t
       // yellow pixels in the left half (the carrier) and the right half (the cell)
       const yellow = (t: number) =>
         stage.page.evaluate(
-          `(async () => { await window.setup(${JSON.stringify({ kit, assets: [asset], total: 6, fps: 30, shots: [{ ...shot, code: first.code }] })});
+          `(async () => { await window.setup(${JSON.stringify({ kit, assets: [asset], total: dur, fps: 30, shots: [{ ...shot, code: first.code }] })});
             const im = new Image(); im.src = window.frame(${String(t)}); await im.decode();
             const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0);
             const d = x.getImageData(0, 0, im.width, im.height).data, n = [0, 0];
             for (let i = 0; i < d.length; i += 4) if (d[i] > 230 && d[i + 1] > 170 && d[i + 1] < 220 && d[i + 2] < 80) n[(i / 4) % im.width < im.width * 0.58 ? 0 : 1]++;
             return n; })()`,
         ) as Promise<[number, number]>;
-      const [held, before] = await yellow(0.3);
-      const [left, after] = await yellow(5.8);
-      assert.ok(held > 0 && before === 0, `${id}: the cell starts empty (${String(before)})`);
-      assert.ok(after > 500, `${id}: the cell holds the oxygen at the end (${String(after)})`);
-      assert.ok(left < held, `${id}: the carrier holds less (${String(left)} of ${String(held)})`);
+      const what = `${id} (${String(dur)} s): `;
+      const seen: [number, number][] = [];
+      for (let t = 0.05; t < dur; t += 0.1) seen.push(await yellow(t));
+      const held = Math.max(...seen.map(([carrier]) => carrier));
+      const [left, after] = seen.at(-1) ?? [0, 0];
+      const full = seen.findIndex(([carrier]) => carrier > 0.9 * held);
+      assert.equal(seen[full]?.[1], 0, `${what}the cell is empty while the carrier is full`);
+      let most = 0;
+      for (const [i, [, inCell]] of seen.entries()) {
+        // before that, only oxygen on its way to the carrier passes there; after it, none leaves the cell again (one may hide part of another)
+        if (i < full) assert.ok(inCell < 0.5 * after, `${what}none is there before it was held`);
+        else assert.ok(inCell >= 0.6 * most, `${what}none leaves the cell`);
+        if (i >= full) most = Math.max(most, inCell);
+      }
+      assert.ok(after > 500, `${what}the cell holds the oxygen at the end (${String(after)})`);
+      assert.ok(left < held, `${what}the carrier holds less (${String(left)} of ${String(held)})`);
     }
   } finally {
     await stage.close();

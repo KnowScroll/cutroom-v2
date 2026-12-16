@@ -41,28 +41,29 @@ function levelAt(line, u) {
   if (line?.shape === 's-curve') { const m = Math.min(0.9, Math.max(0.1, +line.mid || 0.4)), g = v => v ** 2.7 / (v ** 2.7 + m ** 2.7); return g(u) / g(1); }
   return SHAPES[line?.shape]?.(u) ?? null;
 }
-// #193: the shape of the one line a chart draws, measured on the curve itself, in words for the reviewer; null when the chart has another number of
-// lines, its line moves, or the curve is none of the shapes below. S: both ends almost flat beside its steepest part, which is in the middle
+// #193: the shape of the one line a chart draws, measured on the curve itself, in words for the reviewer; null unless it is a rising S (a chart with
+// another number of lines, a line that moves or falls, any other curve). S: both ends almost flat beside its steepest part, which is in the middle
 export function drawnShape(chart) {
   const l = obj(chart) && !chart.shift && Array.isArray(chart.lines) && chart.lines.length === 1 ? chart.lines[0] : null; if (!l) return null;
   const h = Array.from({ length: 21 }, (_, i) => levelAt(l, i / 20)); if (h.some(v => v == null)) return null;
-  const sign = Math.sign(h[20] - h[0]), steps = h.slice(1).map((v, i) => sign * (v - h[i])), top = Math.max(...steps), at = steps.indexOf(top), flat = (a, b) => (a + b) / 2 < 0.4 * top;
-  if (Math.abs(h[20] - h[0]) < 0.5 || steps.some(s => s < -0.005) || !flat(steps[0], steps[1]) || !flat(steps[18], steps[19]) || at < 4 || at > 15) return null;
-  return { shape: 's-curve', way: sign > 0 ? 'up' : 'down', text: `The line is S-shaped (sigmoidal): it starts almost flat, is steepest in the middle and levels off toward its ${sign > 0 ? 'top' : 'bottom'} end.` };
+  const steps = h.slice(1).map((v, i) => v - h[i]), top = Math.max(...steps), at = steps.indexOf(top), flat = (a, b) => (a + b) / 2 < 0.4 * top;
+  if (h[20] - h[0] < 0.5 || steps.some(s => s < -0.005) || !flat(steps[0], steps[1]) || !flat(steps[18], steps[19]) || at < 4 || at > 15) return null;
+  return { shape: 's-curve', text: 'The line is S-shaped (sigmoidal): it starts almost flat, is steepest in the middle and levels off toward its top end.' };
 }
-// the words a complaint about nothing but an S-curve's shape is made of. A complaint with any other word may name another fault
-const SHAPE_TALK = new Set(`a an the this that its it on in of at to toward towards from with and or but as while so then than by only just is are be was has have had does do not no never isn't doesn't without instead rather
-  chart graph plot picture frame frames screen line curve shape form one single drawn plotted shown declared expected required real true reference reference's references
-  draws draw shows show says declares runs run goes go rises rise rising falls fall climbs climb increases increase looks look reads read appears
-  lacks lack lacking misses missing fails fail plain simple smooth smoothly straight linear diagonal ramp steady steadily gradual gradually continuous continuously even evenly nearly almost
-  s s-shape s-shaped s-curve sigmoid sigmoidal sigmoidally plateau plateaus plateauing flat flattens flattening flatten levels leveling levelling level off steep steeper steepest middle section part portion region upper lower top bottom start end beginning origin clear visible distinct first last`.split(/\s+/).filter(Boolean));
-const S_NAMED = /\b(?:s-?shaped?|s-curve|sigmoid\w*)\b/i, OTHER_SHAPE = /\b(?:hyperbol\w*|exponential\w*|logarithm\w*|linear\w*|straight|bell|hump\w*|parabol\w*|falls?|falling|decreas\w*|down\w*|declin\w*)\b/i, NOT_S = /\b(?:lack\w*|miss\w*|fails?|not|no|never|without|instead|rather|isn't|doesn't|plain|straight|linear|diagonal|ramp)\b/i;
-// true when a review's fact error about this chart says only that its line is not S-shaped, and the line is: "shot 8, 2.6 s: ... lacks the sigmoidal
-// shape; true: the curve is sigmoidal" (run 20261215-184642, cut 4). In doubt it is false, and the fact error blocks as before
+// a fact error that says only "the curve is not S-shaped", read as whole sentences: one shot and its time; maybe what the chart declares; the curve
+// lacks the S; true: the curve is an S (and maybe that another condition has a shifted curve, which is no fault of this one). Anything else in it,
+// or any other wording, is no match: a word list let through a missing curve, a wrong axis and a second fault
+const S_WORD = "(?:s-?shaped?|s-curve|s|sigmoid(?:al)?)", PART = "(?:(?:a|an|the|its) )?(?:(?:flat|slow) (?:start|beginning)|steep(?:er|est)? (?:middle|centre|center)(?: (?:section|part|portion|region))?|(?:(?:flat|flattening|upper|top) ){0,2}plateau)";
+const PARTS = `(?: with ${PART}(?:(?: and|,|, and) ${PART})*)?`, CURVE = "(?:the |a )?(?:(?:drawn|plotted|shown) )?(?:curve|line)(?: (?:drawn|plotted|shown))?";
+const CLIMB = "(?:(?:just |simply |only )?rises(?: (?:smoothly|steadily|evenly))?(?: from the origin)?(?:,? and|,? but|,) )?";
+const LACKS = `(?:(?:lacks|has no|does not have|doesn't have|does not show|doesn't show|never shows|shows no|is missing) (?:(?:the|a|an|any) )?(?:(?:reference's|expected|required|real) )?${S_WORD}(?: (?:shape|form))?|(?:is not|isn't|does not look|doesn't look) (?:an? )?${S_WORD})`;
+const SHOT_AT = /^\s*shot\s+\d+\s*(?:,\s*(?:\d+(?:\.\d+)?\s*(?:-|–|to)\s*)?(?:\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?|\d+\.\d+)\s*)?:\s*/i;
 export function falseShapeError(error, chart) {
-  const d = drawnShape(chart), m = /^\s*shots?\s+[^:]*:\s*([\s\S]*?);\s*true\s*:\s*([\s\S]+)$/i.exec(String(error || '')); if (d?.shape !== 's-curve' || !m) return false;
-  const names = new Set(norm([chart.x, chart.y].flatMap(q => [q?.name, q?.low, q?.high]).join(' ')).split(' ')), claim = m[1].toLowerCase().replace(/[’‘]/g, "'").split(/[^a-z0-9'%-]+/).filter(Boolean);
-  return S_NAMED.test(m[1]) && S_NAMED.test(m[2]) && !OTHER_SHAPE.test(m[2]) && NOT_S.test(m[1]) && claim.every(w => SHAPE_TALK.has(w) || names.has(w));
+  const e = String(error || ''), head = SHOT_AT.exec(e), [claim, truth, more] = e.slice(head?.[0].length).split(/;\s*true\s*:\s*/i); if (!drawnShape(chart) || !head || !truth || more !== undefined) return false;
+  const tidy = t => t.toLowerCase().replace(/[’‘]/g, "'").replace(/["“”]/g, '').replace(/\s+/g, ' ').trim().replace(/\.$/, ''), esc = t => tidy(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const { x, y } = chart, says = `(?:the chart (?:declares|says) (?:that )?the (?:line|curve) (?:runs|goes|rises) from ${esc(text(y?.low) || 'LOW')} (?:to|toward) ${esc(text(y?.high) || 'HIGH')} as ${esc(text(x?.name))} (?:rises|goes|runs|increases) from ${esc(text(x?.low) || 'LOW')} (?:to|toward) ${esc(text(x?.high) || 'HIGH')},? (?:but|yet|while) )?`;
+  return new RegExp(`^${says}${CURVE} ${CLIMB}${LACKS}${PARTS}$`).test(tidy(claim))
+    && new RegExp(`^(?:the |a )?(?:[a-z]+(?:[-–][a-z]+)? ){0,3}curve (?:is|must be|should be) (?:an? )?${S_WORD}${PARTS}(?:,? and the [a-z-]+(?: [a-z]+)? is represented by a right-shifted curve(?: with reduced affinity)?)?$`).test(tidy(truth));
 }
 // true when a correction of the chart's lines asks for the shape the line already has (and so changes nothing)
 export const sameShape = (lines, chart) => { const d = drawnShape(chart); return !!d && Array.isArray(lines) && lines.length > 0 && lines.every(l => obj(l) && Object.keys(l).every(k => k === 'shape') && (l.shape == null || l.shape === d.shape)); };

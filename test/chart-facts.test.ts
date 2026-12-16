@@ -538,9 +538,28 @@ await test('only a fact error that says nothing but "not S-shaped" about an S-sh
     'shot 8, 3 s: the curve is S-shaped; true: the curve is S-shaped',
     'shot 8, 3 s: the line says the curve is not S-shaped in the lungs; true: it is S-shaped',
     'shot 8: the curve lacks an S-shape',
+    // true or mixed ones the first version of the rule dropped (the review of #194)
+    'shot 8, 3 s: the S-shaped curve is missing from the chart; true: the curve is sigmoidal',
+    'shot 8, 3 s: the chart shows no S-shaped curve; true: the curve is sigmoidal',
+    'shot 8, 3 s: the chart shows only one S-shaped curve, not the expected form; true: two sigmoidal curves, one for the lungs and one for the muscles',
+    'shot 8, 3 s: the S-shaped curve has OXYGEN FULLNESS at the bottom and not OXYGEN PRESSURE; true: the sigmoidal curve has oxygen pressure at the bottom',
+    'shot 8, 3 s: the S-shaped curve falls from FULL to LOW instead of rising; true: the sigmoidal curve rises',
+    'shot 8, 3 s: the curve is not S-shaped; true: the curve is sigmoidal, and the bottom axis is in kPa, not mmHg',
+    'shot 8, 3 s: the curve is not S-shaped; true: the curve is sigmoidal. Also the dot ends at LUNGS; true: it ends at LEGS',
+    'shot 8, 3 s, EMPTY label at the top of the axis: the curve is not S-shaped; true: the curve is sigmoidal',
+    ...['8 and 2', '8, shot 2', '8, 3 s and shot 2, 4 s', '8, 2.5 s; shot 2, 1 s', '8 / 2', '8 to 2', '8 (and 2)', '8, 2'].map((n) => `shot ${n}: the curve is not S-shaped; true: the curve is sigmoidal`), // prettier-ignore
   ])
     assert.equal(falseShapeError(kept, S), false, kept);
 
+  for (const dropped of [
+    'shot 8, 3 s: the curve is not S-shaped; true: the curve is sigmoidal',
+    'Shot 8, 2.6-9 s: the plotted line rises steadily and never shows the expected S-shape; true: the oxygen dissociation curve must be S-shaped with a flat start and a steep middle.',
+  ])
+    assert.equal(falseShapeError(dropped, S), true, dropped);
+
+  const falling = { ...S, lines: [{ points: [[0, 1], [0.2, 0.95], [0.5, 0.5], [0.8, 0.05], [1, 0]] }] }; // prettier-ignore
+  assert.equal(drawnShape(falling), null);
+  assert.equal(sameShape([{ shape: 's-curve' }], falling), false, 'the named one rises');
   assert.equal(sameShape([{ shape: 's-curve' }], S), true);
   for (const other of [[{ shape: 'levels-off' }], [{ shape: 's-curve', mid: 0.2 }], [], undefined])
     assert.equal(sameShape(other, S), false, JSON.stringify(other));

@@ -87,8 +87,9 @@ export function actionOf(a, shot, i, plan, who = null) {
     // the line says nothing about it: it stands as the story left it (full after the lungs)
     for (let j = i - 1; !st && L.full && j >= 0; j--) { const was = levelIn(L, plan.shots[j].lines || []); if (was) st = { from: was.moves.at(-1)?.v ?? was.from, moves: [] }; }
     // gives: the line ends with the oxygen leaving: the first of its last moves down, and how much was held then (#193: it goes into a cell, engine/ready.js)
-    const vs = st ? [st.from, ...st.moves.map(m => m.v)] : []; let g = vs.length - 1; const cell = L.gives && !L.gives.test(lines.map(l => l.text).join(' ')); while (cell && g > 0 && vs[g] < vs[g - 1]) g--;
-    return { from: look(st ? st.from : L.lo), moves: (st?.moves || []).map(m => ({ l: m.l, k: m.k, n: m.n, to: look(m.v) })), ...(cell && g < vs.length - 1 ? { gives: { move: g, had: vs[g] } } : {}) };
+    const vs = st ? [st.from, ...st.moves.map(m => m.v)] : []; let g = vs.length - 1; while (L.gives && g > 0 && vs[g] < vs[g - 1]) g--;
+    const go = st?.moves[g], cell = L.gives && go && !L.gives.not.test(text) && !L.gives.elsewhere.test([spoken(lines[go.l].text).slice(go.k).join(' '), ...lines.slice(go.l + 1).map(l => l.text)].join(' '));
+    return { from: look(st ? st.from : L.lo), moves: (st?.moves || []).map(m => ({ l: m.l, k: m.k, n: m.n, to: look(m.v) })), ...(cell ? { gives: { move: g, had: vs[g] } } : {}) };
   }
   if (a.ready) return { from: { ...(statesOf(a)[0] || {}) }, moves: [] };
   if (a.poses?.length) { // a figure with a pose list: who it is from the plan's own looks (a ball's flag), the pose planned for this shot
@@ -133,11 +134,16 @@ const HEAD = `function draw(ctx, lt, sh, h, kit) {
   const at = (l, k) => Math.max(0.15, Math.min(said(l, k), sh.dur - 2));
   const flag = o => (typeof o.flag === 'string' && kit.flags ? { ...o, flag: kit.flags[o.flag] || kit.flags[o.flag.replace(/_?flag$/i, '')] || o.flag } : o); // a plan names a flag, the kit holds it`;
 // numbers glide over 1.2 s, words and switches change at once
-const acting = (a, glide = 1.2) => {
+const acting = a => {
   if (!a.moves.length) return `const look = ${J(a.from)};`;
   return `let look = ${J(a.from)};
-  for (const [l, k, to${glide > 1.2 ? ', nl, nk' : ''}] of ${J(a.moves.map((m, i) => [m.l, m.k, m.to, ...(glide > 1.2 && a.moves[i + 1] ? [a.moves[i + 1].l, a.moves[i + 1].k] : [])]))}) {${glide > 1.2 ? ' const next = nl == null ? null : at(nl, nk);' : ''} const q = h.easeInOut(h.clamp((lt - at(l, k)) / ${glide > 1.2 ? `(next == null ? ${glide} : Math.max(0.3, Math.min(${glide}, next - at(l, k))))` : glide})); look = Object.fromEntries(Object.entries(to).map(([n, v]) => [n, typeof v === 'number' && typeof look[n] === 'number' ? h.lerp(look[n], v, q) : q > 0 ? v : look[n] ?? v])); }`;
+  for (const [l, k, to] of ${J(a.moves.map(m => [m.l, m.k, m.to]))}) { const q = h.easeInOut(h.clamp((lt - at(l, k)) / 1.2)); look = Object.fromEntries(Object.entries(to).map(([n, v]) => [n, typeof v === 'number' && typeof look[n] === 'number' ? h.lerp(look[n], v, q) : q > 0 ? v : look[n] ?? v])); }`;
 };
+// the same with oxygen that goes into a cell: each move is over before the next begins, so what leaves is what was held. T: when each begins, on its word,
+// but early enough for the last one to land (words said close together or at the very end of the shot)
+const giving = a => `const M = ${J(a.moves.map(m => [m.l, m.k, m.to]))}, T = M.map(([l, k]) => said(l, k)); T[T.length - 1] = Math.min(T[T.length - 1], sh.dur - 2.8);
+  for (let i = T.length - 2; i >= 0; i--) T[i] = Math.min(T[i], T[i + 1] - 1.2); T.forEach((t, i) => { T[i] = Math.max(t, i ? T[i - 1] + 0.7 : 0.15); });
+  let look = ${J(a.from)}; M.forEach(([, , to], i) => { const q = h.easeInOut(h.clamp((lt - T[i]) / Math.min(1.8, i + 1 < T.length ? T[i + 1] - T[i] : Math.max(0.7, sh.dur - 0.4 - T[i])))); look = Object.fromEntries(Object.entries(to).map(([n, v]) => [n, h.lerp(look[n], v, q)])); });`;
 const lum = c => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c)); if (!m) return null; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
 export function toneOf(palette = {}) {
   const cs = Object.entries(palette).map(([k, c]) => ({ k, c, l: lum(c) })).filter(q => q.l != null), by = [...cs].sort((a, b) => a.l - b.l), dark = cs.find(q => q.k === 'ink' && q.l < 0.4)?.c || (by[0]?.l < 0.4 ? by[0].c : '#16161e'), light = cs.find(q => /^(paper|cream|text|white)$/.test(q.k) && q.l > 0.75)?.c || (by.at(-1)?.l > 0.75 ? by.at(-1).c : '#fffaf0');
@@ -145,8 +151,9 @@ export function toneOf(palette = {}) {
   return { dark, light, accent };
 }
 // the label: a pill in the kit's font and the palette's lightest and darkest colours, so it reads on any place; inside kit.panel where the template writes only on panels
-const label2d = (ps, y, tone, panel) => (!ps ? '' : `
-  { const now = ${J(ps.map(p => [p.l, p.k, p.text]))}.map(([l, k, text]) => [lt - at(l, k), text]).filter(q => q[0] >= 0).pop();
+// byMove: the labels are the moves' own words (one each), so each comes with its move (T, in giving)
+const label2d = (ps, y, tone, panel, byMove = false) => (!ps ? '' : `
+  { const now = ${J(ps.map(p => [p.l, p.k, p.text]))}.map(([l, k, text]${byMove ? ', i' : ''}) => [lt - ${byMove ? 'T[i]' : 'at(l, k)'}, text]).filter(q => q[0] >= 0).pop();
     if (now) { const [k, text] = now; let size = 64; ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; do { ctx.font = kit.font(size, 800); size -= 2; } while (ctx.measureText(text).width > 800 && size > 40);
       const w = ctx.measureText(text).width + 72; ctx.globalAlpha = h.clamp(k / 0.2);
       ${panel ? `kit.panel(ctx, 540 - w / 2, ${y - 62}, w, 124, {}); kit.title(ctx, text, 540, ${y}, { size });` : `h.rr(540 - w / 2, ${y - 56}, w, 112, 30); ctx.fillStyle = ${J(tone.light)}; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = ${J(tone.dark)}; ctx.stroke(); ctx.fillStyle = ${J(tone.dark)}; ctx.fillText(text, 540, ${y + 3});`}
@@ -177,19 +184,19 @@ export function shotCandidates(o) {
       if (cell) { const z0 = z; z = Math.min(z, 0.5 * 1080 / dw); if (isHero && width) z = Math.max(z, (width[0] + 0.01) * 1080 / dw); if (isHero && size) z = z0; }
       const cy = isHero && centre ? (centre[0] + centre[1]) / 2 : who ? Math.min(1120, y0 + 190 + dh * z / 2) : (y0 + bottom) / 2, cx = 1080 * (k + 0.5) / n;
       const wide = dw * z, r = Math.min(215, (1080 - wide - 120) / 2);
-      if (cell) { if (r < 130) continue; const g = act.moves[gives.move], cxl = 40 + wide / 2, cellX = 1040 - r;
+      if (cell) { if (r < 130) continue; const cxl = 40 + wide / 2, cellX = 1040 - r;
         // the cell is there from the start, or comes when the line turns to letting go
-        draws.push(`\n  { ${acting(act, 1.8)}
-    const s = ${z.toFixed(4)} * push, go = at(${g.l}, ${g.k}), k = ${gives.move ? 'h.easeInOut(h.clamp((lt - go + 0.9) / 0.8))' : '1'}, x = h.lerp(540, ${cxl.toFixed(0)}, k) - ${(b.ox * a.w).toFixed(1)} * s, y = ${cy.toFixed(0)} - ${(b.oy * a.h).toFixed(1)} * s;
+        draws.push(`\n  ${giving(act)}
+  { const s = ${z.toFixed(4)} * push, go = T[${gives.move}], k = ${gives.move ? 'h.easeInOut(h.clamp((lt - go + 0.9) / 0.8))' : '1'}, x = h.lerp(540, ${cxl.toFixed(0)}, k) - ${(b.ox * a.w).toFixed(1)} * s, y = ${cy.toFixed(0)} - ${(b.oy * a.h).toFixed(1)} * s;
     h.asset(${J(a.id)}, x, y, s, { ...look, into: { x: (${cellX.toFixed(0)} - x) / s, y: (${(cy + 20).toFixed(0)} - y) / s, r: ${r.toFixed(0)} / s, k, had: lt >= go ? ${gives.had} : 0 } }); }`); continue; }
       draws.push(`\n  { ${acting(actionOf(a, s, i, plan, who))}
     const s = ${z.toFixed(4)} * push; h.asset(${J(a.id)}, ${cx.toFixed(0)} - ${(b.ox * a.w).toFixed(1)} * s, ${cy.toFixed(0)} - ${(b.oy * a.h).toFixed(1)} * s, s, { ...flag(look)${who ? `, who: ${J(who)}` : ''} }); }`);
     }
     if (cell && !draws.length) continue;
     const chart = s.chart ? '\n  h.chart(60, 330, 960, 560, lt - 0.1);' : '', y = pins.length ? Math.min(bottom - 70, room + 60) : top + 70;
-    out.push({ label: p?.map(q => q.text) || null, background, cell: !!cell, code: `${cell ? HEAD.replace('sh.dur - 2)', 'sh.dur - 2.8)') : HEAD}
+    out.push({ label: p?.map(q => q.text) || null, background, cell: !!cell, code: `${HEAD}
   kit.bg(ctx, lt, ${J(background)});
-  const push = 0.95 + 0.05 * h.easeInOut(h.clamp(lt / Math.max(1, sh.dur - 0.8))); // the one calm movement: the picture comes a little closer${chart}${pinned}${draws.join('')}${label2d(p, y, tone, panel)}
+  const push = 0.95 + 0.05 * h.easeInOut(h.clamp(lt / Math.max(1, sh.dur - 0.8))); // the one calm movement: the picture comes a little closer${chart}${pinned}${draws.join('')}${label2d(p, y, tone, panel, cell && p?.length === act.moves.length && p.every((q, j) => q.l === act.moves[j].l && q.k <= act.moves[j].k))}
 }` });
   }
   return out;

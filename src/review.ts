@@ -562,7 +562,7 @@ export function dropFalseShapes(review: Review, charts: readonly unknown[]): Rev
   const dropped: NonNullable<Review['dropped_shapes']> = [];
   const measured = (chart: unknown): string => drawnShape(chart)?.text ?? '';
   const fact_errors = review.fact_errors?.filter((e) => {
-    const n = /^\s*shot\s+(\d+)\b(?!\s*(?:,\s*\d+\s*(?:and|,|:)|and|&|-\s*\d))/i.exec(e)?.[1];
+    const n = /^\s*shot\s+(\d+)/i.exec(e)?.[1]; // falseShapeError refuses an error that names more than one
     const chart = n === undefined ? undefined : charts[Number(n) - 1];
     if (!falseShapeError(e, chart)) return true;
     dropped.push({ what: 'fact error', said: e, measured: measured(chart) });
