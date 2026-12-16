@@ -696,7 +696,7 @@ async function simpleShot(plan, page, tl, i, why) {
 }
 async function simpleAsset(plan, page, a, why) {
   const was = { ...a }, options = D3MODE() ? [['a plain solid', () => Object.assign(a, plainProp(a, plan.style.palette, LPMODE()))]]
-    : [...(!a.poses && a.kind !== 'character' && readyMatch(a) ? [['a ready drawing', () => takeReady(a, readyMatch(a), READY_LOOK())]] : []), ['a plain shape with its name on it', () => Object.assign(a, plainAsset(a, plan.style.palette))]];
+    : [...(!a.poses && a.kind !== 'character' && readyMatch(a, plan) ? [['a ready drawing', () => takeReady(a, readyMatch(a, plan), READY_LOOK())]] : []), ['a plain shape with its name on it', () => Object.assign(a, plainAsset(a, plan.style.palette))]];
   for (const [what, take] of options) {
     take(); a.simple = { why: String(why).replace(/\s+/g, ' ').slice(0, 300) };
     if (a.ready) { readyPlan = { ...(readyPlan || { places: {}, look: READY_LOOK() }), things: { ...readyPlan?.things, [a.id]: a.ready } }; await page.evaluate(r => window.useReady(r), readyPlan); }

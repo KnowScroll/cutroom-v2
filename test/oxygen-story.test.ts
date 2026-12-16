@@ -161,7 +161,7 @@ void test('a molecule is never drawn beside its own cell or vessel, and the musc
       ],
     },
   };
-  const ready = applyReady(plan as never) as unknown as { places: Record<string, string> };
+  const ready = applyReady(plan) as unknown as { places: Record<string, string> };
   assert.deepEqual(
     plan.shots.map((s) => s.uses),
     [['haemoglobin'], ['haemoglobin', 'muscle_cell']],
@@ -235,7 +235,7 @@ void test('the shot that meets the hero may open the cell it lives in', () => {
     ],
     style: { backgrounds: [] },
   };
-  applyReady(plan as never);
+  applyReady(plan);
   assert.deepEqual(
     plan.shots.map((s) => s.uses),
     [['haemoglobin', 'red_blood_cell'], ['haemoglobin']],
