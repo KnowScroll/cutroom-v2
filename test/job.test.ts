@@ -630,6 +630,14 @@ await test('a must-fix note gets one fix; the same shot or asset refused again i
   assert.ok(events.includes('notes.simplified') && events.includes('engine.simplified'));
 });
 
+await test('a place of the kit made by code is named in run.json and the report, with the reason (#197)', async () => {
+  const { run, dir } = await job([intake, review(true)], { FAKE_ENGINE_PLACES: 'sunset_clouds' });
+  assert.deepEqual(run.cuts[0]?.simplified, [{ what: 'place sunset_clouds', why: 'it crashed' }]);
+  const report = await readFile(path.join(dir, 'report.md'), 'utf8');
+  assert.match(report, /0 simple scene\(s\), 1 simple drawing\(s\), place\(s\) or kit/);
+  assert.match(report, /- place sunset_clouds: it crashed/);
+});
+
 await test('a different shot refused in the next review is fixed, not made simple (#191)', async () => {
   const { dir } = await job([
     intake,

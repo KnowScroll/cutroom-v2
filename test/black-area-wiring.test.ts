@@ -17,8 +17,8 @@ await test("asset_reel.mjs gives the template's field to the timeline (tl.field)
   assert.match(src, /\.\.\.\(FIELD\(\) \? \{ field: FIELD\(\) \} : \{\}\), zoom:/, 'the timeline');
   assert.match(
     src,
-    /window\.validateKit\(code, st, k\)[^\n]*\{ bgDetail: \+checks\(\)\['background detail'\] \|\| 0, field: FIELD\(\), bgSeconds: bgSeconds\(plan\) \}/,
-    'the kit check, with how long each place is shown',
+    /window\.validateKit\(code, st, k\)[^\n]*\{ bgDetail: \+checks\(\)\['background detail'\] \|\| 0, field: FIELD\(\), bgSeconds: bgSeconds\(plan\), used: plan\.shots\.map\(s => s\.background\) \}/,
+    'the kit check, with how long each place is shown and which places the shots are in',
   );
   assert.match(
     src,

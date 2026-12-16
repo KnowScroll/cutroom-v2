@@ -23,7 +23,7 @@ import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
 import { createMake } from './make.mjs';
 import { applyReady, library, takeReady } from './ready.mjs';
-import { actionOf, CELL_IDEA, simplifyPlan, shotCandidates, shot3dCandidates, plainAsset, plainProp, plainKit, readyMatch } from './simple.mjs'; // #183: ready-made drawings of common things and places
+import { actionOf, CELL_IDEA, simplifyPlan, shotCandidates, shot3dCandidates, plainAsset, plainProp, plainKit, mendKit, readyMatch } from './simple.mjs'; // #183: ready-made drawings of common things and places
 import { STILL, askStillOnce, orderErrors, cannotRun, drawsNothing, carried, placeErrors, subjectErrors, carryLabelErrors, boardTextErrors, bgCrops, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
 import { missingFields, planStart, plainShot, plainStory, repairCharts, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
 import { applyChartNote, chartKey, chartSentences, contradiction, flippedSimple, judgedRight, judgeInput, keptChart, readVerdicts, settleChart, simpleChart, useTexts } from './chart_facts.mjs'; // #155: a declared chart is judged against the script and the facts
@@ -666,7 +666,7 @@ async function makeProp3d(plan, stage, a, notes = null, save = !notes, must = fa
 }
 // ---------- #191: the simple version of a scene, a drawing or the kit, made by code (engine/simple.mjs), checked like a drawn one ----------
 // each takes the first layout that passes; with none, nothing changes and the caller ships its best try in the line the shipped_failing gate counts.
-// What became simple and why is kept in plan.json (shots[i].simple, assets[k].simple, simple_kit), where the harness reads it
+// What became simple and why is kept in plan.json (shots[i].simple, assets[k].simple, simple_kit, simple_places), where the harness reads it
 const savePlan = f => { const t = ckLoad('plan.json'); if (t) { const p = JSON.parse(t); f(p); ckSave('plan.json', p); } };
 const SIMPLE_SHOT = ['background', 'idea', 'uses', 'chart', 'cue', 'carry', 'demo', 'see', 'view', 'simple'], SIMPLE_ASSET = ['w', 'h', 'params', 'states', 'description', 'animated', 'ready', 'simple'];
 const copyKeys = (to, from, keys) => { for (const k of keys) if (from[k] === undefined) delete to[k]; else to[k] = from[k]; };
@@ -711,10 +711,25 @@ async function simpleAsset(plan, page, a, why) {
   }
   return null;
 }
+const checkKit = (plan, page, c) => page.evaluate((code, st, k) => window.validateKit(code, st, k), c, plan.style, { bgDetail: +checks()['background detail'] || 0, field: FIELD(), bgSeconds: bgSeconds(plan), used: plan.shots.map(s => s.background) });
+const oneLine = (e, n) => String(e).replace(/\s+/g, ' ').slice(0, n);
+// the whole kit by code: only when no try of the model runs (#197)
 async function simpleKit(plan, page, why) {
-  const code = plainKit(plan.style, INK()), r = await page.evaluate((c, st, k) => window.validateKit(c, st, k), code, plan.style, { bgDetail: +checks()['background detail'] || 0, field: FIELD(), bgSeconds: bgSeconds(plan) });
+  const code = plainKit(plan.style, INK()), r = await checkKit(plan, page, code);
   if (!r.ok) { log(`kit: the simple kit does not pass either (${r.errors.slice(0, 2).join('; ').slice(0, 200)})`); return null; }
-  plan.simple_kit = String(why).slice(0, 300); savePlan(p => { p.simple_kit = plan.simple_kit; }); log(`kit: simple kit made by code (${plan.simple_kit})`); return { code, preview: r.preview };
+  plan.simple_kit = `${oneLine(why, 300)}; places made by code: ${plan.style.backgrounds.map(b => b.name).filter(n => !readyPlan?.places?.[n]).join(', ') || 'none'}`; log(`kit: simple kit made by code (${plan.simple_kit})`); return { code, preview: r.preview };
+}
+// #197: the model's kit that runs is kept. Only a place that crashes or leaves part of the frame unpainted is made by code, also one no shot is in (a simple
+// shot may move to any place of the plan). A check the kit still fails is logged in the line the shipped_failing gate counts. v: what checkKit said of code
+async function keepKit(plan, page, code, v) {
+  const bad = v.unusable; let r = v;
+  if (bad.length) {
+    code = mendKit(code, plan.style, bad.map(b => b.name), INK()); r = await checkKit(plan, page, code);
+    if (!r.runs) return simpleKit(plan, page, r.errors.slice(0, 2).join('; '));
+    plan.simple_places = bad.map(b => ({ name: b.name, why: oneLine(b.why, 300) })); for (const b of plan.simple_places) log(`kit: place "${b.name}" made by code (${b.why})`);
+  }
+  if (r.errors.length) log(`kit: no attempt passed every check; using the best one that runs (it failed: ${oneLine(r.errors.slice(0, 2).join('; '), 200)})`);
+  return { code, preview: r.preview };
 }
 async function renderSheets3d(plan, stage, dir, name = 'assets') {
   const page = await stage.newPage();
@@ -1014,8 +1029,12 @@ async function main() {
     else { // kit
       const page = await stage.newPage();
       try {
-        const r = await make('kit', `${prompt('kit')}\n\n${guide('look', 'motion')}`, `Style guide:\n${JSON.stringify(plan.style, null, 2)}\n\nWrite makeKit.`, c => page.evaluate((code, st, k) => window.validateKit(code, st, k), c, plan.style, { bgDetail: +checks()['background detail'] || 0, field: FIELD(), bgSeconds: bgSeconds(plan) }), 'These are your backgrounds rendered at full frame with a sample panel and title. Judge depth, texture, contrast hierarchy (backgrounds calmer than subjects), motion and style against the guide.', null, { simple: why => simpleKit(plan, page, why) });
-        if (!r.code) throw new Error('no valid style kit'); plan.kit = r.code; ckSave('kit.js', r.code);
+        const said = new Map(), check = async c => { const v = await checkKit(plan, page, c); said.set(c, v); return v; };
+        delete plan.simple_kit; delete plan.simple_places; // of a kit this one replaces
+        const r = await make('kit', `${prompt('kit')}\n\n${guide('look', 'motion')}`, `Style guide:\n${JSON.stringify(plan.style, null, 2)}\n\nWrite makeKit.`, check, 'These are your backgrounds rendered at full frame with a sample panel and title. Judge depth, texture, contrast hierarchy (backgrounds calmer than subjects), motion and style against the guide.', null, { simple: (why, best) => { if (!best) return simpleKit(plan, page, why); log(`kit: the model's try ${best.a} runs and is kept`); return keepKit(plan, page, best.code, said.get(best.code)); } });
+        if (r.code && !r.simple) Object.assign(r, await keepKit(plan, page, r.code, said.get(r.code)));
+        if (!r.code) throw new Error('no valid style kit'); plan.kit = r.code;
+        savePlan(p => copyKeys(p, plan, ['simple_kit', 'simple_places'])); ckSave('kit.js', r.code);
       } finally { await page.close(); }
     }
     applyPoses(plan, await posesP);

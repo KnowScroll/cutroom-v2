@@ -173,7 +173,7 @@ function describe(e: unknown): string {
 }
 
 // The engine's work-folder plan.json (planJson in engine/asset_reel.mjs): the shots and assets the notes may name.
-// simple: made by code, and why (simpleShot, simpleAsset and simpleKit there).
+// simple: made by code, and why (simpleShot, simpleAsset, simpleKit and keepKit there).
 const Simple = z.object({ why: z.string() }).optional();
 const WorkPlan = z.object({
   assets: z.array(z.object({ id: z.string(), simple: Simple })),
@@ -187,6 +187,7 @@ const WorkPlan = z.object({
     }),
   ),
   simple_kit: z.string().optional(),
+  simple_places: z.array(z.object({ name: z.string(), why: z.string() })).optional(),
 });
 type WorkPlan = z.infer<typeof WorkPlan>;
 
@@ -207,6 +208,7 @@ function simplifiedIn(plan: WorkPlan): CutRecord['simplified'] {
       a.simple === undefined ? [] : [{ what: `asset ${a.id}`, why: a.simple.why }],
     ),
     ...(plan.simple_kit === undefined ? [] : [{ what: 'kit', why: plan.simple_kit }]),
+    ...(plan.simple_places ?? []).map((p) => ({ what: `place ${p.name}`, why: p.why })),
   ];
 }
 

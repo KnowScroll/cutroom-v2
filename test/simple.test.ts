@@ -6,7 +6,9 @@ import {
   actionOf,
   labelOf,
   mainSubject,
+  mendKit,
   plainAsset,
+  placeKind,
   plainKit,
   shotCandidates,
   simplifyPlan,
@@ -15,7 +17,7 @@ import {
 } from '../engine/simple.mjs';
 import { shotChecks } from '../engine/plan_checks.mjs';
 import { takeReady } from '../engine/ready.mjs';
-import { openStage } from './fixtures/stage.ts';
+import { KIT, openStage } from './fixtures/stage.ts';
 
 const say = (text: string, cue = ''): SimpleShot => ({
   lines: [{ who: 'narrator', text }],
@@ -210,6 +212,122 @@ await test('a plain drawing and a plain kit pass the checks of a drawn one', asy
     } finally {
       await stage.close();
     }
+  }
+});
+
+// #197: run 20261216-111150 played a story about the sky in front of blood cells, muscle and bricks
+const INK_PAL = { hero: '#3f46c8', hero2: '#5b7cf0', follow: '#ffc61a', other: '#158a78', strong: '#c8321f', ink: '#1d1a4a', paper: '#fffaf0' }; // prettier-ignore
+const BODY_HELPERS = /h\.(?:rooms|channel|fibres|tiles|cells|crowd)\(/;
+
+await test('a place is in a body, or outdoors, only when its own words say so (#197)', () => {
+  for (const [want, name, description] of [
+    ['lungs', 'lung_cutaway', 'Rounded pink air sacs on branching tubes.'],
+    ['muscle', 'leg_muscle', 'Fibre lines running lengthwise.'],
+    ['tissue', 'current', 'Inside a blood vessel, red cells drifting.'],
+    ['tissue', 'haemoglobin_closeup', 'A clean pale molecular cutaway.'],
+    ['tissue', 'heart_chamber', 'Inside the human heart, red walls beating.'],
+    ['outdoors', 'sunset_clouds', 'A warm sunset sky with rounded clouds above a low horizon.'],
+    ['outdoors', 'cell_tower', 'A cell tower on a hill under the open sky.'],
+    ['outdoors', 'roman_road', 'A road through low hills.'],
+    [null, 'air_cutaway', 'A pale atmospheric cross-section with the Sun above and a band of air below.'], // prettier-ignore
+    [null, 'prison_cell', 'A stone cell, blood on the wall.'],
+    [null, 'gym', 'A runner does a lunge on a mat.'],
+    [null, 'mine', 'A vein of ore in the heart of the rock.'],
+    [null, 'city_heart', 'The heart of the city, its main arteries full of cars.'],
+    [null, 'sun_inside', 'Plasma and convection cells in the Sun.'],
+    [null, 'open_sea', 'A vessel of steel on a body of water, its skin wet.'],
+    [null, 'kitchen', 'A counter with a blood orange and a tissue box.'],
+    [null, 'dough', 'Yeast cells with a thin membrane.'],
+    [null, 'leaf_inside', 'Leaf tissue with rounded cells and veins.'],
+    [null, 'night', 'Hills at night under the stars.'],
+    [null, 'chart_field', 'One flat field, no hills, sky, horizon or lungs.'],
+    [null, 'sponge', 'Round holes like the inside of a lung.'],
+    [null, 'somewhere', ''],
+  ] as const)
+    assert.equal(placeKind({ name, description }), want, `${name}: ${description}`);
+});
+
+await test('the plain kit shows a body only in a story about one, and every place of it passes the ink checks (#197)', async () => {
+  const stories: Record<
+    string,
+    { body: boolean; backgrounds: { name: string; description?: string; plain?: boolean }[] }
+  > = {
+    // prettier-ignore
+    sky: { body: false, backgrounds: [{ name: 'day_and_sunset', description: 'A split outdoor sky, low hills below.' }, { name: 'air_cutaway' }, { name: 'scattering_chamber' }, { name: 'long_path_atmosphere' }] }, // prettier-ignore
+    space: { body: false, backgrounds: [{ name: 'deep_space' }, { name: 'orbit' }] },
+    sea: { body: false, backgrounds: [{ name: 'open_sea' }, { name: 'seabed' }] },
+    history: { body: false, backgrounds: [{ name: 'prison_cell' }, { name: 'roman_road', description: 'Low hills.' }] }, // prettier-ignore
+    kitchen: { body: false, backgrounds: [{ name: 'kitchen' }, { name: 'chart_field', plain: true }] }, // prettier-ignore
+    body: { body: true, backgrounds: [{ name: 'lungs' }, { name: 'leg_muscle' }, { name: 'tissue' }] }, // prettier-ignore
+  };
+  const stage = await openStage();
+  try {
+    await stage.page.evaluate('window.useInk()');
+    for (const [story, { body, backgrounds }] of Object.entries(stories)) {
+      const style = { palette: INK_PAL, backgrounds };
+      const kit = plainKit(style, true);
+      assert.equal(BODY_HELPERS.test(kit), body, story);
+      const r = (await stage.page.evaluate(
+        `window.validateKit(${JSON.stringify(kit)}, ${JSON.stringify(style)}, { bgDetail: 4, field: '#f3ead6' })`,
+      )) as { errors: string[]; unusable: unknown[] };
+      assert.deepEqual([r.errors, r.unusable], [[], []], story);
+    }
+  } finally {
+    await stage.close();
+  }
+});
+
+await test('the kit check: a place no shot uses never refuses the kit, one that cannot be drawn is listed, used or not (#197)', async () => {
+  const good = 'h.machine(lt)';
+  const kit = (place: string) =>
+    `function makeKit(h) { return { ...h.look(${JSON.stringify(INK_PAL)}), bg: (ctx, lt, name) => { if (name === 'odd') { ${place} } else ${good}; } }; }`;
+  const style = { palette: INK_PAL, backgrounds: [{ name: 'main' }, { name: 'odd' }] };
+  const stage = await openStage();
+  try {
+    await stage.page.evaluate('window.useInk()');
+    const check = (code: string, used: string[]) =>
+      stage.page.evaluate(
+        `window.validateKit(${JSON.stringify(code)}, ${JSON.stringify(style)}, { bgDetail: 4, field: '#f3ead6', used: ${JSON.stringify(used)} })`,
+      ) as Promise<{ ok: boolean; runs: boolean; errors: string[]; unusable: { name: string; used: boolean }[] }>; // prettier-ignore
+    for (const [what, place, error, lost] of [
+      ['weak', "ctx.fillStyle = '#fbe8cf'; ctx.fillRect(0, 0, h.W, h.H);", /almost empty/, false],
+      ['crashing', 'nothing.here();', /crashed/, true],
+      ['crashing late', `if (lt > 4) nothing.here(); ${good};`, /crashed at lt 4\.25/, true],
+      ['unpainted', 'h.tiles(0, 1200, lt, { speed: 60 });', /leaves part of the frame unpainted/, true], // prettier-ignore
+    ] as const) {
+      const used = await check(kit(place), ['main', 'odd']);
+      assert.match(used.errors.join('\n'), error, what);
+      assert.deepEqual([used.ok, used.runs], [false, true], what);
+      const idle = await check(kit(place), ['main']);
+      assert.deepEqual([idle.ok, idle.runs, idle.errors], [true, true, []], what);
+      for (const [r, u] of [[used, true], [idle, false]] as const) // prettier-ignore
+        assert.deepEqual(r.unusable.map((x) => [x.name, x.used]), lost ? [['odd', u]] : [], what); // prettier-ignore
+    }
+    // a title that crashes is a part every shot needs: no place made by code mends it
+    const broken = await check(
+      `function makeKit(h) { return { ...h.look({}), bg: (ctx, lt) => ${good}, title: () => nothing.here() }; }`,
+      ['main'],
+    );
+    assert.deepEqual([broken.ok, broken.runs, broken.unusable], [false, false, []]);
+  } finally {
+    await stage.close();
+  }
+});
+
+await test('one place made by code leaves the rest of the model’s kit as it was, in a template that does not draw in ink (#197)', async () => {
+  const style = { palette: INK_PAL, backgrounds: [{ name: 'space' }, { name: 'odd' }] };
+  const kit = KIT.replace('const bg = (ctx, lt) => {', "const bg = (ctx, lt, name) => { if (name === 'odd') nothing.here();"); // prettier-ignore
+  const stage = await openStage();
+  try {
+    const r = await stage.page.evaluate(`(() => {
+      const look = (code, place) => { const kit = compileKit(code)(HK); ctx.reset(); kit.bg(ctx, 1, place); return [Object.keys(kit).join(), kit.font(40), grab(108, 192).toDataURL()]; };
+      const kit = ${JSON.stringify(kit)}, made = ${JSON.stringify(mendKit(kit, style, ['odd'], false))};
+      const same = JSON.stringify(look(kit, 'space')) === JSON.stringify(look(made, 'space'));
+      return { same, other: look(made, 'odd')[2] !== look(made, 'space')[2], ...window.validateKit(made, ${JSON.stringify(style)}, {}), preview: null };
+    })()`); // prettier-ignore
+    assert.deepEqual(r, { same: true, other: true, ok: true, runs: true, unusable: [], errors: [], preview: null }); // prettier-ignore
+  } finally {
+    await stage.close();
   }
 });
 

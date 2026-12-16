@@ -27,7 +27,7 @@ export interface SimplePlan {
   assets: SimpleAsset[];
   shots: SimpleShot[];
   cast?: Record<string, { asset?: string }>;
-  style?: { palette?: Record<string, string>; font?: string; backgrounds?: { name: string; plain?: boolean }[] };
+  style?: { palette?: Record<string, string>; font?: string; backgrounds?: { name: string; description?: string; plain?: boolean }[] };
 }
 export interface SimpleLabel {
   text: string;
@@ -55,4 +55,16 @@ export function shotCandidates(o: {
   strip?: boolean;
 }): { label: string[] | null; background: string; cell: boolean; code: string }[];
 export function plainAsset(a: SimpleAsset, palette?: Record<string, string>): { w: number; h: number; code: string };
+/** What a place certainly is, from its own name and description: in a body, outdoors, or null when that is not certain. */
+export function placeKind(b: {
+  name: string;
+  description?: string;
+}): 'lungs' | 'muscle' | 'tissue' | 'outdoors' | null;
 export function plainKit(style: NonNullable<SimplePlan['style']>, ink: boolean): string;
+/** The model's kit with the named places made by code. */
+export function mendKit(
+  code: string,
+  style: NonNullable<SimplePlan['style']>,
+  names: string[],
+  ink: boolean,
+): string;

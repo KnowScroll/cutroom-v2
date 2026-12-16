@@ -230,7 +230,7 @@ export const CutRecord = z.object({
   kit_holes: z.array(z.string()).default([]),
   /** What the shipped_failing gate counted: this cut's log, plus earlier failing steps whose code is unchanged. */
   shipped_failing: z.array(ShippedStep).default([]),
-  /** What is a simple version made by code in this cut (D31, #191): `shot 3`, `asset lungs` or `kit`, and why. */
+  /** What is a simple version made by code in this cut (D31, #191): `shot 3`, `asset lungs`, `place sky` (one background of the kit, #197) or `kit`, and why. */
   simplified: z.array(z.object({ what: z.string(), why: z.string() })).default([]),
   credits: z.string(),
 });
@@ -727,7 +727,7 @@ export function renderReport(run: RunRecord): string {
     out.push(
       '## Made simple by code (selected cut)',
       '',
-      `${String(shots)} simple scene(s), ${String(selected.simplified.length - shots)} simple drawing(s) or kit: the model's try and retry were refused, or two reviews running asked for a must-fix change.`,
+      `${String(shots)} simple scene(s), ${String(selected.simplified.length - shots)} simple drawing(s), place(s) or kit: the model's try and retry were refused, the place crashed or left part of the frame unpainted, or two reviews running asked for a must-fix change.`,
       '',
       ...selected.simplified.map((s) => `- ${s.what}: ${s.why}`),
       '',

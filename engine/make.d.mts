@@ -23,11 +23,24 @@ export function createMake(deps: MakeDeps): (
   label: string,
   system: string,
   firstUser: string,
-  validate: (code: string) => Promise<{ ok: boolean; errors: string[]; soft?: boolean; preview?: unknown }>,
+  validate: (code: string) => Promise<{
+    ok: boolean;
+    errors: string[];
+    soft?: boolean;
+    preview?: unknown;
+    /** A kit's own verdict (validateKit): it runs, and the places that cannot be used. */
+    runs?: boolean;
+    unusable?: { name: string; why: string; used: boolean }[];
+  }>,
   craftAsk?: string | null,
   prevCode?: string | null,
   options?: {
-    simple?: ((errors: string) => Promise<{ code: string; preview?: unknown } | null>) | null;
+    simple?:
+      | ((
+          errors: string,
+          best: { code: string; errors: string[]; a: number } | null,
+        ) => Promise<{ code: string; preview?: unknown } | null>)
+      | null;
     must?: boolean;
   },
 ) => Promise<MadeCode>;
