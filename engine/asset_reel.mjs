@@ -668,7 +668,7 @@ async function makeProp3d(plan, stage, a, notes = null, save = !notes, must = fa
 // each takes the first layout that passes; with none, nothing changes and the caller ships its best try in the line the shipped_failing gate counts.
 // What became simple and why is kept in plan.json (shots[i].simple, assets[k].simple, simple_kit, simple_places), where the harness reads it
 const savePlan = f => { const t = ckLoad('plan.json'); if (t) { const p = JSON.parse(t); f(p); ckSave('plan.json', p); } };
-const SIMPLE_SHOT = ['background', 'idea', 'uses', 'chart', 'cue', 'carry', 'demo', 'see', 'view', 'simple'], SIMPLE_ASSET = ['w', 'h', 'params', 'states', 'description', 'animated', 'ready', 'simple'];
+const SIMPLE_SHOT = ['background', 'idea', 'uses', 'planned_uses', 'chart', 'cue', 'carry', 'demo', 'see', 'view', 'simple'], SIMPLE_ASSET = ['w', 'h', 'params', 'states', 'description', 'animated', 'ready', 'simple'];
 const copyKeys = (to, from, keys) => { for (const k of keys) if (from[k] === undefined) delete to[k]; else to[k] = from[k]; };
 async function simpleShot(plan, page, tl, i, why) {
   if (NOASSETS) return false;

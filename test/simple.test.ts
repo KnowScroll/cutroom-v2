@@ -343,16 +343,64 @@ await test('the long way is through the air or from a low Sun, never through spa
     const [values, , way] = actsIn('light_scattering', [text], 0);
     assert.deepEqual([values, way], [scatter, path], text);
   }
-  // only the shot right after a long way goes on about it
-  const story = [
-    'When the Sun sets, its light crosses much more air.',
-    'By the time it arrives, mostly red is left.',
-    'Sunlight has a long way to go from the Sun to us.',
-    'Mostly red light has long waves.',
+});
+
+await test('the long way stays until a line is about the day, whatever shots come between (#199)', () => {
+  const air = 'sunlight_scattering';
+  const sky = 'sky_colour';
+  // [what the shot shows, its line, the way through the air when it shows the scattering]
+  type Shown = readonly [string, string, number?];
+  const ways = (shown: readonly Shown[], simple = false): void => {
+    const assets = [
+      { id: sky, ready: 'sky' },
+      { id: air, ready: 'light_scattering' },
+      { id: 'sun', ready: 'sun' },
+    ];
+    const shots = shown.map(([id, text]): SimpleShot => ({ ...say(text), uses: id.split(' ') }));
+    const plan: SimplePlan = { assets, shots };
+    if (simple) for (const i of shots.keys()) simplifyPlan(plan, i, 'refused twice');
+    for (const [i, [, text, way]] of shown.entries()) {
+      const shot = shots[i];
+      if (way === undefined || !shot) continue;
+      const a = actionOf({ id: air, ready: 'light_scattering' }, shot, i, plan);
+      assert.equal(a.from['path'], way, `${text} (simple: ${String(simple)})`);
+      if (way === 1) assert.equal((a.moves.at(-1)?.to ?? a.from)['scatter'], 1, text);
+    }
+  };
+  const stories: readonly (readonly Shown[])[] = [
+    [
+      [sky, 'Why is the sky blue, and red at sunset?'], // a sunset that another drawing shows starts nothing
+      [air, 'Air scatters blue light in all directions.', 0],
+      [air, 'Near sunset, light has to cross a lot more air to reach you.', 1],
+      [air, 'Most of the blue is scattered out along the way, and the reds and oranges come through.', 1], // prettier-ignore
+    ],
+    [
+      [air, 'The Sun is low, and its light takes a longer path through the air.', 1],
+      [air, 'By the time it gets to you, the blue has been scattered away.', 1],
+      [sky, 'Only red and orange are left, and the sky turns red.'],
+      [air, 'Nearly nothing blue is in the beam.', 1],
+      [air, 'By day, the light comes straight down.', 0],
+      [air, 'Blue light scatters everywhere.', 0],
+    ],
+    [
+      [air, 'As the Sun sets, its light passes through about forty times more air.', 1],
+      [air, 'Nearly all the blue is lost before it reaches you.', 1],
+      [sky, 'At noon the sky is blue.'],
+      [air, 'The way through the air is short then.', 0],
+    ],
+    ...['daytime', 'noon', 'midday', 'a high Sun', 'the Sun is high', 'the Sun is overhead'].map(
+      (word): readonly Shown[] => [
+        [air, 'At sunset, light crosses more air.', 1],
+        [air, `With ${word}, much less.`, 0],
+      ],
+    ),
+    // a shot that was planned with the scattering and became a simple scene of the Sun alone
+    [
+      [`sun ${air}`, 'As the Sun gets low, its light crosses a much longer stretch of air.'],
+      [air, 'Less stays in the direct sunlight.', 1],
+    ],
   ];
-  const ways = story.map((_, i) => actsIn('light_scattering', story, i));
-  assert.deepEqual(ways.map(([, , way]) => way), [1, 1, 0, 0]); // prettier-ignore
-  for (const [values, , way] of ways) if (way === 1) assert.equal(values.at(-1), 1);
+  for (const story of stories) for (const simple of [false, true]) ways(story, simple);
 });
 
 await test('a param named after one end of a pair runs the way its name says, whatever its description says', () => {

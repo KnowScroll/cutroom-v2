@@ -30,10 +30,10 @@ const cannotShow = (a, list, except) => {
 };
 
 // why a thing that belongs to one story only may not be used in this plan: {needs} (the lines never say it) or {word} (the lines or the asset say it), or null
-const offStory = (st, a, lines) => {
-  const text = words(lines).join(' '), own = words(JSON.stringify({ id: a.id, description: a.description, params: a.params, states: a.states })).join(' ');
-  const miss = st.needs.find(([, re]) => !re.test(text)); if (miss) return { needs: miss[0] };
-  const bad = `${text} | ${own}`.replace(st.spare, ' ').match(st.not); return bad ? { word: bad[0] } : null;
+const offStory = (st, a, shots) => {
+  const text = words(shots.join(' ')).join(' '), own = words(JSON.stringify({ id: a.id, description: a.description, params: a.params, states: a.states })).join(' ');
+  const miss = st.needs.find(([, re]) => !re.test(text)) || (st.first[1].test(words(shots[0]).join(' ')) ? null : st.first); if (miss) return { needs: miss[0] };
+  const bad = `${text} | ${own}`.replace(st.spare, ' ').match(st.not) || own.match(st.own); return bad ? { word: bad[0] } : null;
 };
 
 const THINGS = {}, PLACES = {};
@@ -396,10 +396,11 @@ thing('black_hole', {
 // colours of light are the same in every palette (blue light is blue). Air throws each colour aside in proportion to 1 / wavelength^4: against red,
 // about 2 times as much green and 4.4 times as much blue. So a short way through the air costs a little blue, a long one all the blue and most of the green
 const SPECTRUM = ['#ea2b2b', '#ff8c1f', '#ffdc2e', '#3cc65a', '#2f7dff', '#8e45f2'], SUNLIGHT = '#fff3c2', BLUE = '#2f7dff';
-// when they may be used: only in the story of the colour of our own sky. The spoken lines say all of needs; neither they nor the asset's own text name
+// when they may be used: only in the story of the colour of our own sky. The spoken lines say all of needs, and the first shot says first; neither they nor the asset's own text name
 // another world or a sky the drawings cannot show (not; spare: phrases that hold such a word and mean the colours of light). Outside it the model draws
-const SKY_STORY = { needs: [['sky', /\bsk(?:y|ies)\b/], ['blue', /\bblue\b/], ['scatter, bounce, sunset or red', /\b(?:scatter\w*|bounc\w*|sunsets?|red)\b/]], spare: /\b(?:colou?rs of (?:the|a) rainbow|rainbow (?:of )?colou?rs)\b/g,
-  not: /\b(?:(?<!\bour (?:own |home )?)planets?|exoplanets?|mercury|venus|mars|martian|jupiter|saturn|uranus|neptune|titan|moons?|aliens?|nights?|midnight|stars?|starry|galax(?:y|ies)|constellations?|\w*storms?|stormy|tornado(?:es)?|hurricanes?|rain\w*|overcast|auroras?|eclipses?|from (?:outer )?space|from orbit|shell|globe|(?:atmosphere|air) (?:a)?round (?:the |our )?earth)\b/ };
+const SKY_STORY = { first: ['sky or sunset in the first shot', /\b(?:sk(?:y|ies)|sunsets?)\b/], needs: [['sky', /\bsk(?:y|ies)\b/], ['blue', /\bblue\b/], ['scatter, bounce, sunset or red', /\b(?:scatter\w*|bounc\w*|sunsets?|red)\b/]], spare: /\b(?:colou?rs of (?:the|a) rainbow|rainbow (?:of )?colou?rs)\b/g,
+  not: /\b(?:(?<!\bour (?:own |home )?)planets?|exoplanets?|mercury|venus|mars|martian|jupiter|saturn|uranus|neptune|titan|moons?|aliens?|nights?|midnight|stars?|starry|galax(?:y|ies)|constellations?|\w*storms?|stormy|tornado(?:es)?|hurricanes?|rain\w*|overcast|auroras?|eclipses?|from (?:outer )?space|from orbit|shell|globe|smok(?:e|es|y|ing)|smog|haz(?:e|y)|methane|wildfires?|(?:atmosphere|air) (?:a)?round (?:the |our )?earth)\b/,
+  own: /\b(?:iris|feathers?|glaciers?|ice|sea|oceans?|water\w*)\b/ }; // own: in the asset's own text only (blue eyes, feathers, ice and the sea are other stories)
 // the words of a low Sun, and of a long way in a sentence that speaks of the air, never of space
 const LOW_SUN = /\b(?:sunsets?|sunrises?|setting sun|low sun|sun (?:sets|is setting|(?:gets|is) (?:very )?low)|near the horizon)\b/i;
 const LONG_WAY = /^(?!.*\bspace\b)(?=.*\b(?:air|atmosphere)\b).*\b(?:long(?:er)? (?:\w+ ){0,2}(?:path|way|stretch|journey|distance|trip|route)|(?:cross\w*|through|travels?) (?:\w+ ){0,4}more (?:of the )?(?:air|atmosphere))\b/i;
@@ -411,7 +412,7 @@ const glare = (x, y, r) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r
 const along = (x0, x1, c, a = 0.1, b = 0.86) => { const g = ctx.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, rgba(c, 0)); g.addColorStop(a, c); g.addColorStop(b, c); g.addColorStop(1, rgba(c, 0)); return g; };
 
 thing('sunbeam', {
-  story: SKY_STORY, cannot: ['prism*', 'laser*', 'torch*', 'flashlight*', 'lamp*', 'bulb*', 'window*', 'leaf', 'leaves', 'plant*', 'solar panel*', 'mirror*', 'reflect*', 'refract*', 'lens*', 'bend*', 'bounc*', 'scatter*', 'cloud*', 'water*', 'ocean*', 'sea', 'forest*', 'trees', 'dust*'],
+  story: SKY_STORY, cannot: ['prism*', 'laser*', 'torch*', 'flashlight*', 'lamp*', 'bulb*', 'window*', 'leaf', 'leaves', 'plant*', 'solar panel*', 'mirror*', 'reflect*', 'refract*', 'lens*', 'bend*', 'bounc*', 'scatter*', 'cloud*', 'forest*', 'trees', 'dust*'],
   names: ['sunbeam', 'sun beam', 'sunlight', 'sunlight beam', 'beam of sunlight', 'sunray', 'sun ray', 'sunlight ray', 'ray of sunlight', 'direct sunlight', 'incoming sunlight'], filler: [], w: 900, h: 640, animated: true,
   description: 'A beam of sunlight, drawn by the engine: it comes from a bright glow at the upper left and goes down to the lower right, where it fades out. Param: colours, which opens the one white-yellow beam into the colours it is made of, side by side from red (on top) to violet, still one beam going the same way. It has no Sun of its own. h.asset returns start and end as [x, y], the two ends of the beam.',
   params: [{ name: 'colours', type: 'number', description: 'how much of the beam shows the colours it is made of, 0 none (one white-yellow beam) to 1 almost all of it (red, orange, yellow, green, blue, violet side by side)' }], states: [{ colours: 0 }, { colours: 0.5 }, { colours: 1 }],
@@ -441,15 +442,15 @@ const person = (dusk, s) => {
 // much of it passes one molecule, on a short and on a long way
 const STRIPES = [[SPECTRUM[0], 1, 1], ['#ffb427', 1, 0.94], [SPECTRUM[3], 0.96, 0.5], [SPECTRUM[4], 0.6, 0.4]], IN_BEAM = [-158, -48, 62, 172];
 thing('light_scattering', {
-  story: SKY_STORY, cannot: ['prism*', 'mie', 'raman', 'compton', 'cloud*', 'droplet*', 'water*', 'milk*', 'dust*', 'smoke*', 'fog*', 'mist*', 'snow*', 'crystal*', 'glass*', 'laser*', 'refract*', 'lens*', 'x ray*', 'xray*', 'electron*', 'neutron*', 'sound*', 'ocean*', 'sea', 'two beams'],
+  story: SKY_STORY, cannot: ['prism*', 'mie', 'raman', 'compton', 'cloud*', 'droplet*', 'milk*', 'dust*', 'fog*', 'mist*', 'snow*', 'crystal*', 'glass*', 'laser*', 'refract*', 'lens*', 'x ray*', 'xray*', 'electron*', 'neutron*', 'sound*', 'two beams'],
   names: ['sunlight scattering', 'light scattering', 'rayleigh scattering', 'scattering of light', 'scattering of sunlight', 'scattered sunlight', 'blue light scattering'], filler: [], w: 820, h: 760, animated: true,
   description: 'Sunlight crossing the air to your eyes, drawn by the engine as a picture with round corners: dark space with the Sun at the left, the light blue air, and at the right green ground with one small person. The beam from the Sun is four stripes (red on top, yellow, green, blue) and goes straight to the person. At each grey molecule of the air blue leaves in short pulses in all directions and the blue stripe gets thinner; red goes straight through. Params: scatter, path. It has its own Sun, air, molecules, beam, ground and person: never draw another of these on it. For a high Sun use path 0 (a thin layer of air: nearly white light arrives), for a low Sun path 1 (much more air: only red and orange arrive). h.asset returns beam_in and beam_out, the two ends of the beam, and sun and viewer, all as [x, y].',
   params: [
     { name: 'scatter', type: 'number', description: 'how much light the air throws aside, 0 none (the whole beam arrives) to 1 all it can (blue in all directions; the default)' },
     { name: 'path', type: 'number', description: 'how long the way through the air is, 0 short (Sun high) to 1 long (Sun low). With scatter 1 nearly white light arrives at 0, red and orange at 1' },
   ],
-  // when: the way through the air is long for the whole shot when one sentence says so (says), or when the shot before had it so and this one goes on about it (on)
-  level: { param: 'scatter', with: { path: 0 }, when: { says: [LOW_SUN, LONG_WAY], on: /\b(?:that|this) long(?:er)? (?:path|way|stretch)\b|\b(?:mostly|only) (?:\w+ ){0,2}(?:red|orange)\b/i, look: { path: 1 } }, lo: 0, hi: 1, rest: 0,
+  // when: the way through the air is long for the whole shot when one sentence says so (says), and in every later shot of it until a line is about the day (until)
+  level: { param: 'scatter', with: { path: 0 }, when: { says: [LOW_SUN, LONG_WAY], until: /\b(?:day|daytime|noon|midday|high sun|sun (?:\w+ ){0,2}high|overhead)\b/i, look: { path: 1 } }, lo: 0, hi: 1, rest: 0,
     up: /\b(?:(?<!\b(?:hardly|barely) )scatter\w*|bounc\w*|deflect\w*|thr(?:ows?|own|ew) (?:[\w’']+ ){0,3}(?:aside|away|around)|(?:in|into) (?:all|every|different|many) directions?|blue light spreads)\b/gi,
     down: /\b(?:without (?:any |the )?(?:air|atmosphere)|no (?:air|atmosphere)|stops? (?:scattering|bouncing))\b/gi, full: /\b(?:from every(?:where| side| direction)|whole (?:\w+ )?sky)\b/i },
   states: [{ scatter: 0, path: 0 }, { scatter: 1, path: 0 }, { scatter: 1, path: 1 }],
@@ -488,7 +489,7 @@ thing('light_scattering', {
 // the sky's colours from the top to the horizon: day, afternoon, late, sunset; at(...) is the colour between them now
 const SKY = [['#2b82e6', '#4b9ff0', '#86c4f7', '#d3edfb'], ['#3582e0', '#63a8ec', '#b4d6f0', '#fff0c8'], ['#3d74cc', '#86a6dc', '#ffcf94', '#ffb45c'], ['#2c3f8c', '#94498a', '#ea4632', '#ff9a35']];
 thing('sky', {
-  story: SKY_STORY, cannot: ['prism*', 'snow*', 'fog*', 'smoke*', 'smog', 'dust*', 'volcan*', 'comet*', 'meteor*', 'rocket*', 'balloon*', 'ozone', 'ocean*', 'sea', 'city', 'cities', 'skyscraper*', 'split*', 'cutaway*', 'slice*', 'cross section*'],
+  story: SKY_STORY, cannot: ['prism*', 'snow*', 'fog*', 'dust*', 'volcan*', 'comet*', 'meteor*', 'rocket*', 'balloon*', 'ozone', 'city', 'cities', 'skyscraper*', 'split*', 'cutaway*', 'slice*', 'cross section*'],
   names: ['sky', 'sky colour', 'sky color', 'sky colours', 'sky colors', 'blue sky', 'day sky', 'daytime sky', 'changing sky', 'sky dome'], filler: [], w: 820, h: 760, animated: true, // a sky named after its sunset goes to the model: this one is blue until a line turns it
   description: 'The sky, drawn by the engine as a picture with round corners: the sky over green hills with a tree and one small person, two clouds, and the Sun in it. Param: sunset, which lowers the Sun and turns the blue sky red and orange. It has its own Sun, clouds and ground: never draw another Sun, dome or horizon on it. h.asset returns sun and viewer as [x, y], the middle of its Sun and the head of the person.',
   params: [{ name: 'sunset', type: 'number', description: '0 day (the Sun high, the sky blue and paler at the horizon) to 1 sunset (the Sun low and orange-red, the sky red and orange round it and at the horizon, dark blue higher up); 0.5 is late afternoon' }], states: [{ sunset: 0 }, { sunset: 0.5 }, { sunset: 1 }],
@@ -641,14 +642,14 @@ for (const id in FIT) THINGS[id].fit = FIT[id];
 // ---------- the library's own API for the engine and the stage ----------
 const API = {
   THINGS, PLACES,
-  // the thing or place an asset or background name belongs to, or null; a is {id, kind, description} (a place: {name}). said: the plan's spoken lines,
+  // the thing or place an asset or background name belongs to, or null; a is {id, kind, description} (a place: {name}). said: the plan's spoken lines, a text for each shot,
   // for the things that belong to one story only: why.story is then {thing, word} (a word that may not be there) or {thing, needs} (one that is missing)
   matchThing(a, why, said = '') {
     if (!a || a.kind === 'character' || a.kind === 'vehicle') return null;
     const w = words(a.id);
     for (const t of Object.values(THINGS)) if (named(w, t.names, new Set([...FILLER, ...t.filler]))) {
       const word = cannotShow(a, t.cannot, t.except); if (word) { if (why) why.blocked = { thing: t.id, word }; return null; }
-      const off = t.story && offStory(t.story, a, said); if (off) { if (why) why.story = { thing: t.id, ...off }; return null; }
+      const off = t.story && offStory(t.story, a, [].concat(said)); if (off) { if (why) why.story = { thing: t.id, ...off }; return null; }
       return t.id;
     }
     return null;

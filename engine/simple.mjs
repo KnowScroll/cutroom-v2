@@ -80,13 +80,18 @@ const WHOLE = /^(?:grow|progress|reveal|build|built|drawn?|appear|shown?|parts|c
 const statesOf = a => (a.states || []).filter(s => s && typeof s === 'object').map(s => Object.fromEntries(Object.entries(s).filter(([k]) => k !== 't')));
 // the planned state whose words a text says most: {state, n}
 const bestState = (states, text) => states.map(state => ({ state, n: Object.values(state).filter(v => typeof v === 'string').flatMap(nameWords).filter(w => spoken(text).some(t => near(bare(t), w))).length })).reduce((a, b) => (b.n > a.n ? b : a), { state: states[0] || {}, n: 0 });
-// when (#199): another param that the words of a shot set for all of it: one of its sentences says so, or the shot before had it and this one goes on about it
-const whenHolds = (W, plan, i, lines = plan.shots[i]?.lines || []) => !!W && (lines.some(l => l.text.split(/[.!?]+/).some(q => W.says.some(re => re.test(q)))) || (i > 0 && W.on.test(lines.map(l => l.text).join(' ')) && whenHolds(W, plan, i - 1)));
+// when (#199): another param that the words of a shot set for all of it, and for every later shot that shows the thing, whatever comes between, until a line
+// says otherwise. A simple shot shows less than was planned for it, so what was planned counts
+const whenHolds = (W, id, plan, i, lines) => {
+  if (!W) return false; const says = ls => ls.some(l => l.text.split(/[.!?]+/).some(q => W.says.some(re => re.test(q)))), ends = ls => W.until.test(ls.map(l => l.text).join(' ')); if (says(lines)) return true;
+  for (let j = i, ls = lines; !ends(ls) && --j >= 0;) { const s = plan.shots[j]; ls = s.lines || []; if ((s.planned_uses || s.uses || [id]).includes(id) && says(ls)) return true; }
+  return false;
+};
 // {from: params, moves: [{l, k, to: params}]}: what the subject looks like, and how the line changes it
 export function actionOf(a, shot, i, plan, who = null) {
   const lines = shot.lines || [], text = lines.map(l => l.text).join(' '), t = a.ready && library().THINGS[a.ready];
   if (t?.level) {
-    const L = t.level, long = whenHolds(L.when, plan, i, lines), look = v => ({ ...(L.with || {}), ...(long ? L.when.look : {}), [L.param]: v });
+    const L = t.level, long = whenHolds(L.when, a.id, plan, i, lines), look = v => ({ ...(L.with || {}), ...(long ? L.when.look : {}), [L.param]: v });
     let st = levelIn(L, lines);
     // the line says nothing about it: it stands as the story left it (full after the lungs)
     for (let j = i - 1; !st && L.full && j >= 0; j--) { const was = levelIn(L, plan.shots[j].lines || []); if (was) st = { from: was.moves.at(-1)?.v ?? was.from, moves: [] }; }
@@ -123,6 +128,7 @@ export function simplifyPlan(plan, i, why, pinned = false) {
   const s = plan.shots[i], speakers = speakersOf(s), main = mainSubject(plan, s), chart = s.chart ? (s.chart.simple ? s.chart : simpleChart(s.chart)) : null;
   const own = speakers.map(w => plan.cast?.[w]?.asset).filter(Boolean);
   s.simple = { why: String(why).replace(/\s+/g, ' ').slice(0, 300) };
+  s.planned_uses ??= s.uses || [];
   s.uses = pinned ? [] : [...new Set(own.length ? own : [main.id])];
   if (chart) s.chart = chart; else delete s.chart;
   const action = own.length ? null : actionOf(main, s, i, plan), shows = (labelOf(s, action?.moves)[0] || []).map(p => `"${p.text}"`).join(', then ');

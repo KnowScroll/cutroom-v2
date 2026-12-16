@@ -49,8 +49,8 @@ function arrangeBlood(plan, lib, log) {
     log(`asset muscle_cell: added, ${want.length} shot${want.length > 1 ? 's' : ''} say it`);
   }
 }
-// every spoken line of a plan: some things are drawn for one story only (#199, engine/ready.js)
-export const saidIn = plan => (plan?.shots || []).flatMap(s => s.lines || []).map(l => l.text || l).join(' ');
+// the spoken lines of a plan, a text for each shot: some things are drawn for one story only (#199, engine/ready.js)
+export const saidIn = plan => (plan?.shots || []).map(s => (s.lines || []).map(l => l.text || l).join(' '));
 // asset a becomes the ready drawing id: its box, params, states and code are the library's
 export function takeReady(a, id, look = 'ink') {
   const lib = library(), t = lib.THINGS[id];

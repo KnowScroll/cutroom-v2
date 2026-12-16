@@ -380,6 +380,96 @@ await test('the light drawings answer to the names plans use, in the story of ou
   );
   assert.match(log[0] ?? '', /sky_colour: not a ready drawing.*names "planet".*the model draws it/);
   assert.match(log[1] ?? '', /the lines never say blue/);
+
+  // the story is about the sky from its first shot, and not about smoke, eyes, feathers, ice or the sea
+  const story = (id: string, description: string, texts: readonly string[]) =>
+    applyReady({
+      assets: [{ id, kind: 'prop', description }],
+      shots: texts.map((text) => ({ lines: [{ who: 'narrator', text }] })),
+    })?.things[id];
+  const beam = 'A beam of sunlight crossing the air';
+  for (const [id, description, texts] of [
+    [
+      'light_scattering',
+      beam,
+      [
+        'Why is the sea blue?',
+        'It is not a mirror of the sky.',
+        'Water absorbs red light, and blue light scatters back to you.',
+      ],
+    ],
+    [
+      'light_scattering',
+      beam,
+      [
+        'Why are some eyes blue?',
+        'They are blue for the same reason the sky is.',
+        'Tiny fibres scatter blue light back.',
+      ],
+    ],
+    [
+      'light_scattering',
+      'White light entering the iris',
+      ['Blue eyes and the blue sky scatter light.'],
+    ],
+    [
+      'light_scattering',
+      'Light hitting tiny air pockets inside a feather',
+      ['A blue jay scatters light like the sky.'],
+    ],
+    [
+      'light_scattering',
+      'Light bouncing between ice grains',
+      ['Why is old ice blue like the sky?', 'Ice absorbs red light, and blue bounces back out.'],
+    ],
+    [
+      'light_scattering',
+      'Light inside a glacier',
+      ['Why is it blue like the sky?', 'Red is absorbed.'],
+    ],
+    [
+      'light_scattering',
+      'Blue light coming back out of the water',
+      ['The blue sky and the sea scatter light.'],
+    ],
+    [
+      'sky',
+      'A deep orange dome',
+      [
+        'One morning the sky over the city was orange, not blue.',
+        'Wildfire smoke scattered the light.',
+      ],
+    ],
+    [
+      'sky',
+      'An orange sky over a dead coast',
+      [
+        'Three billion years ago the sky was orange, not blue.',
+        'Methane haze scattered the light.',
+      ],
+    ],
+    ['sky', 'A hazy dome', ['The sky was orange, not blue, and the light scattered.']],
+    ['sky', 'A dome', ['The blue sky turned red in a dust storm.']],
+    ['sky', 'A dome', ['Smog scatters light, so the sky is not blue.']],
+  ] as const)
+    // prettier-ignore
+    assert.equal(story(id, description, texts), undefined, texts.join(' '));
+  // three ways to open the story, as narrations do
+  for (const texts of [
+    [
+      'Every clear day you walk around under a huge blue ceiling. But who painted the sky?',
+      'Short blue waves get scattered far more than long red ones.',
+    ],
+    [
+      'Look up at noon: blue. Look again at sunset: red.',
+      'They scatter blue about four times more than red.',
+      'So the daytime sky glows blue.',
+    ],
+    ['Why does the sky turn red when the Sun goes down?', 'At midday it is blue.'],
+  ] as const)
+    // prettier-ignore
+    for (const [id, want] of [['sky', 'sky'], ['light_scattering', 'light_scattering'], ['sunlight', 'sunbeam']] as const) // prettier-ignore
+      assert.equal(story(id, beam, texts), want, `${id}: ${texts[0]}`);
 });
 
 await test("a match takes the library params, states and box; the shots hear nothing of the plan's own params; the rest is left alone", () => {
