@@ -170,8 +170,9 @@ export function shotCandidates(o) {
   let pinned = '', room = top; const pins = o.pins || [];
   for (const [kind, id] of pins) { if (kind === 'quote') { pinned += `\n  h.quote(${J(id)}, 90, ${room}, 900, { k: lt - 0.2 });`; room += 290; } else { const p = (o.pics || []).find(x => x.id === id) || { w: 3, h: 2 }, r = p.w / p.h, hh = Math.round(Math.min(pins.length > 1 ? 300 : 460, 860 / r)), w = Math.round(Math.max(360, Math.min(860, hh * r))); pinned += `\n  h.photo(${J(id)}, ${540 - w / 2}, ${room}, ${w}, ${hh}, { k: lt - 0.2 });`; room += hh + 130; } }
   const width = rg(own['hero width']), size = rg(own['hero size']), centre = rg(own['hero centre y']);
-  // another place of the plan is the last resort: one whose drawing itself breaks a check would refuse every picture in it
-  const spots = [...[...labels, null].flatMap(p => [0.5, 0.2, 0.8].map(q => [p, q, s.background])), ...(plan.style?.backgrounds || []).filter(b => b.name !== s.background && !b.plain).slice(0, 3).flatMap(b => [[labels[0] || null, 0.5, b.name]])];
+  // another place of the plan is the last resort: one whose drawing itself breaks a check would refuse every picture in it. Only a place some shot is set
+  // in: the kit check lets a weak one pass when no shot uses it (#197)
+  const spots = [...[...labels, null].flatMap(p => [0.5, 0.2, 0.8].map(q => [p, q, s.background])), ...(plan.style?.backgrounds || []).filter(b => b.name !== s.background && !b.plain && plan.shots.some(x => x.background === b.name)).slice(0, 3).flatMap(b => [[labels[0] || null, 0.5, b.name]])];
   // #193: oxygen that leaves goes into a body cell beside the subject; with no room for one, or when no such layout passes, it leaves as it did
   const gives = n === 1 && !things[0][1] && !pins.length ? act.gives : null;
   for (const [p, q, background, cell] of gives ? [...spots.map(v => [...v, true]), ...spots] : spots) {
@@ -281,24 +282,9 @@ ${inside.join('\n')}
 }` };
 }
 
-// ---------- a place made by code (#197): what the plan says it is, when that is certain, else a calm pattern that shows no thing ----------
-// The old plain kit drew blood cells, muscle and bricks behind every story (run 20261216-111150: why the sky is blue). Words with another meaning are taken
-// out first ("cell tower", "vein of ore", "heart of the city"); a word that can still mean two things needs a second one, and no word of the outside world.
-const ORGAN = '(?:hearts?|lungs?|veins?|arter(?:y|ies)|brains?|muscles?|nerves?|skins?|stomachs?|livers?|blood|bod(?:y|ies)|cells?|tissues?)', OWNER = '(?:human|body|bodies|person|people|man|woman|child|runner|athlete|patient|animal|mammal|chest|leg|arm|lungs?|muscles?|blood)';
-const OTHER_SENSE = [new RegExp(`\\b${ORGAN} of (?!(?:(?:the|a|an|our|your|its|his|her) )?${OWNER}\\b)`, 'g'), /\b(?:prison|jail|police|holding|monks?|solar|photovoltaic|fuel|battery|electric|storm|thunder|convection|hadley|phone|mobile|radio|network|honeycomb) (?:cells?|bod(?:y|ies))\b/g, /\bcells? (?:towers?|phones?|doors?|blocks?|masts?|bars?)\b/g, /\btissue (?:papers?|box(?:es)?)\b/g,
-  /\bmuscle cars?\b/g, /\b(?:iron|aqua) lungs?\b/g, /\bblood (?:red|orange|oranges|moons?)\b/g, /\barterial roads?\b/g, /\bcapillary (?:action|waves?)\b/g, /\bbod(?:y|ies) of water\b/g, /\b(?:car|celestial|heavenly|rocky|engine|vehicle) bod(?:y|ies)\b/g];
-const IN_BODY = /\b(?:tissues?|lungs?|alveol\w*|bronch\w*|capillar(?:y|ies)|muscles?|bloodstream|blood (?:vessels?|cells?|streams?|flow|plasma)|intestin\w*|bone marrow|ha?emoglobin)\b/, MAYBE_BODY = /\b(?:(blood|vein|arter|heart|ventricle|brain|nerve|neuron|stomach|liver|kidney|anatomical|human)|(?:cell|skin|plasma|vessel|membrane))(?:s|y|ies)?\b/g;
-const NO_BODY = /\b(?:leaf|plants?|xylem|phloem|petals?|chloroplasts?|yeast|dough|onions?|towels?)\b/, WORLD = /\b(?:outdoors?|sky|skies|sunset|clouds?|sun|solar|stars?|moon|planets?|orbit|galax\w*|nebula|(?:deep|outer) space|space ?(?:ship|station|craft|suit)|sea|ocean|ships?|harbou?r|prison|jail|castle|tower|temple|museum|battle\w*|soldiers?|city|town|streets?|ore|gold|rocks?|stone|quartz|mine|cave|kitchen|counter|table|room|office|window|lab(?:oratory)?|hospital|battery|machine|engine|computer|phone)\b/;
-const OUTSIDE = /\b(?:outdoors?|landscapes?|countryside|hills?|hillsides?|meadows?|grass(?:y|land)?|pastures?|prairie|valleys?|farmland)\b/, SKY = /\b(?:sky|skies)\b/, LAND = /\b(?:horizon|land|ground)\b/;
-const NOT_OUTSIDE = /\b(?:night|midnight|dark|starry|stars?|starfield|moon\w*|space|orbit|planets?|galax\w*|mars|martian|venus|jupiter|saturn|titan|black hole|globe|sea|ocean|underwater|seabed|waves?|beach|coast|shore|island|ships?|harbou?r|inside|interior|indoors?|rooms?|window|kitchen|counter|office|lab(?:oratory)?|tunnel|cave|underground|mine|city|town|streets?|desert|dunes?|snow\w*|ice|icy|glaci\w*|volcan\w*|lava|map|diagram|graph|chart|screen|chamber|cutaway|cross section|painting|model)\b/;
-const plainText = (t, said = false) => { t = String(t || '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase(); if (said) t = t.replace(/\b(?:no|not|never|without|nothing)\b[^.;:]*/g, ' ').replace(/(?<![-_])\b(?:like|as if|resembl\w+|instead of|unlike)\b[^,.;:]*/g, ' '); t = t.replace(/[^a-z0-9.,;:]+/g, ' '); return OTHER_SENSE.reduce((s, re) => s.replace(re, ' '), t); };
-// 'lungs', 'muscle' or 'tissue' (in a body), 'outdoors', or null: nothing certain
-export function placeKind(b) {
-  const name = plainText(b.name), text = `${name}. ${plainText(b.description, true)}`, maybe = [...text.matchAll(MAYBE_BODY)], parts = new Set(maybe.map(m => m[0].slice(0, 4)));
-  if (!NO_BODY.test(text) && (IN_BODY.test(name) || (!WORLD.test(text) && (IN_BODY.test(text) || (parts.size > 1 && maybe.some(m => m[1])))))) { const m = /\b(?:(lung|alveol|bronch)|muscle)/.exec(text); return m ? (m[1] ? 'lungs' : 'muscle') : 'tissue'; }
-  return !NOT_OUTSIDE.test(text) && (OUTSIDE.test(text) || (SKY.test(text) && LAND.test(text))) ? 'outdoors' : null;
-}
-const BODY_PLACE = { lungs: 'h.rooms(0, 640, lt); h.channel(640, 1440, lt); h.rooms(1440, 1920, lt);', muscle: 'h.fibres(0, 560, lt); h.channel(560, 1400, lt); h.fibres(1400, 1920, lt);', tissue: 'h.tiles(0, 640, lt, { core: true, speed: 12 }); h.channel(640, 1440, lt); h.tiles(1440, 1920, lt, { core: true, speed: 12 });' };
+// ---------- a place made by code (#197): a calm pattern in the plan's own colours ----------
+// It never shows a thing: what a place looks like cannot be read safely from the plan's words, and a wrong guess puts body tissue behind a story about the
+// sky (run 20261216-111150)
 // the body of one place's function (ctx, lt); n: which of the plan's places it is, so that two of them differ
 function placeCode(b, n, style, ink) {
   const P = style.palette || {}, tone = toneOf(P);
@@ -309,11 +295,8 @@ function placeCode(b, n, style, ink) {
     for (let j = -1; j < rows; j++) for (let i = 0; i < cols; i++) { const row = ((j - Math.floor(lt * 14 / cell)) % 29 + 29) % 29, t = tones[row * cols + i]; ctx.fillStyle = h.mix(${J(base)}, ${J(other)}, 0.04 + 0.2 * t); h.rr(i * cell + 4, j * cell + dy + 4, cell - 8, cell - 8, 14); ctx.fill(); }`; }
   const paper = lum(P.paper) == null ? tone.light : P.paper, line = lum(P.ink) == null ? tone.dark : P.ink, dark = /^(?:black|void)(?:_|$)/i.test(b.name);
   if (b.plain || /^(black|blank|white|plain|void|title|end)(_(card|screen|slide|field|bg|background))?$/i.test(b.name)) return `ctx.fillStyle = ${J(dark ? line : paper)}; ctx.fillRect(0, 0, h.W, h.H);`;
-  // outdoors with a footpath: the bare hills are only just over the detail the template asks for
-  const kind = placeKind(b); if (kind === 'outdoors') return `h.outdoors(lt, { y: 1240, ground: 'grass', speed: 0 }); ctx.fillStyle = ${J(line)}; ctx.fillRect(0, 1310, h.W, 84); ctx.fillStyle = h.mix(${J(paper)}, '#e0b070', 0.45); ctx.fillRect(0, 1317, h.W, 70);`;
-  if (kind) return BODY_PLACE[kind];
   const cs = Object.entries(P).filter(([k, c]) => !/^(?:ink|paper|strong)$/.test(k) && lum(c) != null && lum(c) < 0.95).map(([, c]) => c), tint = k => cs[(n + k) % Math.max(1, cs.length)] || tone.accent, dir = n & 1 ? -1 : 1, seen = Math.min(0.8, 0.28 / Math.max(0.3, Math.abs(lum(paper) - lum(line)))); // the lines show as much in any palette
-  // broad slanted bands in pale tints of the plan's colours, sliding slowly, calmer behind the stage
+  // broad slanted bands in pale tints of the plan's colours, sliding slowly
   return `const w = ${180 + 15 * (n % 3)}, off = (lt * 22) % (4 * w), C = [${J(paper)}, h.mix(${J(paper)}, ${J(tint(0))}, 0.2), ${J(paper)}, h.mix(${J(paper)}, ${J(tint(1))}, 0.2)];
     ctx.fillStyle = C[0]; ctx.fillRect(0, 0, h.W, h.H); ctx.save(); if (${dir} < 0) { ctx.translate(h.W, 0); ctx.scale(-1, 1); }
     for (let i = -5; i * w < h.W + 900; i++) { const x = i * w + off; ctx.beginPath(); ctx.moveTo(x, -20); ctx.lineTo(x + w, -20); ctx.lineTo(x + w - 900, h.H + 20); ctx.lineTo(x - 900, h.H + 20); ctx.closePath(); ctx.fillStyle = C[((i % 4) + 4) % 4]; ctx.fill(); ctx.globalAlpha = ${seen.toFixed(2)}; ctx.lineWidth = 7; ctx.strokeStyle = ${J(line)}; ctx.stroke(); ctx.globalAlpha = 1; }

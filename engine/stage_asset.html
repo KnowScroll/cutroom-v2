@@ -1424,7 +1424,7 @@ const PLAIN_BG = /^(black|blank|white|plain|void|title|end)(_(card|screen|slide|
 // with the ink helpers on (engine/ink.js) a drawing whose calls show nothing is sent back with their lines, and a still or bare place is
 // asked for as a place: the plain messages ask for drifting particles and a glow, which that look forbids (run 20261213-183155)
 const INK_PLACES = 'h.channel, h.fibres, h.rooms, h.tiles, h.machine, h.outdoors and h.indoors draw a whole place that moves by itself when they get lt';
-// ck.used: the places the shots are in (left out: all of them). A place no shot uses never refuses the kit, but a shot may still move to it (#197):
+// ck.used: the places the shots are in (left out: all of them). A place no shot uses never refuses the kit, but a shot's code may still name it (#197):
 // unusable lists every place that crashes or leaves part of the frame unpainted, used or not, as {name, why, used}; runs: all else the kit must give works
 window.validateKit = (code, style, ck = {}) => { // ck.bgDetail: minimum detail() of every background (template check); ck.field, ck.bgSeconds: see the unpainted check below
   const errors = [], unusable = [], ink = !!window.INK_ON; let kit, runs = true;

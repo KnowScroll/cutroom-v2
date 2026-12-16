@@ -719,8 +719,8 @@ async function simpleKit(plan, page, why) {
   if (!r.ok) { log(`kit: the simple kit does not pass either (${r.errors.slice(0, 2).join('; ').slice(0, 200)})`); return null; }
   plan.simple_kit = `${oneLine(why, 300)}; places made by code: ${plan.style.backgrounds.map(b => b.name).filter(n => !readyPlan?.places?.[n]).join(', ') || 'none'}`; log(`kit: simple kit made by code (${plan.simple_kit})`); return { code, preview: r.preview };
 }
-// #197: the model's kit that runs is kept. Only a place that crashes or leaves part of the frame unpainted is made by code, also one no shot is in (a simple
-// shot may move to any place of the plan). A check the kit still fails is logged in the line the shipped_failing gate counts. v: what checkKit said of code
+// #197: the model's kit that runs is kept. Only a place that crashes or leaves part of the frame unpainted is made by code, also one no shot is in (the
+// model's shot code may still name any place of the plan). A check the kit still fails is logged in the line the shipped_failing gate counts. v: what checkKit said of code
 async function keepKit(plan, page, code, v) {
   const bad = v.unusable; let r = v;
   if (bad.length) {

@@ -8,7 +8,6 @@ import {
   mainSubject,
   mendKit,
   plainAsset,
-  placeKind,
   plainKit,
   shotCandidates,
   simplifyPlan,
@@ -217,64 +216,49 @@ await test('a plain drawing and a plain kit pass the checks of a drawn one', asy
 
 // #197: run 20261216-111150 played a story about the sky in front of blood cells, muscle and bricks
 const INK_PAL = { hero: '#3f46c8', hero2: '#5b7cf0', follow: '#ffc61a', other: '#158a78', strong: '#c8321f', ink: '#1d1a4a', paper: '#fffaf0' }; // prettier-ignore
-const BODY_HELPERS = /h\.(?:rooms|channel|fibres|tiles|cells|crowd)\(/;
 
-await test('a place is in a body, or outdoors, only when its own words say so (#197)', () => {
-  for (const [want, name, description] of [
-    ['lungs', 'lung_cutaway', 'Rounded pink air sacs on branching tubes.'],
-    ['muscle', 'leg_muscle', 'Fibre lines running lengthwise.'],
-    ['tissue', 'current', 'Inside a blood vessel, red cells drifting.'],
-    ['tissue', 'haemoglobin_closeup', 'A clean pale molecular cutaway.'],
-    ['tissue', 'heart_chamber', 'Inside the human heart, red walls beating.'],
-    ['outdoors', 'sunset_clouds', 'A warm sunset sky with rounded clouds above a low horizon.'],
-    ['outdoors', 'cell_tower', 'A cell tower on a hill under the open sky.'],
-    ['outdoors', 'roman_road', 'A road through low hills.'],
-    [null, 'air_cutaway', 'A pale atmospheric cross-section with the Sun above and a band of air below.'], // prettier-ignore
-    [null, 'prison_cell', 'A stone cell, blood on the wall.'],
-    [null, 'gym', 'A runner does a lunge on a mat.'],
-    [null, 'mine', 'A vein of ore in the heart of the rock.'],
-    [null, 'city_heart', 'The heart of the city, its main arteries full of cars.'],
-    [null, 'sun_inside', 'Plasma and convection cells in the Sun.'],
-    [null, 'open_sea', 'A vessel of steel on a body of water, its skin wet.'],
-    [null, 'kitchen', 'A counter with a blood orange and a tissue box.'],
-    [null, 'dough', 'Yeast cells with a thin membrane.'],
-    [null, 'leaf_inside', 'Leaf tissue with rounded cells and veins.'],
-    [null, 'night', 'Hills at night under the stars.'],
-    [null, 'chart_field', 'One flat field, no hills, sky, horizon or lungs.'],
-    [null, 'sponge', 'Round holes like the inside of a lung.'],
-    [null, 'somewhere', ''],
-  ] as const)
-    assert.equal(placeKind({ name, description }), want, `${name}: ${description}`);
-});
-
-await test('the plain kit shows a body only in a story about one, and every place of it passes the ink checks (#197)', async () => {
-  const stories: Record<
-    string,
-    { body: boolean; backgrounds: { name: string; description?: string; plain?: boolean }[] }
-  > = {
-    // prettier-ignore
-    sky: { body: false, backgrounds: [{ name: 'day_and_sunset', description: 'A split outdoor sky, low hills below.' }, { name: 'air_cutaway' }, { name: 'scattering_chamber' }, { name: 'long_path_atmosphere' }] }, // prettier-ignore
-    space: { body: false, backgrounds: [{ name: 'deep_space' }, { name: 'orbit' }] },
-    sea: { body: false, backgrounds: [{ name: 'open_sea' }, { name: 'seabed' }] },
-    history: { body: false, backgrounds: [{ name: 'prison_cell' }, { name: 'roman_road', description: 'Low hills.' }] }, // prettier-ignore
-    kitchen: { body: false, backgrounds: [{ name: 'kitchen' }, { name: 'chart_field', plain: true }] }, // prettier-ignore
-    body: { body: true, backgrounds: [{ name: 'lungs' }, { name: 'leg_muscle' }, { name: 'tissue' }] }, // prettier-ignore
+await test('a place made by code never shows a thing, in any story: it passes the ink checks in every palette and no two places are alike (#197)', async () => {
+  const palettes = [
+    INK_PAL,
+    {},
+    { ink: '#595959', paper: '#ffffff' },
+    { ink: '#4a4038', paper: '#f3ead6', hero: '#8a5a2b' },
+    { ...INK_PAL, hero: '#0f7fb0', hero2: '#4cc3e0', paper: '#fdf6e3', ink: '#1a3a6a' },
+  ];
+  const stories = {
+    sky: ['day_and_sunset', 'air_cutaway', 'scattering_chamber', 'long_path', 'sunset_clouds'],
+    body: ['lungs', 'leg_muscle', 'blood_vessel', 'active_tissue'],
+    outside: ['hillside', 'meadow', 'ant_nest'],
+    kitchen: ['kitchen', 'inside_steak', 'capillary_tubes'],
   };
   const stage = await openStage();
   try {
     await stage.page.evaluate('window.useInk()');
-    for (const [story, { body, backgrounds }] of Object.entries(stories)) {
-      const style = { palette: INK_PAL, backgrounds };
-      const kit = plainKit(style, true);
-      assert.equal(BODY_HELPERS.test(kit), body, story);
-      const r = (await stage.page.evaluate(
-        `window.validateKit(${JSON.stringify(kit)}, ${JSON.stringify(style)}, { bgDetail: 4, field: '#f3ead6' })`,
-      )) as { errors: string[]; unusable: unknown[] };
-      assert.deepEqual([r.errors, r.unusable], [[], []], story);
-    }
+    for (const [story, names] of Object.entries(stories))
+      for (const palette of palettes) {
+        const what = `${story}, ${JSON.stringify(palette)}`;
+        const style = { palette, backgrounds: names.map((name) => ({ name })) };
+        const kit = plainKit(style, true);
+        assert.doesNotMatch(kit, /h\.(?:rooms|channel|fibres|tiles|cells|crowd|outdoors|indoors|machine)\b/, what); // prettier-ignore
+        const r = (await stage.page.evaluate(`(() => {
+          const r = window.validateKit(${JSON.stringify(kit)}, ${JSON.stringify(style)}, { bgDetail: 4, field: '#f3ead6' });
+          const pictures = ${JSON.stringify(names)}.map((n) => { ctx.reset(); KIT.bg(ctx, 1, n); return grab(108, 192).toDataURL(); });
+          return { errors: r.errors, unusable: r.unusable, different: new Set(pictures).size };
+        })()`)) as { errors: string[]; unusable: unknown[]; different: number };
+        assert.deepEqual(r, { errors: [], unusable: [], different: names.length }, what);
+      }
   } finally {
     await stage.close();
   }
+});
+
+await test('a simple shot moves only to a place some shot is set in, never to an unused one the kit check let pass (#197)', () => {
+  const asset = { id: 'prism', kind: 'prop', w: 800, h: 800 };
+  const at = (background: string): SimpleShot => ({ ...say('Light meets the air.'), background, uses: ['prism'] }); // prettier-ignore
+  const names = ['unused', 'sky', 'air'];
+  const plan: SimplePlan = { assets: [asset], shots: [at('sky'), at('air')], style: { palette: INK_PAL, backgrounds: names.map((name) => ({ name })) } }; // prettier-ignore
+  const tries = shotCandidates({ plan, i: 0, checks: {}, own: {}, boxes: {} });
+  assert.deepEqual([...new Set(tries.map((t) => t.background))], ['sky', 'air']);
 });
 
 await test('the kit check: a place no shot uses never refuses the kit, one that cannot be drawn is listed, used or not (#197)', async () => {

@@ -141,7 +141,7 @@ await test('a weak place no shot uses costs no retry and changes nothing (the sk
   assert.deepEqual(failing(run.log), []);
 });
 
-await test('a place no shot uses that crashes costs no retry, and is made by code so that a shot may still move to it', async () => {
+await test('a place no shot uses that crashes costs no retry, and is made by code, since a shot may still name it', async () => {
   const dir = await folder([DAY, AIR], [CLOUDS]);
   const kit = kitOf({ sunset_clouds: CRASH });
   const run = await make(dir, [kit, 'never asked']);
