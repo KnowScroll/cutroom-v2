@@ -718,25 +718,26 @@ function chart(x, y, w, hgt0, k, o = {}) {
     if (sl && o.moved > 0) { const g = sl(0); ctx.save(); ctx.globalAlpha *= 0.45; ctx.setLineDash([4, 22]); ctx.lineCap = 'round'; ctx.strokeStyle = ink; ctx.lineWidth = 11; ctx.beginPath(); for (let j = 0; j <= 60; j++) { const [px, py] = pt(j / 60, g(j / 60)); if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.stroke(); ctx.restore(); }
     L.forEach((l, i) => { const kl = lineK(i), p = easeInOut(kl / 1.1); if (!(p > 0)) return; ctx.strokeStyle = colOf(i); ctx.lineWidth = 13; ctx.beginPath(); for (let j = 0; j <= 60; j++) { const [px, py] = at(p * j / 60, i); if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.stroke(); });
     let MARKS = null;
-    if (S) { // two marks at the two ends of the line, each in a free place of the plot (never on the line, the other mark or the axes), with a short leader when it can be drawn clear of the line
+    if (S) { // two marks at the two ends of the line, each in the free place of the plot nearest to its own dot (never on the line, the other mark or the axes), with a short leader when it can be drawn clear of the line
       const rising = f[0](1) > f[0](0), curvePts = Array.from({ length: 81 }, (_, i) => at(i / 80)), mk = (C.simple.marks || []).slice(0, 2);
       const near = (px, py, b, g) => px > b.lx - g && px < b.lx + b.bw + g && py > b.ly - g && py < b.ly + b.bh + g;
       // where the two labels go: a free place for each at 34 px or more (null when there is none)
       const place = marks => { const taken = [], out = [];
         marks.forEach((m, n) => {
           const u = clamp(+m.at, 0.05, 0.95), [px, py] = at(u), pref = n === 0 ? rising : !rising;
-          let pick = null, last = null;
-          for (const [sz, mw] of [[CHART_PX, 360], [CHART_PX, 240], [CHART_PX, 160], [34, 300], [34, 200], [34, 140]]) { // narrower, then smaller (never under 34 px), more lines, every word kept, until the label is clear of the line
+          let pick = null, last = null, best = Infinity;
+          for (const [step, [sz, mw]] of [[CHART_PX, 360], [CHART_PX, 240], [CHART_PX, 160], [34, 300], [34, 200], [34, 140]].entries()) { // narrower, then smaller (never under 34 px), more lines, every word kept: each step has to bring the label 12 px nearer
             const lines = String(m.label).split(':').flatMap(t => wrapTo(up(t.trim()), sz, 800, mw)), lh = sz === CHART_PX ? 44 : 38, bw = Math.max(...lines.map(t => text42(t, sz, 800))), bh = lh * lines.length;
             // each label stays in the half of the plot its end is in (so it is read with that end), above or below the line, moved inwards in steps until it is clear
             const mid = (x0 + x1) / 2, xs = []; for (let d = 0; d < pw / 2; d += 36) { const lx = n === 0 ? x0 + 28 + d : x1 - 18 - bw - d; if (n === 0 ? lx + bw / 2 < mid + 60 : lx + bw / 2 > mid - 60) xs.push(lx); }
-            for (const topSide of [pref, !pref]) for (const lx of xs) {
-              if (pick) break;
-              const b = { lines, bw, bh, sz, lh, lx, ly: topSide ? top + 10 : y0 - 16 - bh, topSide }; last = b;
+            // #195: only the top and the bottom of the plot were tried, so the low end's label stood at the top beside the upright axis's high word (runs 20261215-184642 and 20261216-094820)
+            const ys = []; for (let ly = top + 10; ly < y0 - 16 - bh; ly += 12) ys.push(ly); ys.push(y0 - 16 - bh);
+            for (const ly of ys) for (const lx of xs) {
+              const topSide = ly + bh / 2 < py, b = { lines, bw, bh, sz, lh, lx, ly, topSide }, far = Math.hypot(px - clamp(px, lx, lx + bw), py - clamp(py, ly, ly + bh)) + 12 * step + (topSide === pref ? 0 : 12); last = last || b;
+              if (far >= best) continue;
               const inside = b.lx >= x0 + 12 && b.lx + bw <= x1 + 8 && b.ly >= top && b.ly + bh <= y0 - 10;
-              if (inside && !curvePts.some(([cx, cy]) => near(cx, cy, b, 20)) && !near(px, py, b, 22) && !taken.some(o => o.lx < b.lx + bw + 18 && b.lx < o.lx + o.bw + 18 && o.ly < b.ly + bh + 10 && b.ly < o.ly + o.bh + 10)) pick = b;
+              if (inside && !curvePts.some(([cx, cy]) => near(cx, cy, b, 20)) && !near(px, py, b, 22) && !taken.some(o => o.lx < b.lx + bw + 18 && b.lx < o.lx + o.bw + 18 && o.ly < b.ly + bh + 10 && b.ly < o.ly + o.bh + 10)) { pick = b; best = far; }
             }
-            if (pick) break;
           }
           taken.push(pick || last); out.push({ px, py, b: pick || last, pick });
         });
@@ -746,7 +747,7 @@ function chart(x, y, w, hgt0, k, o = {}) {
       const taken = placed.map(q => q.b);
       placed.forEach(({ px, py, b, pick }) => {
         sCircle(px, py, 17); sFillStroke(hot, 6, ink);
-        const nx = clamp(px, b.lx, b.lx + b.bw), ny = b.topSide ? b.ly + b.bh + 4 : b.ly - 4, clear = Array.from({ length: 13 }, (_, i) => [lerp(px, nx, i / 12), lerp(py, ny, i / 12)]).every(([qx, qy]) => Math.hypot(qx - px, qy - py) < 34 || curvePts.every(([cx, cy]) => Math.hypot(cx - qx, cy - qy) > 16));
+        const nx = clamp(px, b.lx, b.lx + b.bw), ny = clamp(py, b.ly - 4, b.ly + b.bh + 4), clear = Array.from({ length: 13 }, (_, i) => [lerp(px, nx, i / 12), lerp(py, ny, i / 12)]).every(([qx, qy]) => Math.hypot(qx - px, qy - py) < 34 || curvePts.every(([cx, cy]) => Math.hypot(cx - qx, cy - qy) > 16));
         if (pick && clear && Math.abs(nx - px) < 80) { ctx.save(); ctx.setLineDash([3, 12]); ctx.strokeStyle = rgba(ink, 0.55); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(nx, ny); ctx.stroke(); ctx.restore(); }
         b.lines.forEach((t, i) => put(t, b.lx, b.ly + b.lh / 2 + i * b.lh, 'left', i ? 700 : 800, ink, b.sz));
       });
