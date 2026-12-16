@@ -63,7 +63,7 @@ export function falseShapeError(error, chart) {
   const tidy = t => t.toLowerCase().replace(/[’‘]/g, "'").replace(/["“”]/g, '').replace(/\s+/g, ' ').trim().replace(/\.$/, ''), esc = t => tidy(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const { x, y } = chart, says = `(?:the chart (?:declares|says) (?:that )?the (?:line|curve) (?:runs|goes|rises) from ${esc(text(y?.low) || 'LOW')} (?:to|toward) ${esc(text(y?.high) || 'HIGH')} as ${esc(text(x?.name))} (?:rises|goes|runs|increases) from ${esc(text(x?.low) || 'LOW')} (?:to|toward) ${esc(text(x?.high) || 'HIGH')},? (?:but|yet|while) )?`;
   return new RegExp(`^${says}${CURVE} ${CLIMB}${LACKS}${PARTS}$`).test(tidy(claim))
-    && new RegExp(`^(?:the |a )?(?:[a-z]+(?:[-–][a-z]+)? ){0,3}curve (?:is|must be|should be) (?:an? )?${S_WORD}${PARTS}(?:,? and the [a-z-]+(?: [a-z]+)? is represented by a right-shifted curve(?: with reduced affinity)?)?$`).test(tidy(truth));
+    && new RegExp(`^(?:the |a )?(?:(?:(?:oxygen|oxy)?[-–]?ha?emoglobin|oxygen|dissociation|saturation|binding|drawn|plotted|real|correct) ){0,3}curve (?:is|must be|should be) (?:an? )?${S_WORD}${PARTS}(?:,? and the [a-z-]+(?: [a-z]+)? is represented by a right-shifted curve(?: with reduced affinity)?)?$`).test(tidy(truth));
 }
 // true when a correction of the chart's lines asks for the shape the line already has (and so changes nothing)
 export const sameShape = (lines, chart) => { const d = drawnShape(chart); return !!d && Array.isArray(lines) && lines.length > 0 && lines.every(l => obj(l) && Object.keys(l).every(k => k === 'shape') && (l.shape == null || l.shape === d.shape)); };

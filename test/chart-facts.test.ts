@@ -546,6 +546,7 @@ await test('only a fact error that says nothing but "not S-shaped" about an S-sh
     'shot 8, 3 s: the S-shaped curve falls from FULL to LOW instead of rising; true: the sigmoidal curve rises',
     'shot 8, 3 s: the curve is not S-shaped; true: the curve is sigmoidal, and the bottom axis is in kPa, not mmHg',
     'shot 8, 3 s: the curve is not S-shaped; true: the curve is sigmoidal. Also the dot ends at LUNGS; true: it ends at LEGS',
+    ...['falling', 'second tissue', 'right-shifted tissue', 'other'].map((w) => `shot 8, 3 s: the curve is not S-shaped; true: the ${w} curve is sigmoidal`), // prettier-ignore
     'shot 8, 3 s, EMPTY label at the top of the axis: the curve is not S-shaped; true: the curve is sigmoidal',
     ...['8 and 2', '8, shot 2', '8, 3 s and shot 2, 4 s', '8, 2.5 s; shot 2, 1 s', '8 / 2', '8 to 2', '8 (and 2)', '8, 2'].map((n) => `shot ${n}: the curve is not S-shaped; true: the curve is sigmoidal`), // prettier-ignore
   ])
