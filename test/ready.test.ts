@@ -372,6 +372,7 @@ await test('the light drawings answer to the names plans use, in the story of ou
   });
   const log: string[] = [];
   assert.equal(applyReady(plan(SKY_STORY))?.things['sky_colour'], 'sky');
+  assert.equal(applyReady(plan(`${SKY_STORY} That is the air of our planet.`))?.things['sky_colour'], 'sky'); // prettier-ignore
   assert.equal(applyReady(plan('The sky here is pink, not blue, and the red planet is cold.'), (l) => log.push(l)), null); // prettier-ignore
   assert.equal(
     applyReady(plan('The sky is dark.'), (l) => log.push(l)),
