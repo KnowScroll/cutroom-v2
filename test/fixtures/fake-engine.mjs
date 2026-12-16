@@ -16,6 +16,7 @@
 //   FAKE_ENGINE_LOW_PITCH=<keys>    these --voice-model keys measure 3.1 st (below the voice_pitch gate)
 //   FAKE_ENGINE_KEEP_CODE=<ids>     noted shots (numbers) and assets (ids) whose redraw fails its checks: old code stays
 //   FAKE_ENGINE_WORK_ASSETS=<ids>   the asset ids of the work plan.json (default sun)
+//   FAKE_ENGINE_PLACES=<names>      backgrounds of the kit made by code, named in the work plan.json (#197)
 //   FAKE_ENGINE_LINES_KEPT=<shots>  line-noted shots whose kept code passes against the new lines (the real engine's line)
 //   FAKE_ENGINE_CALL_MODEL=<id>     the model named in calls.json (default: none, like a file written before #135)
 //   FAKE_ENGINE_CALL_COST=<usd>     the cost the service reported for the calls.json call (cost_usd)
@@ -159,6 +160,9 @@ ensure('plan.json', {
     { point: 'Very big.', lines: [] },
   ],
   template: flag('--template'),
+  ...(process.env['FAKE_ENGINE_PLACES'] === undefined
+    ? {}
+    : { simple_places: list('FAKE_ENGINE_PLACES').map((name) => ({ name, why: 'it crashed' })) }),
 });
 ensure('kit.js', `// kit (cut ${cut})`);
 // #155: a chart an earlier plan had judged right (the engine keeps it across template rounds)

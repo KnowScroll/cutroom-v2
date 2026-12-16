@@ -6,6 +6,7 @@ import {
   actionOf,
   labelOf,
   mainSubject,
+  mendKit,
   plainAsset,
   plainKit,
   shotCandidates,
@@ -15,7 +16,7 @@ import {
 } from '../engine/simple.mjs';
 import { shotChecks } from '../engine/plan_checks.mjs';
 import { takeReady } from '../engine/ready.mjs';
-import { openStage } from './fixtures/stage.ts';
+import { KIT, openStage } from './fixtures/stage.ts';
 
 const say = (text: string, cue = ''): SimpleShot => ({
   lines: [{ who: 'narrator', text }],
@@ -210,6 +211,107 @@ await test('a plain drawing and a plain kit pass the checks of a drawn one', asy
     } finally {
       await stage.close();
     }
+  }
+});
+
+// #197: run 20261216-111150 played a story about the sky in front of blood cells, muscle and bricks
+const INK_PAL = { hero: '#3f46c8', hero2: '#5b7cf0', follow: '#ffc61a', other: '#158a78', strong: '#c8321f', ink: '#1d1a4a', paper: '#fffaf0' }; // prettier-ignore
+
+await test('a place made by code never shows a thing, in any story: it passes the ink checks in every palette and no two places are alike (#197)', async () => {
+  const palettes = [
+    INK_PAL,
+    {},
+    { ink: '#595959', paper: '#ffffff' },
+    { ink: '#4a4038', paper: '#f3ead6', hero: '#8a5a2b' },
+    { ...INK_PAL, hero: '#0f7fb0', hero2: '#4cc3e0', paper: '#fdf6e3', ink: '#1a3a6a' },
+  ];
+  const stories = {
+    sky: ['day_and_sunset', 'air_cutaway', 'scattering_chamber', 'long_path', 'sunset_clouds'],
+    body: ['lungs', 'leg_muscle', 'blood_vessel', 'active_tissue'],
+    outside: ['hillside', 'meadow', 'ant_nest'],
+    kitchen: ['kitchen', 'inside_steak', 'capillary_tubes'],
+  };
+  const stage = await openStage();
+  try {
+    await stage.page.evaluate('window.useInk()');
+    for (const [story, names] of Object.entries(stories))
+      for (const palette of palettes) {
+        const what = `${story}, ${JSON.stringify(palette)}`;
+        const style = { palette, backgrounds: names.map((name) => ({ name })) };
+        const kit = plainKit(style, true);
+        assert.doesNotMatch(kit, /h\.(?:rooms|channel|fibres|tiles|cells|crowd|outdoors|indoors|machine)\b/, what); // prettier-ignore
+        const r = (await stage.page.evaluate(`(() => {
+          const r = window.validateKit(${JSON.stringify(kit)}, ${JSON.stringify(style)}, { bgDetail: 4, field: '#f3ead6' });
+          const pictures = ${JSON.stringify(names)}.map((n) => { ctx.reset(); KIT.bg(ctx, 1, n); return grab(108, 192).toDataURL(); });
+          return { errors: r.errors, unusable: r.unusable, different: new Set(pictures).size };
+        })()`)) as { errors: string[]; unusable: unknown[]; different: number };
+        assert.deepEqual(r, { errors: [], unusable: [], different: names.length }, what);
+      }
+  } finally {
+    await stage.close();
+  }
+});
+
+await test('a simple shot moves only to a place some shot is set in, never to an unused one the kit check let pass (#197)', () => {
+  const asset = { id: 'prism', kind: 'prop', w: 800, h: 800 };
+  const at = (background: string): SimpleShot => ({ ...say('Light meets the air.'), background, uses: ['prism'] }); // prettier-ignore
+  const names = ['unused', 'sky', 'air'];
+  const plan: SimplePlan = { assets: [asset], shots: [at('sky'), at('air')], style: { palette: INK_PAL, backgrounds: names.map((name) => ({ name })) } }; // prettier-ignore
+  const tries = shotCandidates({ plan, i: 0, checks: {}, own: {}, boxes: {} });
+  assert.deepEqual([...new Set(tries.map((t) => t.background))], ['sky', 'air']);
+});
+
+await test('the kit check: a place no shot uses never refuses the kit, one that cannot be drawn is listed, used or not (#197)', async () => {
+  const good = 'h.machine(lt)';
+  const kit = (place: string) =>
+    `function makeKit(h) { return { ...h.look(${JSON.stringify(INK_PAL)}), bg: (ctx, lt, name) => { if (name === 'odd') { ${place} } else ${good}; } }; }`;
+  const style = { palette: INK_PAL, backgrounds: [{ name: 'main' }, { name: 'odd' }] };
+  const stage = await openStage();
+  try {
+    await stage.page.evaluate('window.useInk()');
+    const check = (code: string, used: string[]) =>
+      stage.page.evaluate(
+        `window.validateKit(${JSON.stringify(code)}, ${JSON.stringify(style)}, { bgDetail: 4, field: '#f3ead6', used: ${JSON.stringify(used)} })`,
+      ) as Promise<{ ok: boolean; runs: boolean; errors: string[]; unusable: { name: string; used: boolean }[] }>; // prettier-ignore
+    for (const [what, place, error, lost] of [
+      ['weak', "ctx.fillStyle = '#fbe8cf'; ctx.fillRect(0, 0, h.W, h.H);", /almost empty/, false],
+      ['crashing', 'nothing.here();', /crashed/, true],
+      ['crashing late', `if (lt > 4) nothing.here(); ${good};`, /crashed at lt 4\.25/, true],
+      ['unpainted', 'h.tiles(0, 1200, lt, { speed: 60 });', /leaves part of the frame unpainted/, true], // prettier-ignore
+    ] as const) {
+      const used = await check(kit(place), ['main', 'odd']);
+      assert.match(used.errors.join('\n'), error, what);
+      assert.deepEqual([used.ok, used.runs], [false, true], what);
+      const idle = await check(kit(place), ['main']);
+      assert.deepEqual([idle.ok, idle.runs, idle.errors], [true, true, []], what);
+      for (const [r, u] of [[used, true], [idle, false]] as const) // prettier-ignore
+        assert.deepEqual(r.unusable.map((x) => [x.name, x.used]), lost ? [['odd', u]] : [], what); // prettier-ignore
+    }
+    // a title that crashes is a part every shot needs: no place made by code mends it
+    const broken = await check(
+      `function makeKit(h) { return { ...h.look({}), bg: (ctx, lt) => ${good}, title: () => nothing.here() }; }`,
+      ['main'],
+    );
+    assert.deepEqual([broken.ok, broken.runs, broken.unusable], [false, false, []]);
+  } finally {
+    await stage.close();
+  }
+});
+
+await test('one place made by code leaves the rest of the model’s kit as it was, in a template that does not draw in ink (#197)', async () => {
+  const style = { palette: INK_PAL, backgrounds: [{ name: 'space' }, { name: 'odd' }] };
+  const kit = KIT.replace('const bg = (ctx, lt) => {', "const bg = (ctx, lt, name) => { if (name === 'odd') nothing.here();"); // prettier-ignore
+  const stage = await openStage();
+  try {
+    const r = await stage.page.evaluate(`(() => {
+      const look = (code, place) => { const kit = compileKit(code)(HK); ctx.reset(); kit.bg(ctx, 1, place); return [Object.keys(kit).join(), kit.font(40), grab(108, 192).toDataURL()]; };
+      const kit = ${JSON.stringify(kit)}, made = ${JSON.stringify(mendKit(kit, style, ['odd'], false))};
+      const same = JSON.stringify(look(kit, 'space')) === JSON.stringify(look(made, 'space'));
+      return { same, other: look(made, 'odd')[2] !== look(made, 'space')[2], ...window.validateKit(made, ${JSON.stringify(style)}, {}), preview: null };
+    })()`); // prettier-ignore
+    assert.deepEqual(r, { same: true, other: true, ok: true, runs: true, unusable: [], errors: [], preview: null }); // prettier-ignore
+  } finally {
+    await stage.close();
   }
 });
 

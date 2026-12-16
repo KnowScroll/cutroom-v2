@@ -56,3 +56,10 @@ export function shotCandidates(o: {
 }): { label: string[] | null; background: string; cell: boolean; code: string }[];
 export function plainAsset(a: SimpleAsset, palette?: Record<string, string>): { w: number; h: number; code: string };
 export function plainKit(style: NonNullable<SimplePlan['style']>, ink: boolean): string;
+/** The model's kit with the named places made by code. */
+export function mendKit(
+  code: string,
+  style: NonNullable<SimplePlan['style']>,
+  names: string[],
+  ink: boolean,
+): string;

@@ -2,7 +2,7 @@
 // by code takes its place (#191, D31: the last 32 cuts spent up to four tries a shot and still shipped failing ones). Kept out of
 // asset_reel.mjs (a script that starts a run when imported) so a test can run it with a stand-in model; the dependencies are passed in.
 export function createMake({ LOOK_IMAGES, LOOK_NOTE, bannedIn, cannotRun, ckSave, drawsNothing, extractCode, img, log, m3, orderErrors }) {
-  // simple(errors): the simple version ({code, preview}, already validated) or null when there is none; must: the review's note has to be applied, so code
+  // simple(errors, best): the simple version ({code, preview}, already validated) or null when there is none; best: the refused try that runs ({code, errors, a}), if any; must: the review's note has to be applied, so code
   // that still passes is not kept when its redraw fails (the simple version comes instead)
   async function make(label, system, firstUser, validate, craftAsk, prevCode = null, { simple = null, must = false } = {}) {
   const look = LOOK_IMAGES.length && /^(kit|asset:|shot\d)/.test(label) && !label.endsWith('-rev');
@@ -18,11 +18,12 @@ export function createMake({ LOOK_IMAGES, LOOK_NOTE, bannedIn, cannotRun, ckSave
     if (res.soft) soft = { code: c, text, res }; // passes every check but stands still: one more try, the retry replaces it only by passing
     else if (!res.ok && soft) { code = soft.code; res = soft.res; messages.push({ role: 'assistant', content: soft.text }); log(`${label}: the retry did not pass; the code that passed (and stands still) is kept`); break; }
     if (res.ok) { code = c; messages.push({ role: 'assistant', content: text }); break; }
-    if (c && !res.soft && !cannotRun(res.errors)) { const blank = drawsNothing(res.errors); if (!lastRunnable || (blank ? 1 : 0) < (lastRunnable.blank ? 1 : 0) || ((blank ? 1 : 0) === (lastRunnable.blank ? 1 : 0) && res.errors.length <= lastRunnable.errors.length)) lastRunnable = { code: c, errors: res.errors, a, blank }; } // the fewest errors ships, the later of equals
+    // a kit says itself whether it runs (res.runs): a place that crashes is replaced, the rest of the kit is good (#197)
+    if (c && !res.soft && (res.runs ?? !cannotRun(res.errors))) { const lost = res.unusable ? res.unusable.filter(u => u.used).length : drawsNothing(res.errors) ? 1 : 0; if (!lastRunnable || lost < lastRunnable.lost || (lost === lastRunnable.lost && res.errors.length <= lastRunnable.errors.length)) lastRunnable = { code: c, errors: res.errors, a, lost }; } // the fewest errors ships, the later of equals
     messages.push({ role: 'assistant', content: text || '(empty)' }, { role: 'user', content: `The validator rejected it:\n- ${res.errors.join('\n- ')}\nReturn the complete corrected code.` });
   }
   if (!code && soft) { code = soft.code; res = soft.res; }
-  const errs = es => es.slice(0, 2).join('; ').replace(/\s+/g, ' ').slice(0, 200), bySimple = async () => { const r = !code && simple ? await simple(errs((lastRunnable || res).errors)) : null; return r && { code: r.code, preview: r.preview || null, crafted: false, simple: true }; };
+  const errs = es => es.slice(0, 2).join('; ').replace(/\s+/g, ' ').slice(0, 200), bySimple = async () => { const r = !code && simple ? await simple(errs((lastRunnable || res).errors), lastRunnable) : null; return r && { code: r.code, preview: r.preview || null, crafted: false, simple: true }; };
   const ships = () => log(`${label}: shipping try ${lastRunnable.a} of ${tries}, the runnable one with the fewest errors (${lastRunnable.errors.length})`);
   if (!code && !prevCode) { const r = await bySimple(); if (r) return r; }
   if (!code && !prevCode && lastRunnable) { ships(); log(`${label}: no attempt passed every check; using the best one that runs (it failed: ${lastRunnable.errors.slice(0, 2).join('; ').slice(0, 200)})`); }

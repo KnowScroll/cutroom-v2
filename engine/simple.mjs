@@ -170,8 +170,9 @@ export function shotCandidates(o) {
   let pinned = '', room = top; const pins = o.pins || [];
   for (const [kind, id] of pins) { if (kind === 'quote') { pinned += `\n  h.quote(${J(id)}, 90, ${room}, 900, { k: lt - 0.2 });`; room += 290; } else { const p = (o.pics || []).find(x => x.id === id) || { w: 3, h: 2 }, r = p.w / p.h, hh = Math.round(Math.min(pins.length > 1 ? 300 : 460, 860 / r)), w = Math.round(Math.max(360, Math.min(860, hh * r))); pinned += `\n  h.photo(${J(id)}, ${540 - w / 2}, ${room}, ${w}, ${hh}, { k: lt - 0.2 });`; room += hh + 130; } }
   const width = rg(own['hero width']), size = rg(own['hero size']), centre = rg(own['hero centre y']);
-  // another place of the plan is the last resort: one whose drawing itself breaks a check would refuse every picture in it
-  const spots = [...[...labels, null].flatMap(p => [0.5, 0.2, 0.8].map(q => [p, q, s.background])), ...(plan.style?.backgrounds || []).filter(b => b.name !== s.background && !b.plain).slice(0, 3).flatMap(b => [[labels[0] || null, 0.5, b.name]])];
+  // another place of the plan is the last resort: one whose drawing itself breaks a check would refuse every picture in it. Only a place some shot is set
+  // in: the kit check lets a weak one pass when no shot uses it (#197)
+  const spots = [...[...labels, null].flatMap(p => [0.5, 0.2, 0.8].map(q => [p, q, s.background])), ...(plan.style?.backgrounds || []).filter(b => b.name !== s.background && !b.plain && plan.shots.some(x => x.background === b.name)).slice(0, 3).flatMap(b => [[labels[0] || null, 0.5, b.name]])];
   // #193: oxygen that leaves goes into a body cell beside the subject; with no room for one, or when no such layout passes, it leaves as it did
   const gives = n === 1 && !things[0][1] && !pins.length ? act.gives : null;
   for (const [p, q, background, cell] of gives ? [...spots.map(v => [...v, true]), ...spots] : spots) {
@@ -281,30 +282,59 @@ ${inside.join('\n')}
 }` };
 }
 
-// ---------- a simple kit: the plan's palette and font, and a calm place per background (another seed, another drift) ----------
-export function plainKit(style, ink) {
-  const P = style.palette || {}, tone = toneOf(P), names = (style.backgrounds || []).map(b => b.name), font = style.font || 'Nunito';
-  if (ink) return `function makeKit(h) {
-  const look = h.look(${J(P)}), names = ${J(names)};
-  const bg = (ctx, lt, name) => { const n = Math.max(0, names.indexOf(name)) % 3;
-    if (n === 0) { h.rooms(0, 640, lt); h.channel(640, 1440, lt); h.fibres(1440, 1920, lt); }
-    else if (n === 1) { h.fibres(0, 560, lt); h.channel(560, 1400, lt); h.rooms(1400, 1920, lt); }
-    else { h.tiles(0, 700, lt); h.channel(700, 1440, lt); h.tiles(1440, 1920, lt); } };
-  return { ...look, bg };
-}`;
-  const base = lum(P.bg) == null ? tone.dark : P.bg, other = lum(base) > 0.5 ? tone.dark : tone.light;
-  return `function makeKit(h) {
-  // a plain kit made by code (engine/simple.mjs)
-  const palette = ${J(P)}, names = ${J(names)}, light = ${J(tone.light)}, dark = ${J(tone.dark)};
-  const font = (size, weight = 700) => weight + ' ' + size + 'px ${J(font).replace(/'/g, '')}, "Nunito", sans-serif';
-  const bg = (ctx, lt, name) => {
-    const n = Math.max(0, names.indexOf(name)), R = h.rng(11 + 7 * n), cell = 90 + 24 * (n % 3), dy = (lt * 14) % cell;
+// ---------- a place made by code (#197): a calm pattern in the plan's own colours ----------
+// It never shows a thing: what a place looks like cannot be read safely from the plan's words, and a wrong guess puts body tissue behind a story about the
+// sky (run 20261216-111150)
+// the body of one place's function (ctx, lt); n: which of the plan's places it is, so that two of them differ
+function placeCode(b, n, style, ink) {
+  const P = style.palette || {}, tone = toneOf(P);
+  if (!ink) { const base = lum(P.bg) == null ? tone.dark : P.bg, other = lum(base) > 0.5 ? tone.dark : tone.light;
+    return `const R = h.rng(${11 + 7 * n}), cell = ${90 + 24 * (n % 3)}, dy = (lt * 14) % cell;
     ctx.fillStyle = ${J(base)}; ctx.fillRect(0, 0, h.W, h.H);
     const cols = Math.ceil(h.W / cell) + 1, rows = Math.ceil(h.H / cell) + 2, tones = Array.from({ length: cols * 29 }, () => R());
-    for (let j = -1; j < rows; j++) for (let i = 0; i < cols; i++) { const row = ((j - Math.floor(lt * 14 / cell)) % 29 + 29) % 29, t = tones[row * cols + i]; ctx.fillStyle = h.mix(${J(base)}, ${J(other)}, 0.04 + 0.2 * t); h.rr(i * cell + 4, j * cell + dy + 4, cell - 8, cell - 8, 14); ctx.fill(); }
-  };
+    for (let j = -1; j < rows; j++) for (let i = 0; i < cols; i++) { const row = ((j - Math.floor(lt * 14 / cell)) % 29 + 29) % 29, t = tones[row * cols + i]; ctx.fillStyle = h.mix(${J(base)}, ${J(other)}, 0.04 + 0.2 * t); h.rr(i * cell + 4, j * cell + dy + 4, cell - 8, cell - 8, 14); ctx.fill(); }`; }
+  const paper = lum(P.paper) == null ? tone.light : P.paper, line = lum(P.ink) == null ? tone.dark : P.ink, dark = /^(?:black|void)(?:_|$)/i.test(b.name);
+  if (b.plain || /^(black|blank|white|plain|void|title|end)(_(card|screen|slide|field|bg|background))?$/i.test(b.name)) return `ctx.fillStyle = ${J(dark ? line : paper)}; ctx.fillRect(0, 0, h.W, h.H);`;
+  const cs = Object.entries(P).filter(([k, c]) => !/^(?:ink|paper|strong)$/.test(k) && lum(c) != null && lum(c) < 0.95).map(([, c]) => c), tint = k => cs[(n + k) % Math.max(1, cs.length)] || tone.accent, dir = n & 1 ? -1 : 1, seen = Math.min(0.8, 0.28 / Math.max(0.3, Math.abs(lum(paper) - lum(line)))); // the lines show as much in any palette
+  // broad slanted bands in pale tints of the plan's colours, sliding slowly
+  return `const w = ${180 + 15 * (n % 3)}, off = (lt * 22) % (4 * w), C = [${J(paper)}, h.mix(${J(paper)}, ${J(tint(0))}, 0.2), ${J(paper)}, h.mix(${J(paper)}, ${J(tint(1))}, 0.2)];
+    ctx.fillStyle = C[0]; ctx.fillRect(0, 0, h.W, h.H); ctx.save(); if (${dir} < 0) { ctx.translate(h.W, 0); ctx.scale(-1, 1); }
+    for (let i = -5; i * w < h.W + 900; i++) { const x = i * w + off; ctx.beginPath(); ctx.moveTo(x, -20); ctx.lineTo(x + w, -20); ctx.lineTo(x + w - 900, h.H + 20); ctx.lineTo(x - 900, h.H + 20); ctx.closePath(); ctx.fillStyle = C[((i % 4) + 4) % 4]; ctx.fill(); ctx.globalAlpha = ${seen.toFixed(2)}; ctx.lineWidth = 7; ctx.strokeStyle = ${J(line)}; ctx.stroke(); ctx.globalAlpha = 1; }
+    ctx.restore();`;
+}
+const placesOf = (style, names, ink) => `new Map([${(style.backgrounds || []).map((b, n) => [b, n]).filter(([b]) => !names || names.includes(b.name)).map(([b, n]) => `
+    [${J(b.name)}, (ctx, lt) => { ${placeCode(b, n, style, ink)} }],`).join('')}
+  ])`;
+
+// ---------- a simple kit: the plan's palette and font, and a place made by code per background; only for a model with no kit that runs ----------
+export function plainKit(style, ink) {
+  const P = style.palette || {}, tone = toneOf(P), font = style.font || 'Nunito', bg = `const places = ${placesOf(style, null, ink)};
+  const bg = (ctx, lt, name) => (places.get(name) || [...places.values()][0])(ctx, lt);`;
+  if (ink) return `function makeKit(h) {
+  // a plain kit made by code (engine/simple.mjs)
+  ${bg}
+  return { ...h.look(${J(P)}), bg };
+}`;
+  return `function makeKit(h) {
+  // a plain kit made by code (engine/simple.mjs)
+  const palette = ${J(P)}, light = ${J(tone.light)}, dark = ${J(tone.dark)};
+  const font = (size, weight = 700) => weight + ' ' + size + 'px ${J(font).replace(/'/g, '')}, "Nunito", sans-serif';
+  ${bg}
   const panel = (ctx, x, y, w, hgt, o = {}) => { ctx.save(); ctx.globalAlpha *= o.alpha == null ? 1 : o.alpha; h.rr(x, y, w, hgt, 22); ctx.fillStyle = light; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = dark; ctx.stroke(); ctx.restore(); };
   const title = (ctx, text, x, y, o = {}) => { const k = o.k == null ? 9 : o.k; if (k < 0) return; ctx.save(); ctx.globalAlpha *= h.clamp(k / 0.2); ctx.font = font(o.size || 64, 800); ctx.textAlign = o.align || 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 12; ctx.strokeStyle = light; ctx.strokeText(text, x, y); ctx.fillStyle = dark; ctx.fillText(text, x, y); ctx.restore(); };
   return { palette, font, bg, panel, title, post: () => {} };
+}`;
+}
+// the model's kit with the named places made by code; everything else it returns stays its own
+export function mendKit(code, style, names, ink) {
+  return `const modelKit = (() => {
+${code}
+return makeKit;
+})();
+function makeKit(h) {
+  // the model's kit, some of its places made by code (engine/simple.mjs)
+  const kit = modelKit(h), bg0 = kit.bg, places = ${placesOf(style, names, ink)};
+  kit.bg = function (ctx, lt, name, ...r) { const made = places.get(name); return made ? made(ctx, lt) : bg0.call(this, ctx, lt, name, ...r); };
+  return kit;
 }`;
 }
