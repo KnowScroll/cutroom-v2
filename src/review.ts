@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { chartSentences } from '../engine/chart_facts.mjs';
+import { chartSentences, drawnShape, falseShapeError, sameShape } from '../engine/chart_facts.mjs';
 import { CHART_SHAPES } from '../engine/plan_checks.mjs';
 import type { CutResult } from './engine.ts';
 import type { ContentBlock, M3Request, M3Result, Message } from './minimax.ts';
@@ -553,6 +553,49 @@ function readAnswer(json: string, shots: number, assetIds: readonly string[]): R
   return review;
 }
 
+/**
+ * D32 (#193): code drew the curve, so code settles what its shape is. A fact error that says only that the curve is not
+ * S-shaped while it measurably is, and a chart correction that asks for the shape the line has, leave the review and are
+ * kept in `dropped_shapes`. Every other fact error stays, also one that names the shape and anything else.
+ */
+export function dropFalseShapes(review: Review, charts: readonly unknown[]): Review {
+  const dropped: NonNullable<Review['dropped_shapes']> = [];
+  const measured = (chart: unknown): string => drawnShape(chart)?.text ?? '';
+  const fact_errors = review.fact_errors?.filter((e) => {
+    const n = /^\s*shot\s+(\d+)\b(?!\s*(?:,\s*\d+\s*(?:and|,|:)|and|&|-\s*\d))/i.exec(e)?.[1];
+    const chart = n === undefined ? undefined : charts[Number(n) - 1];
+    if (!falseShapeError(e, chart)) return true;
+    dropped.push({ what: 'fact error', said: e, measured: measured(chart) });
+    return false;
+  });
+  const severity = { ...review.severity };
+  const notes = Object.entries(review.notes.charts ?? {}).flatMap(([k, note]) => {
+    const chart = charts[Number(k) - 1];
+    if (note.lines === undefined || !sameShape(note.lines, chart)) return [[k, note] as const];
+    dropped.push({
+      what: `chart ${k}`,
+      said: JSON.stringify({ lines: note.lines }),
+      measured: measured(chart),
+    });
+    const rest = { ...note };
+    delete rest.lines;
+    if (Object.keys(rest).length > 0) return [[k, rest] as const];
+    Reflect.deleteProperty(severity, `chart ${k}`);
+    return [];
+  });
+  if (dropped.length === 0) return review;
+  return {
+    ...review,
+    fact_errors,
+    notes: {
+      ...review.notes,
+      ...(review.notes.charts === undefined ? {} : { charts: Object.fromEntries(notes) }),
+    },
+    ...(review.severity === undefined ? {} : { severity }),
+    dropped_shapes: dropped,
+  };
+}
+
 const restateKey = (t: string): string =>
   t
     .toLowerCase()
@@ -652,16 +695,18 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       .map((l) => `${l.who}: "${l.text}" (${l.start.toFixed(1)}-${l.end.toFixed(1)} s)`)
       .join(' | ');
     const at = frames.map((f) => `${f.t.toFixed(2)} s (${f.label})`).join(', ');
+    const shape = drawnShape(p.chart)?.text;
     checked.push({
       dur: s.dur,
       at: frames.map((f) => f.t),
       lines: `Lines: ${lines}`,
       uses: p.uses ?? [],
+      ...(shape === undefined ? {} : { measured: shape }),
     });
     const said = chartSentences(p.chart);
     const chartText =
       said.length > 0
-        ? `\nThe chart this shot declares says (judge it against the fact sheet and the lines, see Charts):\n${said.map((t, k) => `${String(k + 1)}. ${t}`).join('\n')}`
+        ? `\nThe chart this shot declares says (judge it against the fact sheet and the lines, see Charts):\n${said.map((t, k) => `${String(k + 1)}. ${t}`).join('\n')}${shape === undefined ? '' : `\nMeasured by code on the curve it draws, so certain: ${shape}`}`
         : '';
     content.push(
       {
@@ -733,7 +778,10 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
     });
     let review: Review;
     try {
-      review = readAnswer(res.text, tl.shots.length, assetIds);
+      review = dropFalseShapes(
+        readAnswer(res.text, tl.shots.length, assetIds),
+        plan.shots.map((s) => s.chart),
+      );
     } catch (e) {
       if (retried)
         throw new Error(`review of cut ${n}: no usable answer twice: ${problemOf(e)}`, {

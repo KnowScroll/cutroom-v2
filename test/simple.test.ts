@@ -8,11 +8,13 @@ import {
   mainSubject,
   plainAsset,
   plainKit,
+  shotCandidates,
   simplifyPlan,
   type SimplePlan,
   type SimpleShot,
 } from '../engine/simple.mjs';
 import { shotChecks } from '../engine/plan_checks.mjs';
+import { takeReady } from '../engine/ready.mjs';
 import { openStage } from './fixtures/stage.ts';
 
 const say = (text: string, cue = ''): SimpleShot => ({
@@ -84,6 +86,7 @@ await test('haemoglobin does what the line says: oxygen leaves in shots 7 and 8 
     ['Your red blood cells pick up oxygen in your lungs.', [0, 4]],
     ['In the lungs, red blood cells grab oxygen.', [0, 4]],
     ['Your muscle cells take the oxygen.', [4, 1]],
+    ['Its carrier must fill in one place and let go in another.', [0, 4, 1]],
     ['Now it holds no oxygen at all.', [0]],
     ['Haemoglobin no longer holds oxygen.', [0]],
     ['It goes back to the lungs empty, carrying no oxygen.', [0]],
@@ -207,5 +210,77 @@ await test('a plain drawing and a plain kit pass the checks of a drawn one', asy
     } finally {
       await stage.close();
     }
+  }
+});
+
+// #193: run 20261215-184642 was refused four times because the oxygen of a simple scene only drifted off and faded
+await test('oxygen that leaves ends in a cell; a line that names another end, or ends with loading, gets no cell', () => {
+  const gives = (text: string) => {
+    const shot = say(text);
+    return actionOf(haemoglobin, shot, 0, { assets: [haemoglobin], shots: [shot] }).gives;
+  };
+  assert.deepEqual(gives('So it drops the oxygen off where your body is working hardest.'), {
+    move: 0,
+    had: 4,
+  });
+  assert.deepEqual(gives('Its carrier must fill in one place and let go in another.'), {
+    move: 1,
+    had: 4,
+  });
+  assert.deepEqual(gives('The first slips out. The other three come away easily.'), {
+    move: 0,
+    had: 4,
+  });
+  for (const text of [
+    'In your lungs, haemoglobin fills.',
+    'Haemoglobin carries four oxygen molecules.',
+    'It releases its oxygen into the blood.',
+    'So the oxygen leaves and enters your blood’s plasma.',
+    'Carbon monoxide makes it lose its oxygen.',
+  ])
+    assert.equal(gives(text), undefined, text);
+});
+
+await test('drawn by the engine, the oxygen leaves haemoglobin and is still in the cell at the end', async () => {
+  const palette = { hero: '#3f46c8', hero2: '#5b7cf0', follow: '#ffc61a', strong: '#c8321f', ink: '#1d1a4a', paper: '#fffaf0' }; // prettier-ignore
+  const style = { palette, font: 'Nunito', backgrounds: [{ name: 'tissue' }] };
+  const kit = `function makeKit(h) { return { ...h.look(${JSON.stringify(palette)}), bg: ctx => { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, h.W, h.H); } }; }`;
+  const stage = await openStage();
+  try {
+    await stage.page.evaluate(
+      `window.useInk(); window.useReady({ things: { haemoglobin: 'haemoglobin', red_blood_cell: 'red_blood_cell' } })`,
+    );
+    for (const id of ['haemoglobin', 'red_blood_cell']) {
+      const asset = takeReady({ id, kind: 'prop' }, id);
+      const text = 'So it drops the oxygen off where your body is working hardest.';
+      const line = { who: 'narrator', text, start: 0.2, end: 4.2 };
+      const shot = { ...say(text), background: 'tissue', uses: [id], start: 0, dur: 6, lines: [line] }; // prettier-ignore
+      const plan: SimplePlan = { assets: [asset], shots: [shot], style };
+      simplifyPlan(plan, 0, 'refused twice');
+      assert.match(shot.idea ?? '', /into the cell and stays there/);
+      const tries = shotCandidates({ plan, i: 0, checks: {}, own: {}, boxes: {} });
+      const [first] = tries;
+      assert.ok(first);
+      const cells = tries.map((c) => c.cell);
+      assert.deepEqual(cells, [...cells].sort().reverse(), 'the layouts with a cell come first');
+      assert.ok(cells.includes(true) && cells.includes(false));
+      // yellow pixels in the left half (the carrier) and the right half (the cell)
+      const yellow = (t: number) =>
+        stage.page.evaluate(
+          `(async () => { await window.setup(${JSON.stringify({ kit, assets: [asset], total: 6, fps: 30, shots: [{ ...shot, code: first.code }] })});
+            const im = new Image(); im.src = window.frame(${String(t)}); await im.decode();
+            const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+            const d = x.getImageData(0, 0, im.width, im.height).data, n = [0, 0];
+            for (let i = 0; i < d.length; i += 4) if (d[i] > 230 && d[i + 1] > 170 && d[i + 1] < 220 && d[i + 2] < 80) n[(i / 4) % im.width < im.width * 0.58 ? 0 : 1]++;
+            return n; })()`,
+        ) as Promise<[number, number]>;
+      const [held, before] = await yellow(0.3);
+      const [left, after] = await yellow(5.8);
+      assert.ok(held > 0 && before === 0, `${id}: the cell starts empty (${String(before)})`);
+      assert.ok(after > 500, `${id}: the cell holds the oxygen at the end (${String(after)})`);
+      assert.ok(left < held, `${id}: the carrier holds less (${String(left)} of ${String(held)})`);
+    }
+  } finally {
+    await stage.close();
   }
 });

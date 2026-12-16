@@ -30,6 +30,8 @@ export interface CheckedShot {
   lines: string;
   /** The assets the plan shows in this shot. */
   uses: readonly string[];
+  /** What code measured of the curve this shot's chart draws. */
+  measured?: string;
 }
 
 /**
@@ -101,7 +103,9 @@ export async function dropContradicted(
       const i = Number(id) - 1;
       const shot = shots[i];
       if (shot === undefined) throw new Error(`a note names ${key}, which this cut does not have`);
-      add(`NOTE "${key}": ${note}\nThe shot is ${shot.dur.toFixed(1)} s long. ${shot.lines}`);
+      add(
+        `NOTE "${key}": ${note}\nThe shot is ${shot.dur.toFixed(1)} s long. ${shot.lines}${shot.measured === undefined ? '' : `\nMeasured by code on the chart's curve, so certain: ${shot.measured}`}`,
+      );
       await addFrames(i, noteTimes(note, shot));
       continue;
     }

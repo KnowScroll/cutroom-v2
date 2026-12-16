@@ -1374,6 +1374,12 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
         if (droppedNotes.length > 0) {
           await event('review', 'review.notes_dropped', { cut: n, notes: review.dropped_notes });
         }
+        if (review.dropped_shapes !== undefined) {
+          await event('review', 'review.shapes_dropped', {
+            cut: n,
+            shapes: review.dropped_shapes,
+          });
+        }
         if (review.softened_notes !== undefined) {
           await event('review', 'review.notes_softened', { cut: n, notes: review.softened_notes });
         }

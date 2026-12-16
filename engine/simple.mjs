@@ -54,13 +54,13 @@ export function mainSubject(plan, shot) {
 // the moments a line sends a level up or down: [{l, k, n, up, one, no}] in the order they are said ("grab oxygen in your lungs and let it go": up, then down)
 // no: the line says it does not happen. A word both ways ("the muscle takes the oxygen") is the down one
 function levelMoves(level, lines) {
-  const out = [];
+  const out = [], uncount = t => t.replace(/\b(?:one|first) (?=(?:place|side|end|spot)\b)/gi, 'a '); // "fill in one place" counts no oxygen
   for (const [l, ln] of lines.entries()) { const hits = [];
     for (const [re, up] of [[level.down, false], [level.up, true]]) for (const m of ln.text.matchAll(re)) {
       const at = m.index, end = at + m[0].length; if (hits.some(h => at < h.end && h.at < end)) continue;
       const before = spoken(ln.text.slice(0, at).split(/[.,;:!?]/).pop()).slice(-3).map(w => low(w).replace(/[^a-z']/g, '')), after = spoken(ln.text.slice(end).split(/[.,;:!?]/)[0]).slice(0, 2).join(' ');
       if (level.other && ((up && level.other.test(before.join(' '))) || level.other.test(after.split(/\boxygen\b/i)[0]))) continue; // carbon dioxide binds, or is released: no oxygen moves
-      const said = `${ln.text.slice(0, at).split(/[.!?]/).pop()}${m[0]}`, one = level.hi > 1 && (/\b(?:first|one)\b[^,]*$/i.test(said) || /\b(?:the first|one)\b/i.test(after));
+      const said = `${ln.text.slice(0, at).split(/[.!?]/).pop()}${m[0]}`, one = level.hi > 1 && (/\b(?:first|one)\b[^,]*$/i.test(uncount(said)) || /\b(?:the first|one)\b/i.test(spoken(uncount(ln.text.slice(end)).split(/[.,;:!?]/)[0]).slice(0, 2).join(' ')));
       hits.push({ at, end }); out.push({ l, k: spoken(ln.text.slice(0, at)).length, n: spoken(m[0]).length, up, one, no: before.some(w => NOT.test(w)) });
     } }
   return out.sort((a, b) => a.l - b.l || a.k - b.k);
@@ -86,7 +86,9 @@ export function actionOf(a, shot, i, plan, who = null) {
     const L = t.level, look = v => ({ ...(L.with || {}), [L.param]: v }); let st = levelIn(L, lines);
     // the line says nothing about it: it stands as the story left it (full after the lungs)
     for (let j = i - 1; !st && L.full && j >= 0; j--) { const was = levelIn(L, plan.shots[j].lines || []); if (was) st = { from: was.moves.at(-1)?.v ?? was.from, moves: [] }; }
-    return { from: look(st ? st.from : L.lo), moves: (st?.moves || []).map(m => ({ l: m.l, k: m.k, n: m.n, to: look(m.v) })) };
+    // gives: the line ends with the oxygen leaving: the first of its last moves down, and how much was held then (#193: it goes into a cell, engine/ready.js)
+    const vs = st ? [st.from, ...st.moves.map(m => m.v)] : []; let g = vs.length - 1; const cell = L.gives && !L.gives.test(lines.map(l => l.text).join(' ')); while (cell && g > 0 && vs[g] < vs[g - 1]) g--;
+    return { from: look(st ? st.from : L.lo), moves: (st?.moves || []).map(m => ({ l: m.l, k: m.k, n: m.n, to: look(m.v) })), ...(cell && g < vs.length - 1 ? { gives: { move: g, had: vs[g] } } : {}) };
   }
   if (a.ready) return { from: { ...(statesOf(a)[0] || {}) }, moves: [] };
   if (a.poses?.length) { // a figure with a pose list: who it is from the plan's own looks (a ball's flag), the pose planned for this shot
@@ -107,7 +109,7 @@ export function actionOf(a, shot, i, plan, who = null) {
 }
 
 // ---------- the plan of a simple shot ----------
-export const SIMPLE_IDEA = 'A simple scene made by code';
+export const SIMPLE_IDEA = 'A simple scene made by code', CELL_IDEA = ', beside one body cell: each oxygen that leaves travels into the cell and stays there';
 const speakersOf = s => [...new Set((s.lines || []).map(l => l.who).filter(w => w !== 'narrator'))];
 // changes the shot in the plan (its storyboard, what it uses, its chart) and drops what was carried over its two cuts: the review then judges what is meant
 // pinned: a real photo or quote the plan shows in this shot, which is then its subject
@@ -118,7 +120,7 @@ export function simplifyPlan(plan, i, why, pinned = false) {
   s.uses = pinned ? [] : [...new Set(own.length ? own : [main.id])];
   if (chart) s.chart = chart; else delete s.chart;
   const action = own.length ? null : actionOf(main, s, i, plan), shows = (labelOf(s, action?.moves)[0] || []).map(p => `"${p.text}"`).join(', then ');
-  s.idea = `${SIMPLE_IDEA}: ${s.chart ? 'a still chart, and below it ' : ''}${pinned ? 'the real photo or quote planned here, large' : own.length ? `${own.join(' and ')} large, side by side, speaking` : `"${main.id}" large in the middle${action.moves.length ? ', changing as the line says it' : ''}`}${s.chart || !shows ? '' : `, and one label (${shows})`}. Nothing else is meant to be in it.`;
+  s.idea = `${SIMPLE_IDEA}: ${s.chart ? 'a still chart, and below it ' : ''}${pinned ? 'the real photo or quote planned here, large' : own.length ? `${own.join(' and ')} large, side by side, speaking` : `"${main.id}" large in the middle${action.moves.length ? ', changing as the line says it' : ''}${action.gives ? CELL_IDEA : ''}`}${s.chart || !shows ? '' : `, and one label (${shows})`}. Nothing else is meant to be in it.`;
   if (s.cue) s.cue = { word: s.cue.word }; delete s.see; delete s.demo; delete s.view; delete s.carry; if (plan.shots[i - 1]) delete plan.shots[i - 1].carry;
   return s;
 }
@@ -131,10 +133,10 @@ const HEAD = `function draw(ctx, lt, sh, h, kit) {
   const at = (l, k) => Math.max(0.15, Math.min(said(l, k), sh.dur - 2));
   const flag = o => (typeof o.flag === 'string' && kit.flags ? { ...o, flag: kit.flags[o.flag] || kit.flags[o.flag.replace(/_?flag$/i, '')] || o.flag } : o); // a plan names a flag, the kit holds it`;
 // numbers glide over 1.2 s, words and switches change at once
-const acting = a => {
+const acting = (a, glide = 1.2) => {
   if (!a.moves.length) return `const look = ${J(a.from)};`;
   return `let look = ${J(a.from)};
-  for (const [l, k, to] of ${J(a.moves.map(m => [m.l, m.k, m.to]))}) { const q = h.easeInOut(h.clamp((lt - at(l, k)) / 1.2)); look = Object.fromEntries(Object.entries(to).map(([n, v]) => [n, typeof v === 'number' && typeof look[n] === 'number' ? h.lerp(look[n], v, q) : q > 0 ? v : look[n] ?? v])); }`;
+  for (const [l, k, to${glide > 1.2 ? ', nl, nk' : ''}] of ${J(a.moves.map((m, i) => [m.l, m.k, m.to, ...(glide > 1.2 && a.moves[i + 1] ? [a.moves[i + 1].l, a.moves[i + 1].k] : [])]))}) {${glide > 1.2 ? ' const next = nl == null ? null : at(nl, nk);' : ''} const q = h.easeInOut(h.clamp((lt - at(l, k)) / ${glide > 1.2 ? `(next == null ? ${glide} : Math.max(0.3, Math.min(${glide}, next - at(l, k))))` : glide})); look = Object.fromEntries(Object.entries(to).map(([n, v]) => [n, typeof v === 'number' && typeof look[n] === 'number' ? h.lerp(look[n], v, q) : q > 0 ? v : look[n] ?? v])); }`;
 };
 const lum = c => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c)); if (!m) return null; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
 export function toneOf(palette = {}) {
@@ -163,19 +165,29 @@ export function shotCandidates(o) {
   const width = rg(own['hero width']), size = rg(own['hero size']), centre = rg(own['hero centre y']);
   // another place of the plan is the last resort: one whose drawing itself breaks a check would refuse every picture in it
   const spots = [...[...labels, null].flatMap(p => [0.5, 0.2, 0.8].map(q => [p, q, s.background])), ...(plan.style?.backgrounds || []).filter(b => b.name !== s.background && !b.plain).slice(0, 3).flatMap(b => [[labels[0] || null, 0.5, b.name]])];
-  for (const [p, q, background] of spots) {
+  // #193: oxygen that leaves goes into a body cell beside the subject; with no room for one, or when no such layout passes, it leaves as it did
+  const gives = n === 1 && !things[0][1] && !pins.length ? act.gives : null;
+  for (const [p, q, background, cell] of gives ? [...spots.map(v => [...v, true]), ...spots] : spots) {
     const band = p ? 150 : 0, y0 = room + (p ? band : 0), draws = [];
     for (const [k, [a, who]] of (pins.length ? [] : things).entries()) {
       const b = boxes[a.id] || { fx: 0.9, fy: 0.9, ox: 0, oy: 0 }, isHero = a.id === hero, dw = a.w * b.fx, dh = a.h * b.fy, share = isHero && width ? width[0] + (width[1] - width[0]) * q : 0.62 + 0.3 * q;
       let z = share * 1080 / n / dw; const tall = s.chart ? 420 : Math.max(260, bottom - y0 - 20);
       if (!(isHero && width)) z = Math.min(z, tall / dh); // a subject with no width of its own must fit between the label and the captions
       if (isHero && size) { const full = Math.min(1080 / dw, 1920 / dh); z = Math.max((size[0] + 0.02) * full, Math.min((size[1] - 0.08) * full, z)); } if (who) z *= 0.9;
+      if (cell) { const z0 = z; z = Math.min(z, 0.5 * 1080 / dw); if (isHero && width) z = Math.max(z, (width[0] + 0.01) * 1080 / dw); if (isHero && size) z = z0; }
       const cy = isHero && centre ? (centre[0] + centre[1]) / 2 : who ? Math.min(1120, y0 + 190 + dh * z / 2) : (y0 + bottom) / 2, cx = 1080 * (k + 0.5) / n;
+      const wide = dw * z, r = Math.min(215, (1080 - wide - 120) / 2);
+      if (cell) { if (r < 130) continue; const g = act.moves[gives.move], cxl = 40 + wide / 2, cellX = 1040 - r;
+        // the cell is there from the start, or comes when the line turns to letting go
+        draws.push(`\n  { ${acting(act, 1.8)}
+    const s = ${z.toFixed(4)} * push, go = at(${g.l}, ${g.k}), k = ${gives.move ? 'h.easeInOut(h.clamp((lt - go + 0.9) / 0.8))' : '1'}, x = h.lerp(540, ${cxl.toFixed(0)}, k) - ${(b.ox * a.w).toFixed(1)} * s, y = ${cy.toFixed(0)} - ${(b.oy * a.h).toFixed(1)} * s;
+    h.asset(${J(a.id)}, x, y, s, { ...look, into: { x: (${cellX.toFixed(0)} - x) / s, y: (${(cy + 20).toFixed(0)} - y) / s, r: ${r.toFixed(0)} / s, k, had: lt >= go ? ${gives.had} : 0 } }); }`); continue; }
       draws.push(`\n  { ${acting(actionOf(a, s, i, plan, who))}
     const s = ${z.toFixed(4)} * push; h.asset(${J(a.id)}, ${cx.toFixed(0)} - ${(b.ox * a.w).toFixed(1)} * s, ${cy.toFixed(0)} - ${(b.oy * a.h).toFixed(1)} * s, s, { ...flag(look)${who ? `, who: ${J(who)}` : ''} }); }`);
     }
+    if (cell && !draws.length) continue;
     const chart = s.chart ? '\n  h.chart(60, 330, 960, 560, lt - 0.1);' : '', y = pins.length ? Math.min(bottom - 70, room + 60) : top + 70;
-    out.push({ label: p?.map(q => q.text) || null, background, code: `${HEAD}
+    out.push({ label: p?.map(q => q.text) || null, background, cell: !!cell, code: `${cell ? HEAD.replace('sh.dur - 2)', 'sh.dur - 2.8)') : HEAD}
   kit.bg(ctx, lt, ${J(background)});
   const push = 0.95 + 0.05 * h.easeInOut(h.clamp(lt / Math.max(1, sh.dur - 0.8))); // the one calm movement: the picture comes a little closer${chart}${pinned}${draws.join('')}${label2d(p, y, tone, panel)}
 }` });

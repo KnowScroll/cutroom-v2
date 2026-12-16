@@ -208,6 +208,9 @@ async function review(args: string[]): Promise<number> {
       ...Object.entries(result.review.dropped_notes ?? {}).map(
         ([key, d]) => `dropped, the frames contradict it: ${key} (${d.frames_show})`,
       ),
+      ...(result.review.dropped_shapes ?? []).map(
+        (d) => `dropped, the drawn curve disproves it: ${d.what} (${d.said})`,
+      ),
       ...Object.entries(result.review.softened_notes ?? {}).map(
         ([key, d]) => `now polish, not a fault that blocks: ${key} (${d.frames_show})`,
       ),

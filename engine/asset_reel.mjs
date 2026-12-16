@@ -23,7 +23,7 @@ import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
 import { createMake } from './make.mjs';
 import { applyReady, library, takeReady } from './ready.mjs';
-import { actionOf, simplifyPlan, shotCandidates, shot3dCandidates, plainAsset, plainProp, plainKit, readyMatch } from './simple.mjs'; // #183: ready-made drawings of common things and places
+import { actionOf, CELL_IDEA, simplifyPlan, shotCandidates, shot3dCandidates, plainAsset, plainProp, plainKit, readyMatch } from './simple.mjs'; // #183: ready-made drawings of common things and places
 import { STILL, askStillOnce, orderErrors, cannotRun, drawsNothing, carried, placeErrors, subjectErrors, carryLabelErrors, boardTextErrors, bgCrops, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
 import { missingFields, planStart, plainShot, plainStory, repairCharts, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
 import { applyChartNote, chartKey, chartSentences, contradiction, flippedSimple, judgedRight, judgeInput, keptChart, readVerdicts, settleChart, simpleChart, useTexts } from './chart_facts.mjs'; // #155: a declared chart is judged against the script and the facts
@@ -684,6 +684,7 @@ async function simpleShot(plan, page, tl, i, why) {
   const refused = [];
   for (const c of tries) {
     if (c.background) s.background = sh.background = c.background;
+    if (!c.cell) s.idea = s.idea.replace(CELL_IDEA, ''); // the layouts with a cell come first
     const r = await validate(c.code); if (!r.ok) { refused.push(r.errors[0]); continue; }
     s.code = c.code; savePlan(p => { if (p.shots?.[i]) copyKeys(p.shots[i], s, SIMPLE_SHOT); if (p.shots?.[i - 1]) delete p.shots[i - 1].carry; });
     log(`shot${n}: simple scene made by code (${s.simple.why})`); return true;

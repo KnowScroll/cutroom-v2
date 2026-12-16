@@ -8,7 +8,14 @@ import { test } from 'node:test';
 import { z } from 'zod';
 import { runCut, type CutResult } from '../src/engine.ts';
 import { createM3 } from '../src/minimax.ts';
-import { CutRecord, isApproved, mustFixNotes, type Gate, type ShippedStep } from '../src/record.ts';
+import {
+  CutRecord,
+  isApproved,
+  mustFixNotes,
+  type Review,
+  type Gate,
+  type ShippedStep,
+} from '../src/record.ts';
 import { rereviewCut } from '../src/rereview.ts';
 import { reviewCut, type ReviewResult } from '../src/review.ts';
 import { startFakeMiniMax, type Step } from './fixtures/fake-minimax.ts';
@@ -945,6 +952,51 @@ await test('a chart is reviewed as sentences beside its shot; the rule and the c
     assert.deepEqual(r.review.notes.charts?.['2']?.x?.places?.[0], { name: 'LUNGS', at: 0.75 });
     // a chart correction is a note: it blocks approval like any note not marked polish
     assert.deepEqual(mustFixNotes(r.review), ['chart 2']);
+  } finally {
+    await writeFile(file, was);
+  }
+});
+
+// D32 (#193): run 20261215-184642 cut 4 was refused over the shape of a curve that was right
+await test('a false complaint about the shape of the drawn curve leaves the review; any other fact error stays', async () => {
+  const file = path.join(cut.dir, 'plan.json');
+  const was = await readFile(file, 'utf8');
+  const plan = JSON.parse(was) as { shots: object[] };
+  const chart = {
+    x: { name: 'OXYGEN PRESSURE', low: 'LOW', high: 'HIGH' },
+    y: { name: 'SATURATION', low: 'EMPTY', high: 'FULL' },
+    lines: [{ shape: 's-curve', mid: 0.5 }],
+  };
+  plan.shots[1] = { ...plan.shots[1], chart };
+  await writeFile(file, JSON.stringify(plan));
+  try {
+    const shape =
+      'shot 2, 0.1 s: the drawn curve lacks the sigmoidal shape; true: the curve is sigmoidal';
+    const other = 'shot 2, 0.1 s: the axis says EMPTY at the top; true: the top is FULL';
+    const sent = (fact_errors: string[], at?: object) => ({
+      ...valid,
+      approve: false,
+      fact_errors,
+      notes: { charts: { '2': { lines: [{ shape: 's-curve' }], ...at } } },
+      severity: { 'chart 2': 'must_fix' },
+      template_patch: [],
+    });
+    const { result, bodies } = await review([answer(sent([shape]))]);
+    const r = ok(result).review;
+    const text = packet(bodies[0] as z.infer<typeof Body>)
+      .map((b) => b.text ?? '')
+      .join('\n');
+    assert.match(text, /Measured by code on the curve it draws, so certain: The line is S-shaped/);
+    assert.deepEqual(r.fact_errors, []);
+    assert.deepEqual(mustFixNotes(r), [], 'the correction asked for the shape it has');
+    assert.deepEqual(r.dropped_shapes?.map((d) => d.what), ['fact error', 'chart 2']); // prettier-ignore
+    const saved = JSON.parse(await readFile(ok(result).file, 'utf8')) as Review;
+    assert.deepEqual(saved.dropped_shapes, r.dropped_shapes);
+
+    const both = ok((await review([answer(sent([shape, other], { dot: 'blood' }))])).result).review;
+    assert.deepEqual(both.fact_errors, [other]);
+    assert.deepEqual(both.notes.charts, { '2': { dot: 'blood' } });
+    assert.deepEqual(mustFixNotes(both), ['chart 2']);
   } finally {
     await writeFile(file, was);
   }

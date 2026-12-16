@@ -42,6 +42,12 @@ export function keptChart(
   facts: string[],
 ): { shot: number; key: string; chart: Chart } | null;
 export function applyChartNote(chart: Chart, note: unknown): Chart | null;
+/** The measured shape of the one line a chart draws, in words for the reviewer, or null. */
+export function drawnShape(chart: unknown): { shape: 's-curve'; way: 'up' | 'down'; text: string } | null;
+/** A fact error that says only that the chart's line is not S-shaped, while it measurably is. */
+export function falseShapeError(error: string, chart: unknown): boolean;
+/** A correction of a chart's lines that asks for the shape the line already has. */
+export function sameShape(lines: unknown, chart: unknown): boolean;
 /** The dot's one move in words (from the first place to the last), or null. */
 export function dotMove(chart: unknown): { dot: string; Y: string; from: string; to: string; start: string; end: string } | null;
 /** The still, simple form of a chart (two marks and one sentence made by code), or null when its line has no one clear way. */

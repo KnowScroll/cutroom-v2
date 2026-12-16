@@ -183,6 +183,13 @@ export const Review = z.strictObject({
     (v) => (Array.isArray(v) ? v.filter((x) => !isBlank(x)) : isBlank(v) ? undefined : v),
     z.array(z.string()).optional(),
   ),
+  /**
+   * Complaints about a chart's curve that the curve itself disproves (D32, #193): a fact error that says only that it is not
+   * S-shaped, or a chart correction that asks for the shape it has. Taken out of `fact_errors` and `notes.charts`, kept here.
+   */
+  dropped_shapes: z
+    .array(z.object({ what: z.string(), said: z.string(), measured: z.string() }))
+    .optional(),
   /** The fact errors of the first answer, kept when its "true" parts restated the claims and the review was asked once more (#122); `fact_errors` is the second answer. */
   first_fact_errors: z.array(z.string()).optional(),
   /** Why the template cannot show the brief's subject at all (design §6.1: re-runs intake once per job). */

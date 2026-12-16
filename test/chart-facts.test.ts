@@ -8,6 +8,8 @@ import {
   contradiction,
   directionOf,
   dotMove,
+  drawnShape,
+  falseShapeError,
   flippedSimple,
   simpleChart,
   simpleTexts,
@@ -16,6 +18,7 @@ import {
   judgedRight,
   keptChart,
   readVerdicts,
+  sameShape,
   settleChart,
   swappedPlaces,
 } from '../engine/chart_facts.mjs';
@@ -499,4 +502,46 @@ await test('chart #176: the saved judgement key has a version, so an answer save
   for (const ch of 'a line a fact') h = ((h << 5) + h + ch.charCodeAt(0)) | 0;
   const old = String(h >>> 0);
   assert.notEqual(chartKey(['a line'], ['a fact']), old);
+});
+
+// D32 (#193): the curve code drew settles what its shape is, and nothing else
+await test('only a fact error that says nothing but "not S-shaped" about an S-shaped curve is false', () => {
+  const S = { x: { name: 'OXYGEN PRESSURE', low: 'LOW', high: 'HIGH' }, y: { name: 'OXYGEN FULLNESS', low: 'LOW', high: 'FULL' }, lines: [{ shape: 's-curve', mid: 0.5 }] }; // prettier-ignore
+  const shaped = (line: object) => drawnShape({ ...S, lines: [line] })?.shape;
+  assert.equal(shaped({ shape: 's-curve', mid: 0.5 }), 's-curve');
+  assert.equal(shaped({ points: [[0, 0], [0.2, 0.05], [0.5, 0.5], [0.8, 0.95], [1, 1]] }), 's-curve'); // prettier-ignore
+  // an s-curve whose middle is far to one side does not level off (or start flat) on the card, whatever it is called
+  for (const line of [
+    { shape: 's-curve', mid: 0.9 },
+    { shape: 'rise' },
+    { shape: 'levels-off' },
+    { shape: 'speeds-up' },
+    { shape: 'hump' },
+  ])
+    // prettier-ignore
+    assert.equal(shaped(line), undefined, JSON.stringify(line));
+
+  // run 20261215-184642, cut 4: the one fact error that refused it
+  const real =
+    "shot 8, 2.58-11.87 s: the chart declares that the line runs from LOW to FULL as oxygen pressure rises from LOW to HIGH, but the drawn curve rises smoothly from the origin and lacks the reference's sigmoidal shape with a steep middle and flattening upper plateau; true: the oxygen-haemoglobin dissociation curve is sigmoidal, and the active-tissue condition is represented by a right-shifted curve with reduced affinity.";
+  assert.equal(falseShapeError(real, S), true);
+  assert.equal(falseShapeError(real, { ...S, lines: [{ shape: 'rise' }] }), false, 'it is right');
+  assert.equal(falseShapeError(real, undefined), false, 'no chart was declared');
+  for (const kept of [
+    // cut 2 of the same run: the shape, and a label that reads wrongly
+    "shot 8, 8.18-8.98 s: the plotted curve is a plain rising ramp that never shows the sigmoidal shape, and the 'LOW' label at the top-left sits beside the vertical axis where it reads as the high end; true: the curve must be sigmoidal",
+    // cut 3: no second curve
+    'shot 8, 8.18 s: the picture shows a single S-curve with no second curve shifted to the right; true: the tissue curve sits to the right of the lung curve',
+    'shot 8, 3 s: the curve is not S-shaped and the unit is wrong; true: the curve is S-shaped, in mmHg',
+    'shot 8, 3 s: the curve is S-shaped, not a plain rise; true: the curve of myoglobin is hyperbolic, not sigmoidal',
+    'shot 8, 3 s: the S-shaped curve rises; true: the sigmoidal curve falls',
+    'shot 8, 3 s: the curve is S-shaped; true: the curve is S-shaped',
+    'shot 8, 3 s: the line says the curve is not S-shaped in the lungs; true: it is S-shaped',
+    'shot 8: the curve lacks an S-shape',
+  ])
+    assert.equal(falseShapeError(kept, S), false, kept);
+
+  assert.equal(sameShape([{ shape: 's-curve' }], S), true);
+  for (const other of [[{ shape: 'levels-off' }], [{ shape: 's-curve', mid: 0.2 }], [], undefined])
+    assert.equal(sameShape(other, S), false, JSON.stringify(other));
 });

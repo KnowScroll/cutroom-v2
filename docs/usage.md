@@ -236,7 +236,7 @@ $CUTROOM_VAR/
       reel-v<n>/CREDITS.md      the sources and licences used in that cut
       reel-v<n>/audio.json      voice and music measures (pitch spread, music fit, voice over music)
       review-<n>/shot<k>.jpg    the frames the review looked at
-      review-<n>.json           the review: approve, scores, fixes with severity (`dropped_notes`: must-fix notes the full-size frames contradict, with the reason; `softened_notes`: those that are real but small, now polish; `first_fact_errors`: the first answer's fact errors, kept when a fact error restated its claim and the review was asked once more)
+      review-<n>.json           the review: approve, scores, fixes with severity (`dropped_notes`: must-fix notes the full-size frames contradict, with the reason; `softened_notes`: those that are real but small, now polish; `dropped_shapes`: complaints about the shape of a chart's curve that the drawn curve disproves; `first_fact_errors`: the first answer's fact errors, kept when a fact error restated its claim and the review was asked once more)
       notes-<n>.json            the fixes sent into cut n
       engine-<n>.log            the engine's log for cut n
       calls-<n>.json            the engine's model calls and token costs for cut n
