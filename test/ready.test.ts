@@ -420,31 +420,33 @@ await test("a matched place replaces only its own background, fills the frame an
 
 // #199: the change must be seen with the sound off, so it is measured on the drawn pixels
 await test('light: blue is thrown aside, a long way leaves red; the sky turns from blue to red; a beam opens from red to violet', async () => {
-  // the mean colour of a w x h box round each point [x, y] of the drawing, and how many pixels are the blue of thrown light left and right
+  // the mean colour of a w x h box round each point [x, y] of the drawing, and how many pixels above and below the beam are the blue of thrown light, left and right
   const look = (id: string, p: string, at: [number, number][]) =>
     on.page.evaluate(
       `(() => { ctx.reset(); ctx.fillStyle = '#fffaf0'; ctx.fillRect(0, 0, 1080, 1920); ctx.save(); ctx.translate(540, 960); HK.ready(${JSON.stringify(id)}, ${p}); ctx.restore();
         const mean = ([x, y]) => { const d = ctx.getImageData(540 + x - 5, 960 + y - 5, 10, 10).data, m = [0, 0, 0]; for (let i = 0; i < d.length; i++) if (i % 4 < 3) m[i % 4] += d[i] / 100; return m; };
-        const d = ctx.getImageData(0, 0, 1080, 1920).data, blue = [0, 0]; for (let i = 0; i < d.length; i += 4) if (d[i] < 90 && d[i + 1] > 90 && d[i + 1] < 160 && d[i + 2] > 230) blue[(i / 4) % 1080 < 540 ? 0 : 1]++;
+        const d = ctx.getImageData(0, 0, 1080, 1920).data, blue = [0, 0]; for (let i = 0; i < d.length; i += 4) if (d[i] < 90 && d[i + 1] > 90 && d[i + 1] < 160 && d[i + 2] > 230) if (Math.abs(Math.floor(i / 4320) - 960) > 75) blue[(i / 4) % 1080 < 540 ? 0 : 1]++;
         return { colours: ${JSON.stringify(at)}.map(mean), blue }; })()`,
     ) as Promise<{ colours: [number, number, number][]; blue: [number, number] }>;
-  const beam: [number, number][] = [[-358, 40], [350, 40]]; // prettier-ignore
+  // along the red stripe, then the blue stripe between the molecules, then where the beam comes out at the green and the blue stripe
+  const red4: [number, number][] = [-290, -235, -75, 97, 270, 400].map((x) => [x, -42]);
+  const air: [number, number][] = [...red4, [-75, 36], [97, 36], [430, 15], [430, 36]];
+  const isRed = (c?: number[]) => !!c && (c[0] ?? 0) > 200 && (c[1] ?? 255) < 110 && (c[2] ?? 255) < 110; // prettier-ignore
+  const isBlue = (c?: number[]) => !!c && (c[2] ?? 0) > 200 && (c[0] ?? 255) < 130 && (c[1] ?? 0) > 100; // prettier-ignore
   const scattering = async (p: string) => {
-    const r = await look('light_scattering', p, beam);
-    const [start = [0, 0, 0], end = [0, 0, 0]] = r.colours;
-    return { start, end, blue: r.blue };
+    const r = await look('light_scattering', p, air);
+    assert.ok(r.colours.slice(0, 6).every(isRed), `${p}: red goes straight through ${JSON.stringify(r.colours)}`); // prettier-ignore
+    return { between: r.colours.slice(6, 8), out: r.colours.slice(8), thrown: r.blue };
   };
   const none = await scattering('{ scatter: 0, path: 1 }');
   const short = await scattering('{ scatter: 1, path: 0 }');
   const long = await scattering('{ scatter: 1, path: 1 }');
-  assert.ok(none.blue[0] + none.blue[1] < 50, 'nothing is thrown aside');
-  assert.ok(short.blue[0] > 5000 && short.blue[1] > 5000, JSON.stringify(short.blue));
-  assert.ok(long.blue[0] > 2 * long.blue[1], `most blue goes early ${JSON.stringify(long.blue)}`);
-  // it comes out of a yellow glow: red and green alike, so neither orange nor red
-  for (const r of [none, short, long])
-    assert.ok(r.start[0] - r.start[1] < 40, `it comes in white-yellow: ${String(r.start)}`);
-  assert.ok(none.end[2] > 180 && short.end[2] > 130, 'a short way leaves it nearly white');
-  assert.ok(long.end[0] > 240 && long.end[1] < 120 && long.end[2] < 40, `${String(long.end)}: red`);
+  assert.ok(none.thrown[0] + none.thrown[1] < 50, 'nothing is thrown aside');
+  assert.ok(Math.min(...short.thrown) > 5000, JSON.stringify(short.thrown));
+  for (const r of [none, short])
+    assert.ok([...r.between, r.out[1]].every(isBlue), 'blue still goes on after a short way');
+  assert.ok(long.thrown[0] > 2 * long.thrown[1], `most blue goes early ${JSON.stringify(long.thrown)}`); // prettier-ignore
+  assert.ok(!isBlue(long.between[1]) && !long.out.some(isBlue), 'a long way leaves no blue');
 
   let red = -1;
   for (const s of [0, 0.25, 0.5, 0.75, 1]) {

@@ -387,10 +387,8 @@ thing('black_hole', {
 // ---------- light: a sunbeam, light scattered by the air, the sky from day to sunset ----------
 // #199: run 20261216-111150 drew the sky as a blue helmet that never turned red, and the scattering of light as a ball with its name on it. The
 // colours of light are the same in every palette (blue light is blue). Air throws each colour aside in proportion to 1 / wavelength^4: against red,
-// about 2 times as much green and 4.4 times as much blue. What goes straight on has lost that much of each: white, then yellow, orange, red
+// about 2 times as much green and 4.4 times as much blue. So a short way through the air costs a little blue, a long one all the blue and most of the green
 const SPECTRUM = ['#ea2b2b', '#ff8c1f', '#ffdc2e', '#3cc65a', '#2f7dff', '#8e45f2'], SUNLIGHT = '#fff3c2', BLUE = '#2f7dff';
-const lost = (depth, k) => Math.exp(-depth * k), hex2 = v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0');
-const sunlightAfter = depth => '#' + [[255, 0], [243, 0.95], [194, 3.4]].map(([v, k]) => hex2(v * lost(depth, k))).join('');
 const ramp = (S, q) => { for (let i = 1; i < S.length; i++) if (q <= S[i][0]) return mix(S[i - 1][1], S[i][1], (q - S[i - 1][0]) / (S[i][0] - S[i - 1][0])); return S[S.length - 1][1]; };
 
 // where a beam of sunlight comes from: a bright glow (never a Sun: a shot may have one), and light that runs along it
@@ -419,16 +417,16 @@ thing('sunbeam', {
   },
 });
 
-// the molecules of the patch: [x, y], those in the beam first
-const IN_BEAM = [[-288, 11], [-188, -15], [-80, 13], [76, -13], [212, 13]], IN_AIR = [[-72, -200], [85, -270], [-105, 205], [72, 180], [8, 292], [-262, -160], [-192, -268], [-215, 152], [-196, 268], [214, -165], [205, -282], [200, 262], [238, 118]];
-const ASIDE = [-Math.PI / 2, 2.3, 0.85, -2.3, Math.PI / 2, -0.85];
+// the beam shows the four colours the viewer follows through the air: red on top runs straight through, blue (the lowest) is thrown aside at each
+// molecule, so the beam gets thinner from below and what comes out is what is left. The two numbers: how much of a colour passes one molecule, on a short and on a long way
+const STRIPES = [[SPECTRUM[0], 1, 1], ['#ffb427', 1, 0.93], [SPECTRUM[3], 0.97, 0.5], [SPECTRUM[4], 0.86, 0.45]], IN_BEAM = [-335, -162, 11, 184, 357];
 thing('light_scattering', {
   cannot: ['prism*', 'rain*', 'mie', 'raman', 'compton', 'cloud*', 'droplet*', 'water*', 'milk*', 'dust*', 'smoke*', 'fog*', 'mist*', 'snow*', 'crystal*', 'glass*', 'diamond*', 'laser*', 'refract*', 'lens*', 'x ray*', 'electron*', 'neutron*', 'moon*', 'mars', 'graph*', 'chart*', 'two beams'],
-  names: ['light scattering', 'sunlight scattering', 'rayleigh scattering', 'scattering of light', 'scattering of sunlight', 'scattered light', 'scattered sunlight', 'scattering light', 'scattering sunlight', 'blue light scattering', 'air scattering', 'atmospheric scattering', 'light scatter', 'sunlight scatter'], filler: [], w: 860, h: 820, animated: true,
-  description: 'Sunlight crossing a patch of air, drawn by the engine: a white beam comes in from the left and goes on to the right through pale air with grey molecules. Where it meets them blue light leaves in straight lines in all directions, also back and up, and hardly any red. Params: scatter, path. It draws its molecules, its light rays and the colour of the beam itself: never draw other rays, molecules or a second beam on it; it has no Sun of its own. For a high Sun use path 0 (the beam that goes on stays nearly white), for a low Sun path 1 (most blue is gone early and what goes on is orange to red). h.asset returns beam_in and beam_out as [x, y], where the beam comes in and where it leaves.',
+  names: ['light scattering', 'sunlight scattering', 'rayleigh scattering', 'scattering of light', 'scattering of sunlight', 'scattered light', 'scattered sunlight', 'scattering light', 'scattering sunlight', 'blue light scattering', 'air scattering', 'atmospheric scattering', 'light scatter', 'sunlight scatter'], filler: [], w: 1000, h: 600, animated: true,
+  description: 'Sunlight crossing the air, drawn by the engine: a beam comes from a bright glow at the left and goes straight on to the right through a wide pale blue field of air with a few big grey molecules. The beam is made of four stripes: red on top, yellow, green, blue. At each molecule blue leaves in short pulses in all directions and the blue stripe gets thinner; the red stripe goes straight through. Params: scatter, path. It draws its air, molecules, pulses and beam itself: never draw other rays, molecules or a second beam on it; it has no Sun of its own. For a high Sun use path 0 (short: all its colours come out, a little less blue), for a low Sun path 1 (long: more air and molecules, only red and orange come out). h.asset returns beam_in and beam_out as [x, y], where the beam comes in and where it leaves.',
   params: [
-    { name: 'scatter', type: 'number', description: 'how much light the air throws aside, 0 none (the white beam goes straight on) to 1 all it can (blue rays in all directions; the default)' },
-    { name: 'path', type: 'number', description: 'how long the way through the air is, 0 short (Sun high) to 1 long (Sun low). With scatter 1 the beam that comes out goes from nearly white through yellow to orange and red' },
+    { name: 'scatter', type: 'number', description: 'how much light the air throws aside, 0 none (the whole beam goes straight on) to 1 all it can (blue in all directions; the default)' },
+    { name: 'path', type: 'number', description: 'how long the way through the air is, 0 short (Sun high) to 1 long (Sun low). With scatter 1 what comes out goes from all the colours to red and orange only' },
   ],
   // when: what else a line's words set for the whole shot: the way through the air is long at sunset
   level: { param: 'scatter', with: { path: 0 }, when: [/\blong(?:er|est)? (?:[\w’']+ ){0,2}(?:paths?|ways?|journey|stretch|distance|trip|route)\b|\b(?:more|thicker) (?:of the |of our )?(?:air|atmosphere)\b|\b(?:sunsets?|evenings?|dusk)\b|\bsun (?:\w+ ){0,2}(?:low\w*|sets|setting|sinks?|down)\b|\b(?:leav\w+|left|mostly|mainly|only) (?:\w+ ){0,2}(?:red|orange)\b/i, { path: 1 }], lo: 0, hi: 1, rest: 0,
@@ -436,29 +434,27 @@ thing('light_scattering', {
     down: /\b(?:without (?:any |the |our )?(?:air|atmosphere)|no (?:air|atmosphere)|stops? (?:scattering|bouncing)|in (?:empty |outer )?space)\b/gi,
     full: /\b(?:from (?:all|every)\b|everywhere|whole (?:\w+ )?sky|long(?:er)? (?:\w+ )?(?:path|way|stretch)|less blue|blue (?:is|has) (?:gone|lost))/i }, states: [{ scatter: 0, path: 0 }, { scatter: 1, path: 0 }, { scatter: 1, path: 1 }],
   draw(p) {
-    const s = fit(p.scatter, 1, 0, 1), path = fit(p.path, 0, 0, 1), t = motion(p), X = 415, B = 52, x0 = lerp(-195, -345, path), x1 = lerp(195, 292, path), depth = s * lerp(0.07, 1.15, path), at = x => depth * clamp((x - x0) / (x1 - x0));
-    const air = soft() ? mix(pal('bg', '#0b072e'), '#5aa2f0', 0.34) : mix('#8cc8f5', paper(), 0.5), mol = soft() ? '#c9d2f2' : mix(ink(), paper(), 0.72), m = (x0 + x1) / 2, r = (x1 - x0) / 2, hh = 370;
-    const here = x => clamp(Math.min(x - x0 - 20, x1 - 20 - x) / 40), blue = soft() ? '#4f9bff' : BLUE, kept = IN_BEAM.map(([x]) => here(x) * s * lost(at(x), 3.4)); // kept: how much blue each molecule of the beam still meets, and throws aside
-    const patch = smooth([[-1, 0], [-0.93, -0.62], [-0.55, -0.95], [0, -1], [0.55, -0.95], [0.93, -0.62], [1, 0], [0.93, 0.62], [0.55, 0.95], [0, 1], [-0.55, 0.95], [-0.93, 0.62]].map(([x, y]) => [m + x * r, y * hh]));
-    const haze = ctx.createLinearGradient(x0, 0, x1, 0); for (let i = 0; i <= 5; i++) haze.addColorStop(i / 5, mix(air, blue, 0.32 * s * lost(depth * i / 5, 3.4))); ctx.fillStyle = haze; ctx.fill(patch); // the air itself looks blue where blue is thrown aside
-    const two = (x, y, a, k) => { if (!(k > 0)) return; ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(k, k); ball(19, 0, 26, mol, { w: Math.max(0, LW - 2) }); ball(-19, 0, 26, mol, { w: Math.max(0, LW - 2) }); ctx.restore(); };
-    IN_AIR.forEach(([x, y], i) => two(x + 5 * Math.sin(t * 0.9 + i), y + 6 * Math.cos(t * 0.8 + i * 2), i * 0.9 + 0.15 * Math.sin(t + i), 0.8 * here(x)));
-    // the beam: white where it comes in; in the air it loses its blue bit by bit, and what is left goes on
-    const beam = new Path2D(); beam.rect(-X, -B, 2 * X, 2 * B); const g = ctx.createLinearGradient(-X, 0, X, 0), u = x => (x + X) / (2 * X); g.addColorStop(0, rgba(sunlightAfter(0), 0)); g.addColorStop(0.06, sunlightAfter(0)); for (let i = 0; i <= 8; i++) g.addColorStop(u(lerp(x0, x1, i / 8)), sunlightAfter(depth * i / 8)); g.addColorStop(0.95, sunlightAfter(depth)); g.addColorStop(1, rgba(sunlightAfter(depth), 0));
-    ctx.fillStyle = g; ctx.fill(beam);
-    for (let i = 0; i < 6; i++) { const f = mod(i * 0.37 + t * 0.35, 1), x = lerp(-X + 60, X - 130, f), y = [-32, 14, 34, -12, 25, -34][i], l = new Path2D(); l.moveTo(x, y); l.lineTo(x + 80, y); stroke(l, 8, `rgba(255,255,255,${0.75 * Math.sin(Math.PI * f)})`); }
-    if (LW > 0) for (const y of [-B, B]) { const l = new Path2D(); l.moveTo(-X, y); l.lineTo(X, y); stroke(l, LW, along(-X, X, ink(), 0.08, 0.94)); }
-    glare(-X + 45, 0, 108);
-    // light thrown aside leaves its molecule in a straight line, in every direction, with a bright spot that runs outward: blue, and a little red
-    const ray = (x, y, a, L, w, c, ph) => {
-      const q = new Path2D(), g = ctx.createRadialGradient(0, 0, 26, 0, 0, 26 + L), f = mod(t * 0.8 + ph, 1), l = new Path2D(), d = 30 + L * 0.7 * f; g.addColorStop(0, c); g.addColorStop(0.62, c); g.addColorStop(1, rgba(c, 0));
-      ctx.save(); ctx.translate(x, y); ctx.rotate(a); q.moveTo(20, -w * 0.4); q.lineTo(26 + L, -w); q.lineTo(26 + L, w); q.lineTo(20, w * 0.4); q.closePath(); ctx.fillStyle = g; ctx.fill(q);
-      l.moveTo(d, 0); l.lineTo(d + L * 0.12, 0); stroke(l, w * 0.55, `rgba(255,255,255,${0.9 * Math.sin(Math.PI * f)})`); ctx.restore();
-    };
-    IN_BEAM.forEach(([x, y], i) => { for (let j = 0; j < 6; j++) { const z = clamp(6 * kept[i] - j); if (z > 0) ray(x, y, ASIDE[(j + i * 2) % 6] + (i % 2 ? 0.28 : -0.24), 270 * z, 17 * Math.sqrt(z), blue, j * 0.31 + i * 0.17); } });
-    if (s > 0) ray(76, -13, 0.72, 215 * s, 8 * s, '#ea2b2b', 0.4);
-    IN_BEAM.forEach(([x, y], i) => two(x, y, i * 1.1 + 0.2 * Math.sin(t + i), here(x)));
-    return { beam_in: [-X, 0], beam_out: [X, 0] };
+    const s = fit(p.scatter, 1, 0, 1), path = fit(p.path, 0, 0, 1), t = motion(p), X = 490, D = 29, TOP = -2 * D, MY = D, x0 = lerp(-285, -455, path), x1 = lerp(307, 462, path), m = (x0 + x1) / 2, r = (x1 - x0) / 2;
+    const here = IN_BEAM.map(x => easeInOut(clamp((Math.min(x - x0, x1 - x) - 40) / 60))), blue = soft() ? '#4f9bff' : BLUE;
+    const passes = (k, x) => IN_BEAM.reduce((q, mx, i) => q * (1 - (1 - lerp(STRIPES[k][1], STRIPES[k][2], path)) * s * here[i] * easeInOut(clamp((x - mx + 30) / 60))), 1), kept = IN_BEAM.map((x, i) => here[i] * s * passes(3, x - 31)); // kept: how much blue each molecule still meets, and throws aside
+    // the air: a wide soft field, bluer where blue is thrown about
+    const air = soft() ? mix(pal('bg', '#0b072e'), '#5aa2f0', 0.3) : mix('#8cc8f5', paper(), 0.5), cloud = k => smooth([[-1, 0.05], [-0.9, -0.55], [-0.56, -0.86], [-0.2, -0.93], [0.18, -1], [0.6, -0.86], [0.92, -0.5], [1, 0.1], [0.88, 0.62], [0.5, 0.92], [0.1, 0.98], [-0.35, 0.95], [-0.74, 0.8], [-0.94, 0.5]].map(([x, y]) => [m + x * (r + k), y * (258 + k)]));
+    const haze = ctx.createLinearGradient(x0, 0, x1, 0); for (let i = 0; i <= 6; i++) haze.addColorStop(i / 6, mix(air, blue, 0.34 * s * passes(3, lerp(x0, x1, i / 6)))); ctx.fillStyle = haze; for (const [k, a] of [[34, 0.3], [17, 0.45], [0, 1]]) { ctx.save(); ctx.globalAlpha *= a; ctx.fill(cloud(k)); ctx.restore(); }
+    // blue leaves each molecule in short soft pulses, ring after ring, evenly in all directions; they fade before they meet the next molecule's
+    IN_BEAM.forEach((x, i) => {
+      const z = clamp((kept[i] - 0.08) / 0.5); if (!(z > 0)) return;
+      for (const up of [-1, 1]) for (const a of [0, 0.39, -0.39, 0.92, -0.92]) { const n = Math.sin(a), c = up * Math.cos(a), far = Math.min(226, 77 / Math.max(0.01, Math.abs(n))); for (let R = 36 + mod(t * 44 + i * 26, 68); R < far; R += 68) { const v = clamp((R - 36) / 22) * clamp((far - R) / 30) * clamp(z * 2.5), L = lerp(8, 14, z); if (!(v > 0)) continue; const q = new Path2D(); q.moveTo(x + n * (R - L), MY + c * (R - L)); q.lineTo(x + n * (R + L), MY + c * (R + L)); stroke(q, lerp(0.6, 1, z) * (25 + 0.05 * R), rgba(blue, v)); } }
+    });
+    // the beam, with a glow of the light that is left where it goes on
+    const end = TOP + D / 2 * STRIPES.reduce((q, _, k) => q + passes(k, X), 0);
+    { const q = ramp([[0, SUNLIGHT], [0.5, '#ffa033'], [1, '#ff5a1f']], s * path), g = ctx.createRadialGradient(X - 60, end, 0, X - 60, end, 120); g.addColorStop(0, rgba(q, 0.8)); g.addColorStop(1, rgba(q, 0)); ctx.fillStyle = g; ctx.fill(oval(X - 60, end, 120)); }
+    const xs = [-X]; for (const x of IN_BEAM) for (let q = -30; q <= 30; q += 10) xs.push(x + q); xs.push(X);
+    const low = xs.map(() => TOP); STRIPES.forEach(([c], k) => { const q = new Path2D(), up = [...low]; xs.forEach((x, i) => { low[i] += D * passes(k, x); q.lineTo(x, up[i]); }); for (let i = xs.length - 1; i >= 0; i--) q.lineTo(xs[i], low[i] + (k < 3 ? 1 : 0)); q.closePath(); ctx.fillStyle = along(-X, X, mix(c, SUNLIGHT, 0.14), 0.16, 0.93); ctx.fill(q); });
+    if (LW > 0) { const a = new Path2D(), b = new Path2D(), c = along(-X, X, ink(), 0.12, 0.93); a.moveTo(-X, TOP); a.lineTo(X, TOP); xs.forEach((x, i) => b.lineTo(x, low[i])); stroke(a, LW, c); stroke(b, LW, c); }
+    for (let i = 0; i < 4; i++) { const f = mod(i * 0.27 + t * 0.3, 1), x = lerp(-X + 70, X - 140, f), l = new Path2D(), y = TOP + D * (i % 2 ? 0.5 : 1.5); l.moveTo(x, y); l.lineTo(x + 64, y); stroke(l, 8, `rgba(255,255,255,${0.6 * Math.sin(Math.PI * f)})`); }
+    glare(-X + 70, TOP + 2 * D, 112);
+    IN_BEAM.forEach((x, i) => { if (!(here[i] > 0)) return; ctx.save(); ctx.translate(x, MY); ctx.rotate(i * 0.9 + 0.12 * Math.sin(t + i)); ctx.scale(here[i], here[i]); const mol = soft() ? '#d6dcf6' : mix(ink(), paper(), 0.76); ball(21, 0, 32, mol); ball(-21, 0, 32, mol); ctx.restore(); });
+    return { beam_in: [-X, 0], beam_out: [X, end] };
   },
 });
 
@@ -612,7 +608,7 @@ place('sea', {
 
 // the soft look draws each thing at this scale (and its box too), so that half the longest side of what the stage measures of it is 272 px at
 // scale 1 (the kurzgesagt rule: a shot draws a thing of radius R at scale R / 272). The stage's own box measure gave these numbers (a test checks them)
-const FIT = { haemoglobin: 0.834, oxygen: 3.17, carbon_dioxide: 2.628, water: 2.364, red_blood_cell: 0.774, lungs: 0.63, heart: 0.704, muscle_cell: 0.633, black_hole: 0.806, sunbeam: 0.742, light_scattering: 0.67, sky: 0.698 };
+const FIT = { haemoglobin: 0.834, oxygen: 3.17, carbon_dioxide: 2.628, water: 2.364, red_blood_cell: 0.774, lungs: 0.63, heart: 0.704, muscle_cell: 0.633, black_hole: 0.806, sunbeam: 0.742, light_scattering: 0.57, sky: 0.698 };
 for (const id in FIT) THINGS[id].fit = FIT[id];
 
 // ---------- the library's own API for the engine and the stage ----------
