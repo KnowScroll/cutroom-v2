@@ -135,12 +135,8 @@ function sha256(data: string | Buffer): string {
  * cut 2, with 1), then within the length cap (a cut over it never beats one within it), then fewest blocking FAILs, then
  * fewest must-fix notes, then the highest score sum (an unreviewed cut has none).
  */
-function compareCuts(a: CutRecord, b: CutRecord, ignoreTemplatePatch = false): number {
-  // a template patch counts as a must-fix note; grading a patch (design §5.3) must not count the patch it asked for
-  const mustFix = (c: CutRecord): number =>
-    c.review === null
-      ? 0
-      : mustFixNotes(c.review).filter((k) => !ignoreTemplatePatch || k !== 'template patch').length;
+function compareCuts(a: CutRecord, b: CutRecord): number {
+  const mustFix = (c: CutRecord): number => (c.review === null ? 0 : mustFixNotes(c.review).length);
   const keys = (c: CutRecord): number[] => [
     isApproved(c) ? 0 : 1,
     factErrors(c).length,
@@ -177,16 +173,20 @@ function describe(e: unknown): string {
 }
 
 // The engine's work-folder plan.json (planJson in engine/asset_reel.mjs): the shots and assets the notes may name.
+// simple: made by code, and why (simpleShot, simpleAsset and simpleKit there).
+const Simple = z.object({ why: z.string() }).optional();
 const WorkPlan = z.object({
-  assets: z.array(z.object({ id: z.string() })),
+  assets: z.array(z.object({ id: z.string(), simple: Simple })),
   shots: z.array(
     z.object({
       lines: z.array(z.unknown()),
       idea: z.string().optional(),
       see: z.string().optional(),
       cue: z.object({ show: z.string().optional() }).optional(),
+      simple: Simple,
     }),
   ),
+  simple_kit: z.string().optional(),
 });
 type WorkPlan = z.infer<typeof WorkPlan>;
 
@@ -195,6 +195,19 @@ async function readWorkPlan(workDir: string): Promise<WorkPlan> {
   const parsed = WorkPlan.safeParse(JSON.parse(await readFile(file, 'utf8')));
   if (!parsed.success) throw new Error(`${file}: ${parsed.error.message}`);
   return parsed.data;
+}
+
+/** What the work plan says is a simple version made by code (D31). */
+function simplifiedIn(plan: WorkPlan): CutRecord['simplified'] {
+  return [
+    ...plan.shots.flatMap((s, i) =>
+      s.simple === undefined ? [] : [{ what: `shot ${String(i + 1)}`, why: s.simple.why }],
+    ),
+    ...plan.assets.flatMap((a) =>
+      a.simple === undefined ? [] : [{ what: `asset ${a.id}`, why: a.simple.why }],
+    ),
+    ...(plan.simple_kit === undefined ? [] : [{ what: 'kit', why: plan.simple_kit }]),
+  ];
 }
 
 const lineKey = (l: unknown): string => {
@@ -388,6 +401,75 @@ export function addBlockingShots(
   return { notes: { ...notes, shots }, added };
 }
 
+/**
+ * The shots and assets a cut's review says must change (`shot <n>`, `asset <id>`): its must-fix notes, the shots its fact
+ * errors name, and the shots that shipped failing. Not `lines <n>`: a wrong line is fixed by new words, not a new picture.
+ */
+function mustChange(cut: CutRecord, plan: WorkPlan): Set<string> {
+  if (cut.review === null) return new Set();
+  const { notes, fact_errors } = cut.review;
+  const noted = mustFixNotes(cut.review).filter((k) => /^(shot|asset) /.test(k));
+  const wrong = Object.keys(addFactErrors({}, fact_errors ?? [], plan).routed);
+  const failing = addBlockingShots({}, cut, plan).added;
+  const charts = Object.keys(notes.charts ?? {});
+  return new Set([...noted, ...[...wrong, ...failing, ...charts].map((k) => `shot ${k}`)]);
+}
+
+/**
+ * D31: a shot or asset gets one fix. One that the review of the cut before and this one both say must change, with a notes
+ * round between them, is made simple by code (its redraw note goes); one that is simple already stays as it is.
+ */
+export function simplifyRepeated(
+  notes: ReviewNotes,
+  cut: CutRecord,
+  previous: CutRecord | null,
+  plan: WorkPlan,
+): {
+  notes: ReviewNotes;
+  simplify: { shots: Record<string, string>; assets: Record<string, string> };
+  must: string[];
+  ignored: string[];
+} {
+  const shots: Record<string, string> = { ...notes.shots };
+  const assets: Record<string, string> = { ...notes.assets };
+  const simplify = { shots: {} as Record<string, string>, assets: {} as Record<string, string> };
+  const now = mustChange(cut, plan);
+  const before = previous === null ? new Set<string>() : mustChange(previous, plan);
+  const ignored: string[] = [];
+  const take = (
+    kind: 'shot' | 'asset',
+    from: Record<string, string>,
+    to: Record<string, string>,
+    simple: (k: string) => boolean,
+  ): void => {
+    for (const [k, note] of Object.entries(from)) {
+      const key = `${kind} ${k}`;
+      if (simple(k)) ignored.push(`${key}: already a simple one made by code`);
+      else if (now.has(key) && before.has(key))
+        to[k] = `two reviews asked for a must-fix change: ${note.slice(0, 200)}`;
+      else continue;
+      Reflect.deleteProperty(from, k);
+    }
+  };
+  take('shot', shots, simplify.shots, (k) => plan.shots[Number(k) - 1]?.simple !== undefined);
+  take(
+    'asset',
+    assets,
+    simplify.assets,
+    (k) => plan.assets.find((a) => a.id === k)?.simple !== undefined,
+  );
+  const left = [
+    ...Object.keys(shots).map((k) => `shot ${k}`),
+    ...Object.keys(assets).map((k) => `asset ${k}`),
+  ];
+  return {
+    notes: { ...notes, shots, assets },
+    simplify,
+    must: left.filter((k) => now.has(k)),
+    ignored,
+  };
+}
+
 function noteCount(notes: ReviewNotes): number {
   return (
     Object.keys(notes.lines ?? {}).length +
@@ -565,6 +647,8 @@ interface RoundInput {
   fit: Intake['fit'];
   /** Notes rounds since the last template round: a template round's rerun drops their changes. */
   notesRounds: readonly number[];
+  /** The cut before, when a notes round made this one from it: a must-fix note both reviews give makes the shot simple (D31). */
+  previous: CutRecord | null;
   event: (stage: string, name: string, data: unknown) => Promise<void>;
   /** The counted M3 client (the fact check of the review's new lines is one call). */
   m3: (req: M3Request) => Promise<M3Result>;
@@ -581,6 +665,7 @@ function newRound(i: RoundInput): FixRound {
     intake: null,
     notes_file: null,
     ignored_notes: [],
+    simplified: [],
     patch: null,
     rejected_patches: [],
     drops_rounds: [],
@@ -820,15 +905,35 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
   if (gated.added.length > 0) {
     await i.event('round', 'notes.blocking_added', { round: i.n, shots: gated.added });
   }
+  const repeated = simplifyRepeated(
+    checked.notes,
+    i.cut,
+    i.previous,
+    await readWorkPlan(i.workDir),
+  );
+  checked.notes = repeated.notes;
+  checked.ignored.push(...repeated.ignored);
+  record.simplified = [
+    ...Object.keys(repeated.simplify.shots).map((k) => `shot ${k}`),
+    ...Object.keys(repeated.simplify.assets).map((k) => `asset ${k}`),
+  ];
+  if (record.simplified.length > 0) {
+    await i.event('round', 'notes.simplified', { round: i.n, ...repeated.simplify });
+  }
   record.ignored_notes = checked.ignored;
   if (checked.ignored.length > 0) {
     await i.event('round', 'notes.ignored', { round: i.n, notes: checked.ignored });
   }
-  if (noteCount(checked.notes) > 0) {
+  if (noteCount(checked.notes) + record.simplified.length > 0) {
     const before = await snapshot(i.workDir);
     const file = path.join(i.runDir, `notes-${String(i.n + 1)}.json`);
     // a JS string written as utf8 has no BOM, which the engine's JSON.parse would reject
-    await writeFile(file, `${JSON.stringify(checked.notes, null, 2)}\n`, 'utf8');
+    const order = {
+      ...checked.notes,
+      ...(repeated.must.length > 0 ? { must: repeated.must } : {}),
+      ...(record.simplified.length > 0 ? { simplify: repeated.simplify } : {}),
+    };
+    await writeFile(file, `${JSON.stringify(order, null, 2)}\n`, 'utf8');
     record.notes_file = file;
     await i.event('round', 'notes.written', { round: i.n, file, notes: checked.notes });
     return { record, notes: checked.notes, patches: null, before };
@@ -1191,9 +1296,14 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
           ],
           kit_holes: cut.kitHoles,
           shipped_failing: [],
+          simplified: simplifiedIn(await readWorkPlan(workDir)),
           credits: await readFile(cut.creditsPath, 'utf8'),
         };
         cuts.push(record);
+        if (record.simplified.length > 0) {
+          await event('engine', 'engine.simplified', { cut: n, simplified: record.simplified });
+          log(`made simple by code: ${record.simplified.map((s) => s.what).join(', ')}`);
+        }
         if (made !== null && made.before !== null && made.notes !== null) {
           const cmp = compare(made.before, await snapshot(workDir), made.notes);
           made.record.changed = cmp.changed;
@@ -1257,10 +1367,25 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
           await event('review', 'review.patch_unusable', {
             cut: n,
             patches: review.unusable_patches,
-            why: 'set aside as unusable: not applied, and the cut stays unapproved like any template patch (D26)',
+            why: 'set aside as unusable: not applied (a template patch does not block a cut, D30)',
           });
         }
-        log(`review ${String(n)}: ${review.approve ? 'approve' : 'fixes wanted'}`);
+        const droppedNotes = Object.keys(review.dropped_notes ?? {});
+        if (droppedNotes.length > 0) {
+          await event('review', 'review.notes_dropped', { cut: n, notes: review.dropped_notes });
+        }
+        if (review.dropped_shapes !== undefined) {
+          await event('review', 'review.shapes_dropped', {
+            cut: n,
+            shapes: review.dropped_shapes,
+          });
+        }
+        if (review.softened_notes !== undefined) {
+          await event('review', 'review.notes_softened', { cut: n, notes: review.softened_notes });
+        }
+        log(
+          `review ${String(n)}: ${isApproved(record) ? 'approved' : 'fixes wanted'}${droppedNotes.length > 0 ? ` (dropped, the frames contradict them: ${droppedNotes.join(', ')})` : ''}`,
+        );
       }
       // recordNextCut rewrites the entry's `next`, so a resume may repeat it
       const patched = made?.record.patch ?? null;
@@ -1273,7 +1398,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
         });
         // design §5.3: a patch stays only if the cut it made ranks better than the cut that asked for it; one that
         // does not is undone when the job ends (revertUnkept), since this job's later cuts resume from its checkpoints
-        patched.kept = compareCuts(record, asked, true) < 0;
+        patched.kept = compareCuts(record, asked) < 0;
         await event('round', 'patch.graded', {
           k: patched.k,
           cut: n,
@@ -1284,7 +1409,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
       }
 
       if (isApproved(record)) {
-        loopEnd = `cut ${String(n)} approved (the review says approve; no must-fix note, no fact error, no blocking gate FAIL)`;
+        loopEnd = `cut ${String(n)} approved (no must-fix note, no fact error, no blocking gate FAIL)`;
         break;
       }
       if (n > MAX_FIX_ROUNDS) {
@@ -1319,6 +1444,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
         voice: pitchFails && next !== undefined ? { from: voiceKey, to: next } : null,
         fit: cutIntake.fit,
         notesRounds,
+        previous: notesRounds.includes(n - 1) ? (cuts.find((c) => c.n === n - 1) ?? null) : null,
         event,
       };
       const wrongTemplate = review.wrong_template;
@@ -1342,7 +1468,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
             })
           : await planRound(roundInput);
       if ('none' in planned) {
-        loopEnd = `no valid fix after cut ${String(n)} (${planned.none})${reasked ? '; the review was asked again (it approved against a blocking gate FAIL or a fact error, or said no with no must-fix note)' : ''}`;
+        loopEnd = `no valid fix after cut ${String(n)} (${planned.none})${reasked ? '; the review was asked again (it approved against a blocking gate FAIL or a fact error)' : ''}`;
         await event('round', 'round.none', { cut: n, why: planned.none });
         break;
       }
@@ -1500,8 +1626,7 @@ export async function continueStills(
 }
 
 function selectionWhy(chosen: CutRecord, cuts: number, approved: boolean): string {
-  if (approved)
-    return 'approved (the review says approve; no must-fix note, no fact error, no blocking gate FAIL)';
+  if (approved) return 'approved (no must-fix note, no fact error, no blocking gate FAIL)';
   const fails = blockingFails(chosen);
   const wrong = factErrors(chosen).length;
   const mustFix = chosen.review === null ? 0 : mustFixNotes(chosen.review).length;

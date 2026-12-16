@@ -106,10 +106,22 @@ const draw = (code: string, t: number, withChart: boolean) => {
 const shot = (p: string) =>
   `function draw(ctx, lt, sh, h, kit) { kit.bg(ctx, lt, 'x'); h.asset('haemoglobin', 540, 1400, 1, ${p}); }`;
 
-void test('the two shapes of haemoglobin differ by at least a fifth in width', async () => {
-  const tight = await draw(shot('{ seats: 0, loose: 0 }'), 1, false),
-    open = await draw(shot('{ seats: 0, loose: 1 }'), 1, false);
-  assert.ok(tight.w < open.w * 0.82, `${String(tight.w)} against ${String(open.w)}`);
+void test('haemoglobin opens as oxygen binds and tightens as it leaves, whatever else the shot passes (#191)', async () => {
+  const at = async (p: string) => (await draw(shot(p), 1, false)).w;
+  const widths: number[] = [];
+  for (const n of [0, 1, 2, 3, 4]) widths.push(await at(`{ seats: ${String(n)} }`));
+  const all = widths.join(', ');
+  assert.ok(
+    widths.every((w, i) => i === 0 || w >= (widths[i - 1] ?? 0)),
+    `never narrower with more oxygen: ${all}`,
+  );
+  const [empty = 0, one = 0, , three = 0, full = 0] = widths;
+  assert.ok(empty < full * 0.82, `the two shapes differ by a fifth: ${all}`);
+  assert.ok(empty < one * 0.93 && three < full * 0.93, `one oxygen is enough to see it: ${all}`);
+  // run 20261215-155748 shots 7 and 8: the oxygen left (4 to 3) while the shot opened the shape (loose 0.1 to 1)
+  const before = await at('{ seats: 4, loose: 0.1 }'),
+    after = await at('{ seats: 3, loose: 1 }');
+  assert.ok(after < before * 0.93, `it tightens: ${String(before)} to ${String(after)}`);
 });
 
 void test('beside a chart whose line moves right the seats empty, whatever the shot passes', async () => {

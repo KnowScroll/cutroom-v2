@@ -128,7 +128,8 @@ export async function buildResult(varDir: string, job: Job): Promise<ReelResult 
     id: job.id,
     request_id: job.request_id,
     status: job.status,
-    approved: isApproved(cut),
+    // a run refused when it was made stays refused: the rule became calmer since (D30)
+    approved: run.approved && isApproved(cut),
     selected_cut: n,
     template: cut.template,
     voice_model: cut.voice_model,

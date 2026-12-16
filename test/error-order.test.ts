@@ -1,11 +1,9 @@
 // cutroom-v2 #143: the errors a drawing is rejected with reach the model in the order they should be fixed, and none is dropped.
 // The strings are the stage's real messages (engine/stage_asset.html, engine/plan_checks.mjs) as the recorded logs show them.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { cannotRun, drawsNothing, orderErrors, simplerRequest } from '../engine/plan_checks.mjs';
+import { cannotRun, drawsNothing, orderErrors } from '../engine/plan_checks.mjs';
 import { openStage, validateAsset } from './fixtures/stage.ts';
 import { parseLog } from '../src/engine.ts';
 
@@ -69,23 +67,6 @@ await test('errors are ordered runtime, layout, unknown, text, timing and motion
   assert.deepEqual(orderErrors([overlap, spill]), [overlap, spill]);
   assert.deepEqual(orderErrors([spill, overlap]), [spill, overlap]);
   assert.deepEqual(orderErrors([]), []);
-});
-
-await test('the simpler request repeats the ordered errors and lists what must stay', async () => {
-  const template = await readFile(
-    path.join(import.meta.dirname, '..', 'engine', 'prompts', 'simpler.txt'),
-    'utf8',
-  );
-  const text = simplerRequest(
-    template,
-    [spill, hero],
-    ['the hero "pump" at its size', 'the change on the cue word "hot"'],
-  );
-  assert.ok(text.includes(`- ${hero}\n- ${spill}`));
-  assert.ok(text.includes('- the hero "pump" at its size\n- the change on the cue word "hot"'));
-  assert.ok(!text.includes('{ERRORS}') && !text.includes('{KEEP}'));
-  assert.match(text, /MUST STAY/);
-  assert.match(text, /MAY GO/);
 });
 
 await test('the log line the shipped_failing gate reads is recognised with the new and the old wording', () => {

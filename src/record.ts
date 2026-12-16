@@ -143,8 +143,9 @@ export type ReviewNotes = z.infer<typeof ReviewNotes>;
 const isBlank = (v: unknown): boolean => v === null || (typeof v === 'string' && v.trim() === '');
 
 /**
- * How much a note matters (design D26): `must_fix` is a wrong fact, unreadable, clipped or overlapping text a viewer
- * notices, a broken, blank or frozen shot, an audio problem or a length over the cap; everything else is `polish`.
+ * How much a note matters (design D26, D30): `must_fix` is a wrong fact, number or label, an empty box or a blank or
+ * frozen scene, text that cannot be read, a picture that says the opposite of its line, the main subject missing, broken
+ * sound or a length over the cap; everything else is `polish`.
  */
 export const NoteSeverity = z.enum(['must_fix', 'polish']);
 export type NoteSeverity = z.infer<typeof NoteSeverity>;
@@ -167,15 +168,28 @@ export const Review = z.strictObject({
     z.array(TemplatePatch).optional(),
   ),
   /**
-   * Entries of the review's template_patch that could not be used (#129), set aside as unusable. They are not applied,
-   * but they count as a template patch for approval (D26), so tolerance never approves a cut.
+   * Entries of the review's template_patch that could not be used (#129), set aside as unusable. They are not applied;
+   * like any template patch they do not block approval (D30).
    */
   unusable_patches: z.array(UnusablePatch).optional(),
+  /** Must-fix notes the full-size frames contradicted (D30, #190): taken out of `notes`, kept here with what the frames show. */
+  dropped_notes: z
+    .record(z.string(), z.object({ note: z.string(), frames_show: z.string() }))
+    .optional(),
+  /** Must-fix notes that check found real but small, so marked `polish`: they stay in `notes` and no longer block (D30). */
+  softened_notes: z.record(z.string(), z.object({ frames_show: z.string() })).optional(),
   /** Claims the cut says or shows that are false (design §6.5: a cut with one ranks after every cut without). */
   fact_errors: z.preprocess(
     (v) => (Array.isArray(v) ? v.filter((x) => !isBlank(x)) : isBlank(v) ? undefined : v),
     z.array(z.string()).optional(),
   ),
+  /**
+   * Complaints about a chart's curve that the curve itself disproves (D32, #193): a fact error that says only that it is not
+   * S-shaped, or a chart correction that asks for the shape it has. Taken out of `fact_errors` and `notes.charts`, kept here.
+   */
+  dropped_shapes: z
+    .array(z.object({ what: z.string(), said: z.string(), measured: z.string() }))
+    .optional(),
   /** The fact errors of the first answer, kept when its "true" parts restated the claims and the review was asked once more (#122); `fact_errors` is the second answer. */
   first_fact_errors: z.array(z.string()).optional(),
   /** Why the template cannot show the brief's subject at all (design §6.1: re-runs intake once per job). */
@@ -216,6 +230,8 @@ export const CutRecord = z.object({
   kit_holes: z.array(z.string()).default([]),
   /** What the shipped_failing gate counted: this cut's log, plus earlier failing steps whose code is unchanged. */
   shipped_failing: z.array(ShippedStep).default([]),
+  /** What is a simple version made by code in this cut (D31, #191): `shot 3`, `asset lungs` or `kit`, and why. */
+  simplified: z.array(z.object({ what: z.string(), why: z.string() })).default([]),
   credits: z.string(),
 });
 export type CutRecord = z.infer<typeof CutRecord>;
@@ -254,6 +270,8 @@ export const FixRound = z.object({
   notes_file: z.string().nullable(),
   /** Review notes not passed on: on a shot or asset the work plan.json lacks, or skipped by a template round. */
   ignored_notes: z.array(z.string()),
+  /** `shot <n>` / `asset <id>` made simple by code this round: a must-fix note in two reviews running (D31). */
+  simplified: z.array(z.string()).default([]),
   /** The applied patch's history entry and the checkpoints it deleted (template round). */
   patch: z
     .object({
@@ -522,12 +540,16 @@ export function noteKeys(notes: ReviewNotes): string[] {
   ];
 }
 
-/** Words that name a defect only a must-fix note names (D26); word-bounded, so "eclipse" and "blanket" do not match. */
+/**
+ * Defects that are never small (D30): text nobody can read, an empty box, a blank or frozen scene, a wrong fact, number or
+ * label. A note marked `polish` that names one still blocks. "Overlapping", "clipped" or "cut off" alone do not: those are
+ * small as often as not, and the severity says which.
+ */
 const BLOCKING_WORDS =
-  /\b(clipped|clipping|cut off|overlapping|overlaps|unreadable|illegible|frozen|blank)\b|\bwrong (fact|number|label|place)\b/i;
+  /\b(unreadable|illegible)\b|\b(blank|frozen) (shot|scene|frame|screen|picture)\b|\b(shot|scene|frame|screen|picture) (is|stays) (blank|frozen)\b|\b(empty|blank) (box|panel|label|board|card)\b|\bwrong (fact|number|label)\b/i;
 
 /** The text a note carries, by its key (`shot <n>`, `asset <id>`); line notes are always must-fix and have no text here. */
-function noteText(notes: ReviewNotes, key: string): string {
+export function noteText(notes: ReviewNotes, key: string): string {
   const [kind, ...rest] = key.split(' ');
   const id = rest.join(' ');
   if (kind === 'shot') return notes.shots?.[id] ?? '';
@@ -536,33 +558,31 @@ function noteText(notes: ReviewNotes, key: string): string {
 }
 
 /**
- * The notes the cut cannot be published with (D26). Must-fix are: every `lines <n>` note (the prompt allows a line
+ * The notes the cut cannot be published with (D26, D30). Must-fix are: every `lines <n>` note (the prompt allows a line
  * change only for a wrong fact or a line the picture contradicts, so it is never polish whatever the map says); every
- * note the severity map does not mark `polish` (none recorded counts as must-fix); every note marked `polish` whose text
- * has a blocking word (clipped, cut off, overlapping, unreadable, illegible, frozen, blank, wrong fact, number, label or
- * place); and a template patch (a review that carries one is not approved). A failing blocking gate blocks in isApproved.
+ * note the severity map does not mark `polish` (none recorded counts as must-fix); and every note marked `polish` whose
+ * text names a defect that is never small (BLOCKING_WORDS). A template patch does not block; a failing blocking gate
+ * blocks in isApproved.
  */
 export function mustFixNotes(review: Review): string[] {
-  const keys = noteKeys(review.notes).filter(
+  return noteKeys(review.notes).filter(
     (k) =>
       k.startsWith('lines ') ||
+      k.startsWith('chart ') || // a chart correction says the chart shows something false
       review.severity?.[k] !== 'polish' ||
       BLOCKING_WORDS.test(noteText(review.notes, k)),
   );
-  const patched = (review.template_patch?.length ?? 0) + (review.unusable_patches?.length ?? 0) > 0;
-  return patched ? [...keys, 'template patch'] : keys;
 }
 
 /**
- * Approved (design §6.5, D26): the review itself says approve, no blocking gate FAIL, no fact error, no must-fix note
- * (see mustFixNotes) and the review does not call the template wrong. A review that says no is never approved, even
- * when it lists only polish notes: review.ts asks once more and a contradiction that remains is not approved.
- * Polish notes do not block; the fix rounds still use them while rounds remain. Recomputed whenever a result is read;
- * every condition is the old rule's or stricter, so a job read again can only go from approved to not approved.
+ * Approved (design §6.5, D26, D30): code decides from the review's findings, not from its own `approve`: no blocking gate
+ * FAIL, no fact error, no must-fix note (see mustFixNotes) and the review does not call the template wrong. Polish notes
+ * and template patches do not block. An unreviewed cut is never approved. This rule is calmer than the one older runs were
+ * judged by, so a finished run is never approved later by reading it again: result.ts also needs the run's own `approved`.
  */
 export function isApproved(cut: CutRecord): boolean {
   const review = cut.review;
-  if (review === null || !review.approve) return false;
+  if (review === null) return false;
   if (blockingFails(cut) > 0 || factErrors(cut).length > 0) return false;
   return review.wrong_template === undefined && mustFixNotes(review).length === 0;
 }
@@ -626,6 +646,7 @@ function roundLine(r: FixRound): string {
   if (r.unchanged !== null && targets(r.unchanged) !== 'nothing') {
     parts.push(`noted but unchanged: ${targets(r.unchanged)}`);
   }
+  if (r.simplified.length > 0) parts.push(`made simple: ${r.simplified.join(', ')}`);
   if (r.ignored_notes.length > 0) parts.push(`notes not passed on: ${r.ignored_notes.join(', ')}`);
   if (r.voice !== null) parts.push(`voice ${r.voice.from} -> ${r.voice.to}`);
   return parts.join('; ');
@@ -699,6 +720,18 @@ export function renderReport(run: RunRecord): string {
 
   if (run.rounds.length > 0) {
     out.push('## Fix rounds', '', ...run.rounds.map((r) => `- ${roundLine(r)}`), '');
+  }
+
+  if (selected !== undefined && selected.simplified.length > 0) {
+    const shots = selected.simplified.filter((s) => s.what.startsWith('shot ')).length;
+    out.push(
+      '## Made simple by code (selected cut)',
+      '',
+      `${String(shots)} simple scene(s), ${String(selected.simplified.length - shots)} simple drawing(s) or kit: the model's try and retry were refused, or two reviews running asked for a must-fix change.`,
+      '',
+      ...selected.simplified.map((s) => `- ${s.what}: ${s.why}`),
+      '',
+    );
   }
 
   const wrong: string[] = [];

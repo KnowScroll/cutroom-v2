@@ -205,6 +205,15 @@ async function review(args: string[]): Promise<number> {
       `review of cut ${String(cut)} written: ${result.file}`,
       `approved: ${result.approved ? 'yes' : 'no'} (the review said ${result.review.approve ? 'approve' : 'fixes wanted'})`,
       `blocking gate FAILs: ${String(result.blockingFails)}, fact errors: ${String(result.factErrors)}, must-fix notes: ${String(result.mustFix.length)}${must}`,
+      ...Object.entries(result.review.dropped_notes ?? {}).map(
+        ([key, d]) => `dropped, the frames contradict it: ${key} (${d.frames_show})`,
+      ),
+      ...(result.review.dropped_shapes ?? []).map(
+        (d) => `dropped, the drawn curve disproves it: ${d.what} (${d.said})`,
+      ),
+      ...Object.entries(result.review.softened_notes ?? {}).map(
+        ([key, d]) => `now polish, not a fault that blocks: ${key} (${d.frames_show})`,
+      ),
       ...(result.restated.length > 0
         ? [
             `fact errors that restated their claim, asked once more: ${String(result.restated.length)}`,

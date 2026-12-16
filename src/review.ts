@@ -1,14 +1,15 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { chartSentences } from '../engine/chart_facts.mjs';
+import { chartSentences, drawnShape, falseShapeError, sameShape } from '../engine/chart_facts.mjs';
 import { CHART_SHAPES } from '../engine/plan_checks.mjs';
 import type { CutResult } from './engine.ts';
 import type { ContentBlock, M3Request, M3Result, Message } from './minimax.ts';
+import { dropContradicted, type CheckedShot } from './notecheck.ts';
 import {
   gateValue,
-  mustFixNotes,
   noteKeys,
   Review,
   type Gate,
@@ -62,7 +63,12 @@ const PlanJson = z.object({
     .optional(),
   assets: z.array(z.object({ id: z.string() })),
   shots: z.array(
-    z.object({ point: z.string().optional(), idea: z.string(), chart: z.unknown().optional() }),
+    z.object({
+      point: z.string().optional(),
+      idea: z.string(),
+      chart: z.unknown().optional(),
+      uses: z.array(z.string()).optional(),
+    }),
   ),
 });
 
@@ -491,8 +497,7 @@ function sortPatches(raw: readonly unknown[]): { usable: unknown[]; unusable: Un
 /**
  * The answer as a Review, with every note on a shot and asset of this cut. A template_patch entry that cannot be used
  * never makes the answer unusable and is never asked again (that would invite the model to drop a patch that blocks
- * approval): it is left out of `template_patch` and kept in `unusable_patches`, where it still blocks approval like any
- * template patch (D26, #129). A single entry sent as an object is read as a list of one.
+ * approval): it is left out of `template_patch` and kept in `unusable_patches` (#129). A single entry sent as an object is read as a list of one.
  */
 function readAnswer(json: string, shots: number, assetIds: readonly string[]): Review {
   const raw = cleanCharts(normaliseSeverity(parseJson(json)), shots);
@@ -515,7 +520,7 @@ function readAnswer(json: string, shots: number, assetIds: readonly string[]): R
     ) {
       // a blank string is absent, as before (record.ts isBlank)
     } else if (sent !== undefined && sent !== null) {
-      // a string, number or boolean where a list belongs: one unusable entry, so it blocks approval like any patch
+      // a string, number or boolean where a list belongs: one unusable entry
       obj.template_patch = [];
       obj.unusable_patches = [{ entry: sent, problem: 'template_patch is not a list' }];
     }
@@ -546,6 +551,49 @@ function readAnswer(json: string, shots: number, assetIds: readonly string[]): R
     }
   }
   return review;
+}
+
+/**
+ * D32 (#193): code drew the curve, so code settles what its shape is. A fact error that says only that the curve is not
+ * S-shaped while it measurably is, and a chart correction that asks for the shape the line has, leave the review and are
+ * kept in `dropped_shapes`. Every other fact error stays, also one that names the shape and anything else.
+ */
+export function dropFalseShapes(review: Review, charts: readonly unknown[]): Review {
+  const dropped: NonNullable<Review['dropped_shapes']> = [];
+  const measured = (chart: unknown): string => drawnShape(chart)?.text ?? '';
+  const fact_errors = review.fact_errors?.filter((e) => {
+    const n = /^\s*shot\s+(\d+)/i.exec(e)?.[1]; // falseShapeError refuses an error that names more than one
+    const chart = n === undefined ? undefined : charts[Number(n) - 1];
+    if (!falseShapeError(e, chart)) return true;
+    dropped.push({ what: 'fact error', said: e, measured: measured(chart) });
+    return false;
+  });
+  const severity = { ...review.severity };
+  const notes = Object.entries(review.notes.charts ?? {}).flatMap(([k, note]) => {
+    const chart = charts[Number(k) - 1];
+    if (note.lines === undefined || !sameShape(note.lines, chart)) return [[k, note] as const];
+    dropped.push({
+      what: `chart ${k}`,
+      said: JSON.stringify({ lines: note.lines }),
+      measured: measured(chart),
+    });
+    const rest = { ...note };
+    delete rest.lines;
+    if (Object.keys(rest).length > 0) return [[k, rest] as const];
+    Reflect.deleteProperty(severity, `chart ${k}`);
+    return [];
+  });
+  if (dropped.length === 0) return review;
+  return {
+    ...review,
+    fact_errors,
+    notes: {
+      ...review.notes,
+      ...(review.notes.charts === undefined ? {} : { charts: Object.fromEntries(notes) }),
+    },
+    ...(review.severity === undefined ? {} : { severity }),
+    dropped_shapes: dropped,
+  };
 }
 
 const restateKey = (t: string): string =>
@@ -585,7 +633,8 @@ function problemOf(e: unknown): string {
  * One M3 vision review of a cut (design §6.4): the packet fastreel's review() builds, plus frames at each cue, a
  * full-size frame per shot, the fact sheet with its calcs, the writer's last fact-check flags, the gate lines and the
  * engine's rejections. One retry on an unusable answer; one re-ask when it approves while a blocking gate FAILs or
- * while it lists fact errors. Writes `review-<n>.json` (the answer as returned) and the frames into `outDir`.
+ * while it lists fact errors. Its must-fix notes are then checked once against the full-size frames (notecheck.ts).
+ * Writes `review-<n>.json` (the answer without the notes the frames contradict) and the frames into `outDir`.
  */
 export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
   const { cut } = input;
@@ -624,6 +673,7 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
   const name = input.name ?? `review-${n}`;
   const stripDir = path.join(input.outDir, name);
   await mkdir(stripDir, { recursive: true });
+  const checked: CheckedShot[] = [];
   for (const [i, s] of tl.shots.entries()) {
     const p = plan.shots[i];
     if (p === undefined) throw new Error(`plan.json: no shot ${String(i + 1)}`);
@@ -645,10 +695,18 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       .map((l) => `${l.who}: "${l.text}" (${l.start.toFixed(1)}-${l.end.toFixed(1)} s)`)
       .join(' | ');
     const at = frames.map((f) => `${f.t.toFixed(2)} s (${f.label})`).join(', ');
+    const shape = drawnShape(p.chart)?.text;
+    checked.push({
+      dur: s.dur,
+      at: frames.map((f) => f.t),
+      lines: `Lines: ${lines}`,
+      uses: p.uses ?? [],
+      ...(shape === undefined ? {} : { measured: shape }),
+    });
     const said = chartSentences(p.chart);
     const chartText =
       said.length > 0
-        ? `\nThe chart this shot declares says (judge it against the fact sheet and the lines, see Charts):\n${said.map((t, k) => `${String(k + 1)}. ${t}`).join('\n')}`
+        ? `\nThe chart this shot declares says (judge it against the fact sheet and the lines, see Charts):\n${said.map((t, k) => `${String(k + 1)}. ${t}`).join('\n')}${shape === undefined ? '' : `\nMeasured by code on the curve it draws, so certain: ${shape}`}`
         : '';
     content.push(
       {
@@ -720,7 +778,10 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
     });
     let review: Review;
     try {
-      review = readAnswer(res.text, tl.shots.length, assetIds);
+      review = dropFalseShapes(
+        readAnswer(res.text, tl.shots.length, assetIds),
+        plan.shots.map((s) => s.chart),
+      );
     } catch (e) {
       if (retried)
         throw new Error(`review of cut ${n}: no usable answer twice: ${problemOf(e)}`, {
@@ -753,26 +814,6 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
         continue;
       }
     }
-    if (
-      !review.approve &&
-      blocking.length === 0 &&
-      wrong.length === 0 &&
-      review.wrong_template === undefined &&
-      mustFixNotes(review).length === 0 &&
-      !reasked
-    ) {
-      // Says "no" but marks nothing that blocks publication: a contradiction, asked once (D26). Still so: not approved.
-      reasked = true;
-      messages.push(
-        { role: 'assistant', content: res.text },
-        {
-          role: 'user',
-          content:
-            'approve is false but no note is must_fix, there is no fact error and no [block] gate FAILs. Mark the note that blocks publication must_fix, or set approve true. Return the JSON object again.',
-        },
-      );
-      continue;
-    }
     if (review.approve && (blocking.length > 0 || wrong.length > 0) && !reasked) {
       reasked = true;
       const why = [
@@ -793,6 +834,28 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
       continue;
     }
     if (firstFactErrors !== undefined) review = { ...review, first_fact_errors: firstFactErrors };
+    const step = `${name}-notes`;
+    const check = await dropContradicted({
+      review,
+      shots: checked,
+      sheets: await Promise.all(sheets.map(jpeg)),
+      frame: async (i, t) => {
+        const file = path.join(stripDir, `shot${String(i + 1)}-${t.toFixed(2)}s.jpg`);
+        await fullFrame(cut.reelPath, (tl.shots[i]?.start ?? 0) + t, file);
+        return existsSync(file) ? jpeg(file) : null; // past the film's last frame ffmpeg writes none
+      },
+      step,
+      m3: input.m3,
+    });
+    review = check.review;
+    if (check.result !== null) {
+      calls.push({
+        step,
+        tokens_in: check.result.usage.input + check.result.usage.cached,
+        tokens_out: check.result.usage.output,
+        usd: check.result.usd,
+      });
+    }
     const file = path.join(input.outDir, `${name}.json`);
     await writeFile(`${file}.tmp`, `${JSON.stringify(review, null, 2)}\n`);
     await rename(`${file}.tmp`, file);

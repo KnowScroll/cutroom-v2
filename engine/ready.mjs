@@ -49,6 +49,12 @@ function arrangeBlood(plan, lib, log) {
     log(`asset muscle_cell: added, ${want.length} shot${want.length > 1 ? 's' : ''} say it`);
   }
 }
+// asset a becomes the ready drawing id: its box, params, states and code are the library's
+export function takeReady(a, id, look = 'ink') {
+  const lib = library(), t = lib.THINGS[id];
+  Object.assign(a, { ready: id, description: describe(t, look), ...(look === 'soft' ? { w: softSize(t).w, h: softSize(t).h } : { w: t.w, h: t.h }), animated: t.animated, params: t.params.map(p => ({ ...p })), states: t.states.map(s => ({ ...s })), code: lib.assetCode(id, a.id) });
+  delete a.poses; delete a.look3d; return a;
+}
 export function applyReady(plan, log = () => {}, only = null, look = 'ink') {
   const lib = library(), places = {}, ids = {}, oldW = {}, arranged = !only || !!only.arranged; // a folder drawn before #188 keeps its own arrangement
   if (arranged) arrangeBlood(plan, lib, log);
@@ -58,8 +64,7 @@ export function applyReady(plan, log = () => {}, only = null, look = 'ink') {
     if (!id || (only && only.things?.[a.id] !== id)) continue;
     const t = lib.THINGS[id], was = a.w;
     oldW[a.id] = was;
-    Object.assign(a, { ready: id, description: describe(t, look), ...(look === 'soft' ? { w: softSize(t).w, h: softSize(t).h } : { w: t.w, h: t.h }), animated: t.animated, params: t.params.map(p => ({ ...p })), states: t.states.map(s => ({ ...s })), code: lib.assetCode(id, a.id) });
-    delete a.poses; delete a.look3d; ids[a.id] = id;
+    takeReady(a, id, look); ids[a.id] = id;
     log(`asset ${a.id}: ready drawing "${id}", no model call; its params are ${t.params.map(p => p.name).join(', ')}`);
   }
   // a carried thing is held across a cut at the plan's own size: when the library's box differs from the plan's by more than 10% in

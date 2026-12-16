@@ -91,7 +91,6 @@ export function overrideCarries(
 // the errors of a drawing in the order they should be fixed (runtime, layout, unknown, text, timing and motion, finish); none dropped
 export function orderErrors(errors: string[]): string[];
 // engine/prompts/simpler.txt filled with the remaining errors (ordered) and the must-stay lines
-export function simplerRequest(template: string, errors: string[], keep: string[]): string;
 
 
 export interface ChartAxis {
@@ -147,22 +146,6 @@ export function heroCarryOut(carry: unknown, id: string | null): { thing: string
 // true when one of the errors says the drawing does not compile or run (a syntax or runtime error, a kit or 3D builder that returns nothing, a blank drawing)
 export function cannotRun(errors: string[]): boolean;
 // the lines of what a shot must keep when it is drawn again simpler; null for 3D and low-poly reels (they keep the plain retry text)
-export function mustStay(o: {
-  s: { beat?: string; chart?: unknown; view?: string; cue?: { word?: string; show?: string }; uses?: string[]; carry?: unknown[]; demo?: { start?: string; end?: string } };
-  i: number;
-  prev?: { carry?: unknown[] };
-  notes?: string | null;
-  hero: string | null;
-  scenery?: string[];
-  ck?: Record<string, string | undefined>;
-  carryNote?: string;
-  carried: (list: unknown[] | undefined) => string;
-  speakers?: string[];
-  mine?: string[][];
-  d3?: boolean;
-  /** the journey strip is drawn over this Reel */
-  strip?: boolean;
-}): string[] | null;
 /** The template's checks as they hold for one shot (chart, close view, puzzle). */
 export function shotChecks(
   ck?: Record<string, string | undefined>,

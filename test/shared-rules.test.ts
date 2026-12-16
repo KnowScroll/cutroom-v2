@@ -165,28 +165,20 @@ await test('the review and the director fix layout, text, contrast, finish, in t
   assert.match(director, /Flag at most 5 shots and 4 assets per round\./);
 });
 
-await test('the scores, the approval rule and the output form of the review are unchanged', async () => {
+await test('the scores and the output form of the review are unchanged, and the approval rule is the one of D30', async () => {
   const review = await read('src', 'prompts', 'review.txt');
   assert.ok(
     review.includes(
       'Scores, 1 to 5 each: hook (the first 3 seconds), clarity (the picture says what the words say), visual (the look), pacing (the rhythm), audio (from the gate numbers only; nobody here can hear), fit (what the brief asked for). 5 = would make a stranger stop and share; 3 = fine but forgettable; 1 = broken.',
     ),
   );
+  // D30 (#190): code decides from the findings
   assert.ok(
     review.includes(
-      'A cut with no must_fix note, no fact error and no [block] gate FAIL is published',
+      'a cut with no must_fix note, no fact error, no [block] gate FAIL and no wrong template is published. Set "approve" to match.',
     ),
   );
-  assert.ok(
-    review.includes(
-      'Write "approve": false only when a must_fix note, a fact error or a [block] gate FAIL says why',
-    ),
-  );
-  assert.ok(
-    review.includes(
-      'Set "approve" to true when there is no must_fix note, no [block] gate fails and there is no fact error; polish notes may remain',
-    ),
-  );
+  assert.ok(review.includes('When unsure, polish.'));
   const form = review.slice(
     review.indexOf('Return one JSON object and nothing else:'),
     review.indexOf('"fact_errors" is an empty list'),
