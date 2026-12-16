@@ -3,6 +3,8 @@ export interface SimpleShot {
   beat?: string;
   idea?: string;
   uses?: string[];
+  /** What the shot used before it was made simple. */
+  planned_uses?: string[];
   view?: string;
   cue?: { word?: string; show?: string };
   demo?: { start?: string; end?: string };

@@ -170,6 +170,308 @@ await test('names match in code: the id only, and a word the drawing cannot show
   assert.equal(lib.matchPlace({ name: 'lungs', plain: true }), null);
 });
 
+// #199: run 20261216-111150 drew the sky as a blue helmet and the scattering of light as a ball with its name on it. The three light drawings are for
+// the story of the colour of our own sky and for no other
+const SKY_STORY =
+  'Why is the sky blue? Air scatters blue light in all directions. At sunset the sky turns red.';
+interface Why {
+  blocked?: { thing: string; word: string };
+  story?: { thing: string; word?: string; needs?: string };
+}
+await test('the light drawings answer to the names plans use, in the story of our own sky only (#199)', () => {
+  const inStory = (id: string, description = '', said = SKY_STORY, why: Why = {}) =>
+    lib.matchThing({ id, description, kind: 'prop' }, why, said);
+  for (const [want, ids] of [
+    ['sky', ['sky_colour', 'sky_color', 'sky', 'the_sky', 'blue_sky', 'daytime_sky']],
+    ['light_scattering', ['sunlight_scattering', 'light_scattering', 'rayleigh_scattering']],
+    ['sunbeam', ['sunbeam', 'sunlight', 'sun_ray', 'beam_of_sunlight']],
+  ] as const)
+    for (const id of ids) {
+      assert.equal(inStory(id), want, id);
+      assert.equal(thing(id), null, `${id}: no spoken lines, no match`);
+    }
+  for (const id of [
+    'night_sky',
+    'sky_scraper',
+    'skyscraper',
+    'sky_diver',
+    'sunset_sky',
+    'red_sky',
+    'mars_sky',
+    'sunlight_zone',
+    'blue_sky_thinking',
+    'light_bulb',
+    'light_year',
+    'light_beam',
+    'beam_of_light',
+    'white_light',
+    'laser_beam',
+    'scattering',
+    'scattered_light',
+    'air_scattering',
+    'scattering_chamber',
+    'scatter_plot',
+    'sun_cream',
+  ])
+    // prettier-ignore
+    assert.equal(inStory(id), null, id);
+
+  // the lines must say sky, and blue, and one of scatter, bounce, sunset or red
+  for (const [said, needs] of [
+    ['Plants use sunlight to split water.', 'sky'],
+    ['The sky is dark out here.', 'blue'],
+    ['A blue balloon rises into the sky.', 'scatter, bounce, sunset or red'],
+    ['When the Sun sets, its light crosses much more air.', 'sky'],
+  ] as const)
+    for (const id of ['sky', 'sunlight', 'sunlight_scattering']) {
+      const why: Why = {};
+      assert.equal(inStory(id, '', said, why), null, `${id}: ${said}`);
+      assert.equal(why.story?.needs, needs, `${id}: ${said}`);
+    }
+  // another world, or a sky the drawing cannot show, in the lines or in the asset's own text
+  for (const text of [
+    'On Mars the sky is red.',
+    'The pink sky of another planet',
+    'The orange hazy sky of Jupiter',
+    'green sky over Uranus',
+    'Saturn fills the sky',
+    'The sky of an exoplanet with two suns',
+    'The black sky above the Moon',
+    'A dark night',
+    'A dark sky full of stars',
+    'A dark sky with a single star',
+    'A black sky with a galaxy',
+    'a sky with constellations and the Big Dipper',
+    'heavy clouds before a hurricane',
+    'A tornado funnel hanging from a dark sky',
+    'a thunderstorm',
+    'heavy rain',
+    'grey overcast sky',
+    'an aurora',
+    'a rainbow over a hill',
+    'an eclipse',
+    'The sky seen from space',
+    'The sky as a transparent shell around the Earth',
+    'Blue globe seen from above',
+    'a thin atmosphere round the Earth',
+  ])
+    // prettier-ignore
+    for (const id of ['sky', 'sunlight', 'sunlight_scattering']) {
+      const why: Why = {};
+      assert.equal(inStory(id, text), null, `${id}: ${text}`);
+      assert.equal(inStory(id, '', `${SKY_STORY} ${text}`, why), null, `${id}: the lines say ${text}`); // prettier-ignore
+      assert.ok(why.story?.word, text);
+    }
+  for (const fine of [
+    'The Sun shines on the Earth.',
+    'White light holds all the colours of the rainbow.',
+  ])
+    assert.equal(inStory('sky', '', `${SKY_STORY} ${fine}`), 'sky', fine);
+  for (const [id, description] of [
+    ['sky', 'A sky full of balloons'],
+    ['sky', 'a layered slice of the atmosphere'],
+    ['sky', 'the sea below it'],
+    ['sunlight_scattering', 'a glass prism'],
+    ['light_scattering', 'x-ray scattering off atoms'],
+    ['light_scattering', 'xray photons'],
+    ['light_scattering', 'sound waves scattering'],
+    ['sunlight', 'rays falling on a green leaf'],
+  ] as const)
+    assert.equal(inStory(id, description), null, `${id}: ${description}`);
+
+  // what the review tried: none of it matches in another story
+  for (const [id, description] of [
+    ["sunlight", "Bright golden rays falling on a green leaf, powering photosynthesis"],
+    ["sunlight", "Golden rays arriving at the chloroplast, carrying energy"],
+    ["sunlight", "Rays of sunlight that fall on a photovoltaic cell on a roof"],
+    ["sunlight", "Warm parallel arrows striking a solar cell"],
+    ["sunlight", "Parallel rays warming the ground of the Earth"],
+    ["sunlight", "Wavy yellow arrows coming from the Sun to the Earth, some trapped by greenhouse gas"],
+    ["sunlight", "A warm patch of light on skin making vitamin D"],
+    ["sunlight", "three yellow arrows"],
+    ["sunlight", "UV rays hitting a skin cell"],
+    ["blue_sky_thinking", ""],
+    ["blue_sky", "A clear blue sky with birds"],
+    ["night_sky", ""],
+    ["sky", "The butterscotch sky of the red planet"],
+    ["sky", "A dark grey sky with heavy clouds before a hurricane"],
+    ["sky", "A sky with a plane flying across"],
+    ["sky", "a sky with a rocket climbing"],
+    ["sky", "blue sky above a desert with pyramids"],
+    ["sky", "A layered slice of the atmosphere from the ground to the edge of space"],
+    ["sky", "The sky with the ozone layer"],
+    ["sky", "A sky with two moons"],
+    ["sunlight_zone", "top layer of the sea"],
+    ["sunlight", "Light reaching down into the sea"],
+    ["sunlight", "Light reaching down into the ocean, fading with depth"],
+    ["light_beam", "A laser pointer beam"],
+    ["light_beam", "A beam from a torch"],
+    ["light_beam", "A photon beam fired at two slits"],
+    ["light_beam", "A beam of light circling a black hole"],
+    ["light_beam", "A pulse travelling down an optical fibre"],
+    ["light_beam", "Light beam from a projector"],
+    ["light_beam", "light passing from air to glass"],
+    ["light_beam", "A red beam"],
+    ["light_beam", "A beam crossing a train carriage as seen by Einstein"],
+    ["light_beam", "a beam of light racing round the Earth"],
+    ["beam_of_light", "light from a distant galaxy"],
+    ["light_beam", "a pulse of light travelling through fibre glass cable"],
+    ["white_light", "LED screen pixel mix red green blue"],
+    ["white_light", "an LED"],
+    ["light_scattering", "Light scattering off fat in skin"],
+    ["light_scattering", "light bouncing off paint pigment"],
+    ["light_scattering", "Light in the sea, blue"],
+    ["light_scattering", "Light in the ocean scattering"],
+    ["light_scattering", "light scattered by feathers of a blue jay"],
+    ["light_scattering", "Sound waves scattering"],
+    ["light_scattering", "light scattered in the iris of a blue eye"],
+    ["scattered_light", "light scattered off dust"],
+    ["sunlight_scattering", "A prism"],
+    ["scattered_light", "Headlights in fog"],
+    ["the_sky", "A wide band of blue"],
+    ["sky", "The sky as a transparent shell around the Earth, seen from far away"],
+    ["sky", "a round planet with a thin blue atmosphere"],
+    ["sky", "a half dome, with a red side"],
+    ["sunlight", "A round yellow Sun with rays"],
+    ["sunlight", "White beam entering the atmosphere, splitting to red, green, blue"],
+  ] as const) // prettier-ignore
+    assert.equal(inStory(id, description, 'Plants use sunlight, and blue light, to split water.'), null, `${id}: ${description}`); // prettier-ignore
+
+  // the words of that run's plan, and the library's own (a matched asset is matched again when a run goes on)
+  assert.equal(
+    inStory(
+      'sky_colour',
+      'A broad, rounded dome representing the sky itself above the landscape, with pale cloud bands near the lower edge, changing from a simple blue arch to a red-orange sunset dome.',
+    ),
+    'sky',
+  );
+  assert.equal(
+    lib.matchThing(
+      {
+        id: 'sunlight_scattering',
+        description:
+          'A single broad white sunbeam formed from a rounded rectangular shaft. Its ends can be redirected into several outward arms, making scattering visible.',
+        params: [{ name: 'bend', description: 'how far the light paths curve and separate' }],
+        states: [{ bend: 0.75, colour: 'blue' }],
+      },
+      {},
+      SKY_STORY,
+    ),
+    'light_scattering',
+  );
+  for (const id of ['sky', 'light_scattering', 'sunbeam']) {
+    const t = lib.THINGS[id];
+    const own = { id, description: t?.description ?? '', params: t?.params };
+    assert.equal(lib.matchThing(own, {}, SKY_STORY), id);
+  }
+
+  // the engine's own step reads the lines of the plan's shots, and says why when the model draws it
+  const plan = (text: string): ReadyPlan => ({
+    assets: [{ id: 'sky_colour', kind: 'prop' }],
+    shots: [{ lines: [{ who: 'narrator', text }] }],
+  });
+  const log: string[] = [];
+  assert.equal(applyReady(plan(SKY_STORY))?.things['sky_colour'], 'sky');
+  assert.equal(applyReady(plan(`${SKY_STORY} That is the air of our planet.`))?.things['sky_colour'], 'sky'); // prettier-ignore
+  assert.equal(applyReady(plan('The sky here is pink, not blue, and the red planet is cold.'), (l) => log.push(l)), null); // prettier-ignore
+  assert.equal(
+    applyReady(plan('The sky is dark.'), (l) => log.push(l)),
+    null,
+  );
+  assert.match(log[0] ?? '', /sky_colour: not a ready drawing.*names "planet".*the model draws it/);
+  assert.match(log[1] ?? '', /the lines never say blue/);
+
+  // the story is about the sky from its first shot, and not about smoke, eyes, feathers, ice or the sea
+  const story = (id: string, description: string, texts: readonly string[]) =>
+    applyReady({
+      assets: [{ id, kind: 'prop', description }],
+      shots: texts.map((text) => ({ lines: [{ who: 'narrator', text }] })),
+    })?.things[id];
+  const beam = 'A beam of sunlight crossing the air';
+  for (const [id, description, texts] of [
+    [
+      'light_scattering',
+      beam,
+      [
+        'Why is the sea blue?',
+        'It is not a mirror of the sky.',
+        'Water absorbs red light, and blue light scatters back to you.',
+      ],
+    ],
+    [
+      'light_scattering',
+      beam,
+      [
+        'Why are some eyes blue?',
+        'They are blue for the same reason the sky is.',
+        'Tiny fibres scatter blue light back.',
+      ],
+    ],
+    [
+      'light_scattering',
+      'White light entering the iris',
+      ['Blue eyes and the blue sky scatter light.'],
+    ],
+    [
+      'light_scattering',
+      'Light hitting tiny air pockets inside a feather',
+      ['A blue jay scatters light like the sky.'],
+    ],
+    [
+      'light_scattering',
+      'Light bouncing between ice grains',
+      ['Why is old ice blue like the sky?', 'Ice absorbs red light, and blue bounces back out.'],
+    ],
+    [
+      'light_scattering',
+      'Light inside a glacier',
+      ['Why is it blue like the sky?', 'Red is absorbed.'],
+    ],
+    [
+      'light_scattering',
+      'Blue light coming back out of the water',
+      ['The blue sky and the sea scatter light.'],
+    ],
+    [
+      'sky',
+      'A deep orange dome',
+      [
+        'One morning the sky over the city was orange, not blue.',
+        'Wildfire smoke scattered the light.',
+      ],
+    ],
+    [
+      'sky',
+      'An orange sky over a dead coast',
+      [
+        'Three billion years ago the sky was orange, not blue.',
+        'Methane haze scattered the light.',
+      ],
+    ],
+    ['sky', 'A hazy dome', ['The sky was orange, not blue, and the light scattered.']],
+    ['sky', 'A dome', ['The blue sky turned red in a dust storm.']],
+    ['sky', 'A dome', ['Smog scatters light, so the sky is not blue.']],
+  ] as const)
+    // prettier-ignore
+    assert.equal(story(id, description, texts), undefined, texts.join(' '));
+  // three ways to open the story, as narrations do
+  for (const texts of [
+    [
+      'Every clear day you walk around under a huge blue ceiling. But who painted the sky?',
+      'Short blue waves get scattered far more than long red ones.',
+    ],
+    [
+      'Look up at noon: blue. Look again at sunset: red.',
+      'They scatter blue about four times more than red.',
+      'So the daytime sky glows blue.',
+    ],
+    ['Why does the sky turn red when the Sun goes down?', 'At midday it is blue.'],
+  ] as const)
+    // prettier-ignore
+    for (const [id, want] of [['sky', 'sky'], ['light_scattering', 'light_scattering'], ['sunlight', 'sunbeam']] as const) // prettier-ignore
+      assert.equal(story(id, beam, texts), want, `${id}: ${texts[0]}`);
+});
+
 await test("a match takes the library params, states and box; the shots hear nothing of the plan's own params; the rest is left alone", () => {
   const plan: ReadyPlan = {
     assets: [
@@ -333,6 +635,61 @@ await test("a matched place replaces only its own background, fills the frame an
   );
 });
 
+// #199: the change must be seen with the sound off, so it is measured on the drawn pixels
+await test('light: blue is thrown aside, a long way leaves red; the sky turns from blue to red; a beam opens from red to violet', async () => {
+  // the mean colour of a w x h box round each point [x, y] of the drawing, and how many pixels above and below the beam are the blue of thrown light, left and right
+  const look = (id: string, p: string, at: [number, number][]) =>
+    on.page.evaluate(
+      `(() => { ctx.reset(); ctx.fillStyle = '#fffaf0'; ctx.fillRect(0, 0, 1080, 1920); ctx.save(); ctx.translate(540, 960); HK.ready(${JSON.stringify(id)}, ${p}); ctx.restore();
+        const mean = ([x, y]) => { const d = ctx.getImageData(540 + x - 5, 960 + y - 5, 10, 10).data, m = [0, 0, 0]; for (let i = 0; i < d.length; i++) if (i % 4 < 3) m[i % 4] += d[i] / 100; return m; };
+        const d = ctx.getImageData(0, 0, 1080, 1920).data, blue = [0, 0]; for (let i = 0; i < d.length; i += 4) if (d[i] < 90 && d[i + 1] > 90 && d[i + 1] < 160 && d[i + 2] > 230) if (Math.abs(Math.floor(i / 4320) - 960) > 75) blue[(i / 4) % 1080 < 540 ? 0 : 1]++;
+        return { colours: ${JSON.stringify(at)}.map(mean), blue }; })()`,
+    ) as Promise<{ colours: [number, number, number][]; blue: [number, number] }>;
+  // along the red stripe (it starts at the Sun), the upper and the lower edge of the blue stripe before the person, and a place where only a long way has air
+  const red4: [number, number][] = [-180, -100, 0, 115, 230].map((x) => [x, -44]);
+  const places: [number, number][] = [...red4, [225, 28], [225, 42], [-20, -200]];
+  const isRed = (c?: number[]) => !!c && (c[0] ?? 0) > 200 && (c[1] ?? 255) < 125 && (c[2] ?? 255) < 125; // prettier-ignore
+  const isBlue = (c?: number[]) => !!c && (c[2] ?? 0) > 230 && (c[0] ?? 255) < 100;
+  const scattering = async (p: string) => {
+    const { colours, blue } = await look('light_scattering', p, places);
+    assert.ok(colours.slice(0, 5).every(isRed), `${p}: red goes straight through ${JSON.stringify(colours)}`); // prettier-ignore
+    const [top, bottom, air = [0, 0, 0]] = colours.slice(5);
+    return { top: isBlue(top), bottom: isBlue(bottom), air: air[2] > 200, thrown: blue };
+  };
+  const none = await scattering('{ scatter: 0, path: 1 }');
+  const short = await scattering('{ scatter: 1, path: 0 }');
+  const long = await scattering('{ scatter: 1, path: 1 }');
+  assert.deepEqual([none.top, none.bottom, none.thrown], [true, true, [0, 0]], 'nothing is thrown aside'); // prettier-ignore
+  assert.deepEqual([short.top, short.bottom], [true, false], 'a short way costs some of the blue');
+  assert.deepEqual([long.top, long.bottom], [false, false], 'a long way leaves no blue');
+  assert.deepEqual([short.air, long.air], [false, true], 'a long way has much more air');
+  assert.ok(short.thrown[1] > 5000, `blue is thrown aside ${JSON.stringify(short.thrown)}`);
+  assert.ok(long.thrown[0] > 2 * long.thrown[1], `most blue goes early ${JSON.stringify(long.thrown)}`); // prettier-ignore
+
+  let red = -1;
+  for (const s of [0, 0.25, 0.5, 0.75, 1]) {
+    const r = await look('sky', `{ sunset: ${String(s)} }`, [[0, -340], [-60, 40]]); // prettier-ignore
+    const [top = [0, 0, 0], low = [0, 0, 0]] = r.colours;
+    assert.ok(top[2] > top[0] + 60, `sunset ${String(s)}: blue high up`);
+    assert.ok(low[0] - low[2] > red || s === 0, `sunset ${String(s)}: redder than before`);
+    red = low[0] - low[2];
+    if (s === 0) assert.ok(red < -40, 'by day the sky is blue');
+  }
+  assert.ok(red > 120, 'at sunset it is red near the horizon');
+
+  // across the far end of the beam (turned by 0.5): the colour each band is nearest to, from the top
+  const across = [-92, -55, -18, 18, 55, 92].map((v): [number, number] => [300 * Math.cos(0.5) - v * Math.sin(0.5), 300 * Math.sin(0.5) + v * Math.cos(0.5)]); // prettier-ignore
+  const hue = ([r, g, b]: [number, number, number]) => { const hi = Math.max(r, g, b), d = hi - Math.min(r, g, b) || 1; return Math.round(60 * (hi === r ? (g - b) / d : hi === g ? 2 + (b - r) / d : 4 + (r - g) / d)); }; // prettier-ignore
+  const open = (await look('sunbeam', '{ colours: 1 }', across)).colours.map(hue);
+  assert.deepEqual(open, [...open].sort((a, b) => a - b), 'red, orange, yellow, green, blue, violet'); // prettier-ignore
+  assert.ok((open[0] ?? 99) < 15 && (open[5] ?? 0) > 250, JSON.stringify(open));
+  const shut = (await look('sunbeam', '{ colours: 0 }', across)).colours.map(hue);
+  assert.ok(
+    shut.every((h) => h > 35 && h < 60),
+    `one white-yellow beam ${JSON.stringify(shut)}`,
+  );
+});
+
 const KURZ = { bg: '#0b072e', night: '#1b1454', accent: '#8d7eff', accent2: '#52ef98', answer: '#ff3d74', check: '#ffc73a', ink: '#190a36', text: '#fafbff', tag_earth: '#43d98d', tag_moon: '#d6d9e8', tag_sun: '#f2a72b' }; // prettier-ignore
 const softKit = `function makeKit(h) { return { palette: ${JSON.stringify(KURZ)}, font: (s, w) => w + ' ' + s + 'px Nunito', panel: () => {}, title: () => {}, bg: (ctx, lt, name) => { ctx.fillStyle = '#123456'; ctx.fillRect(0, 0, 1080, 1920); } }; }`;
 const flat = await openStage();
@@ -340,6 +697,7 @@ await flat.page.evaluate(
   `window.useReady({ look: 'soft', places: { space: 'space', sea: 'sea' } })`,
 );
 const softPlan: ReadyPlan = {
+  shots: [{ lines: [{ who: 'narrator', text: SKY_STORY }] }],
   assets: [
     ...Object.keys(lib.THINGS).map((id) => ({
       id: id === 'water' ? 'water_molecule' : id,

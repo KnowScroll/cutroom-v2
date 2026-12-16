@@ -3,7 +3,7 @@
 // short label in the narration's words when they are said, one calm movement. Nothing here guesses: what the subject does comes from the line itself
 // (a ready drawing's level, engine/ready.js) or from the plan's own states; with neither it is simply shown. Each builder returns a few layouts in
 // order of preference; the caller (asset_reel.mjs) takes the first that passes the same checks a drawn one must pass.
-import { library } from './ready.mjs';
+import { library, saidIn } from './ready.mjs';
 import { simpleChart } from './chart_facts.mjs';
 
 const J = v => JSON.stringify(v), low = t => String(t || '').toLowerCase(), bare = w => low(w).replace(/[’]/g, "'").replace(/'s$/, '').replace(/[^\p{L}\p{N}%]/gu, '');
@@ -67,11 +67,12 @@ function levelMoves(level, lines) {
 }
 const changes = moves => moves.filter(m => !m.no).filter((m, i, all) => !i || m.up !== all[i - 1].up || (all[i - 1].one && !m.one)).slice(-3); // a long line keeps its last changes: it ends as the line does
 // how a ready thing's level stands before and after a shot's lines: {from, moves: [{l, k, n, v}]}, or null when they say nothing about it
+// rest (#199): where a thing stands unless a line says otherwise (a sky is blue): every shot starts there, and a word for what it already is changes nothing
 function levelIn(L, lines) {
   const text = lines.map(l => l.text).join(' '), all = levelMoves(L, lines), moves = changes(all), three = /\bother three\b/i.test(text);
-  if (!moves.length) { const no = all.find(m => m.no); return no ? { from: no.up ? L.lo : L.hi, moves } : L.none?.test(text) ? { from: L.lo, moves } : L.full?.test(text) ? { from: L.hi, moves } : L.bare?.test(text) ? { from: L.lo, moves } : null; }
-  const from = moves[0].up ? (L.hi > 1 && three && !moves[0].one ? L.lo + 1 : L.lo) : L.hi; let v = from;
-  return { from, moves: moves.map(m => { v = m.one ? Math.max(L.lo, Math.min(L.hi, v + (m.up ? 1 : -1))) : m.up ? L.hi : L.hi > 1 ? L.lo + 1 : L.lo; return { ...m, v }; }) };
+  if (!moves.length) { const no = all.find(m => m.no); return no ? { from: L.rest ?? (no.up ? L.lo : L.hi), moves } : L.none?.test(text) ? { from: L.lo, moves } : L.full?.test(text) ? { from: L.hi, moves } : L.bare?.test(text) ? { from: L.lo, moves } : null; }
+  const from = L.rest ?? (moves[0].up ? (L.hi > 1 && three && !moves[0].one ? L.lo + 1 : L.lo) : L.hi); let v = from;
+  return { from, moves: moves.map(m => { v = m.one ? Math.max(L.lo, Math.min(L.hi, v + (m.up ? 1 : -1))) : m.up ? L.hi : L.hi > 1 ? L.lo + 1 : L.lo; return { ...m, v }; }).filter((m, i, all) => L.rest == null || m.v !== (i ? all[i - 1].v : from)) };
 }
 // two opposite states a param is named after: the line must say the same word as the param, so which end is which is never a guess; a param named after the second one runs the other way (closed: 0 open, 1 closed)
 const PAIRS = [['open', 'clos|shut'], ['fill', 'empt'], ['grow', 'shrink'], ['ris', 'fall'], ['heat', 'cool'], ['warm', 'cool'], ['bend', 'straighten'], ['spread', 'fold'], ['melt', 'freez'], ['expand', 'shrink'], ['stretch', 'shrink'], ['swell', 'shrink']];
@@ -79,13 +80,22 @@ const WHOLE = /^(?:grow|progress|reveal|build|built|drawn?|appear|shown?|parts|c
 const statesOf = a => (a.states || []).filter(s => s && typeof s === 'object').map(s => Object.fromEntries(Object.entries(s).filter(([k]) => k !== 't')));
 // the planned state whose words a text says most: {state, n}
 const bestState = (states, text) => states.map(state => ({ state, n: Object.values(state).filter(v => typeof v === 'string').flatMap(nameWords).filter(w => spoken(text).some(t => near(bare(t), w))).length })).reduce((a, b) => (b.n > a.n ? b : a), { state: states[0] || {}, n: 0 });
+// when (#199): another param that the words of a shot set for all of it, and for every later shot that shows the thing, whatever comes between, until a line
+// says otherwise. A simple shot shows less than was planned for it, so what was planned counts
+const whenHolds = (W, id, plan, i, lines) => {
+  if (!W) return false; const says = ls => ls.some(l => l.text.split(/[.!?]+/).some(q => W.says.some(re => re.test(q)))), ends = ls => W.until.test(ls.map(l => l.text).join(' ')); if (says(lines)) return true;
+  for (let j = i, ls = lines; !ends(ls) && --j >= 0;) { const s = plan.shots[j]; ls = s.lines || []; if ((s.planned_uses || s.uses || [id]).includes(id) && says(ls)) return true; }
+  return false;
+};
 // {from: params, moves: [{l, k, to: params}]}: what the subject looks like, and how the line changes it
 export function actionOf(a, shot, i, plan, who = null) {
   const lines = shot.lines || [], text = lines.map(l => l.text).join(' '), t = a.ready && library().THINGS[a.ready];
   if (t?.level) {
-    const L = t.level, look = v => ({ ...(L.with || {}), [L.param]: v }); let st = levelIn(L, lines);
+    const L = t.level, long = whenHolds(L.when, a.id, plan, i, lines), look = v => ({ ...(L.with || {}), ...(long ? L.when.look : {}), [L.param]: v });
+    let st = levelIn(L, lines);
     // the line says nothing about it: it stands as the story left it (full after the lungs)
     for (let j = i - 1; !st && L.full && j >= 0; j--) { const was = levelIn(L, plan.shots[j].lines || []); if (was) st = { from: was.moves.at(-1)?.v ?? was.from, moves: [] }; }
+    if (long && (st?.moves.at(-1)?.v ?? st?.from) !== L.hi) st = { from: L.hi, moves: [] }; // what it sets is never shown without what it changes
     // gives: the line ends with the oxygen leaving: the first of its last moves down, and how much was held then (#193: it goes into a cell, engine/ready.js)
     const vs = st ? [st.from, ...st.moves.map(m => m.v)] : []; let g = vs.length - 1; while (L.gives && g > 0 && vs[g] < vs[g - 1]) g--;
     const go = st?.moves[g], cell = L.gives && go && !L.gives.not.test(text) && !L.gives.elsewhere.test([spoken(lines[go.l].text).slice(go.k).join(' '), ...lines.slice(go.l + 1).map(l => l.text)].join(' '));
@@ -118,6 +128,7 @@ export function simplifyPlan(plan, i, why, pinned = false) {
   const s = plan.shots[i], speakers = speakersOf(s), main = mainSubject(plan, s), chart = s.chart ? (s.chart.simple ? s.chart : simpleChart(s.chart)) : null;
   const own = speakers.map(w => plan.cast?.[w]?.asset).filter(Boolean);
   s.simple = { why: String(why).replace(/\s+/g, ' ').slice(0, 300) };
+  s.planned_uses ??= s.uses || [];
   s.uses = pinned ? [] : [...new Set(own.length ? own : [main.id])];
   if (chart) s.chart = chart; else delete s.chart;
   const action = own.length ? null : actionOf(main, s, i, plan), shows = (labelOf(s, action?.moves)[0] || []).map(p => `"${p.text}"`).join(', then ');
@@ -243,7 +254,7 @@ export function shot3dCandidates({ plan, i, lowpoly, sliced, step, steps }) {
 // ---------- a simple drawing ----------
 const WORD = id => String(id).replace(/[^a-zA-Z0-9]+/g, ' ').trim().toUpperCase();
 // the ready drawing (engine/ready.js) an asset matches, or null
-export const readyMatch = a => library().matchThing(a, {});
+export const readyMatch = (a, plan) => library().matchThing(a, {}, saidIn(plan));
 // a plain clean shape with the thing's own name on it: a round body, or a person's head and shoulders for a character
 export function plainAsset(a, palette) {
   const tone = toneOf(palette), person = a.kind === 'character', w = 720, h = person ? 860 : 620;

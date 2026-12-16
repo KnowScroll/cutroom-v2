@@ -20,13 +20,20 @@ const wrapTo = (v, d, lo, hi) => lo + mod(num(v, d) - lo, hi - lo);
 const words = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
 const FILLER = new Set(['the', 'a', 'an', 'my', 'your', 'human', 'single', 'one', 'whole', 'main', 'hero']);
 const PLACE_FILLER = new Set([...FILLER, 'inside', 'in', 'interior', 'of', 'view', 'place', 'scene', 'background', 'bg', 'cutaway', 'wall', 'walls']);
-const said = (w, names, filler) => { const rest = w.filter(x => !filler.has(x)).join(' '); return names.some(n => n === rest); };
+const named = (w, names, filler) => { const rest = w.filter(x => !filler.has(x)).join(' '); return names.some(n => n === rest); };
 // What a thing cannot show: if the plan's own id, description, params or states name one of these, the model draws it as before.
 // A word ending in * is a stem (squeez* hits squeezes and squeezing); a longer entry is a phrase; any other word must match whole.
 const cannotShow = (a, list, except) => {
   let text = ' ' + words(JSON.stringify({ id: a.id, description: a.description, params: a.params, states: a.states })).join(' ') + ' ';
   for (const e of except || []) text = text.split(' ' + e + ' ').join(' '); // a phrase that holds a word but means nothing the drawing lacks ("above the diaphragm")
   return (list || []).find(e => text.includes(' ' + e.replace(/\*$/, '') + (e.endsWith('*') ? '' : ' '))) || null;
+};
+
+// why a thing that belongs to one story only may not be used in this plan: {needs} (the lines never say it) or {word} (the lines or the asset say it), or null
+const offStory = (st, a, shots) => {
+  const text = words(shots.join(' ')).join(' '), own = words(JSON.stringify({ id: a.id, description: a.description, params: a.params, states: a.states })).join(' ');
+  const miss = st.needs.find(([, re]) => !re.test(text)) || (st.first[1].test(words(shots[0]).join(' ')) ? null : st.first); if (miss) return { needs: miss[0] };
+  const bad = `${text} | ${own}`.replace(st.spare, ' ').match(st.not) || own.match(st.own); return bad ? { word: bad[0] } : null;
 };
 
 const THINGS = {}, PLACES = {};
@@ -384,6 +391,131 @@ thing('black_hole', {
   },
 });
 
+// ---------- light: a sunbeam, light scattered by the air, the sky from day to sunset ----------
+// #199: run 20261216-111150 drew the sky as a blue helmet that never turned red, and the scattering of light as a ball with its name on it. The
+// colours of light are the same in every palette (blue light is blue). Air throws each colour aside in proportion to 1 / wavelength^4: against red,
+// about 2 times as much green and 4.4 times as much blue. So a short way through the air costs a little blue, a long one all the blue and most of the green
+const SPECTRUM = ['#ea2b2b', '#ff8c1f', '#ffdc2e', '#3cc65a', '#2f7dff', '#8e45f2'], SUNLIGHT = '#fff3c2', BLUE = '#2f7dff';
+// when they may be used: only in the story of the colour of our own sky. The spoken lines say all of needs, and the first shot says first; neither they nor the asset's own text name
+// another world or a sky the drawings cannot show (not; spare: phrases that hold such a word and mean the colours of light). Outside it the model draws
+const SKY_STORY = { first: ['sky or sunset in the first shot', /\b(?:sk(?:y|ies)|sunsets?)\b/], needs: [['sky', /\bsk(?:y|ies)\b/], ['blue', /\bblue\b/], ['scatter, bounce, sunset or red', /\b(?:scatter\w*|bounc\w*|sunsets?|red)\b/]], spare: /\b(?:colou?rs of (?:the|a) rainbow|rainbow (?:of )?colou?rs)\b/g,
+  not: /\b(?:(?<!\bour (?:own |home )?)planets?|exoplanets?|mercury|venus|mars|martian|jupiter|saturn|uranus|neptune|titan|moons?|aliens?|nights?|midnight|stars?|starry|galax(?:y|ies)|constellations?|\w*storms?|stormy|tornado(?:es)?|hurricanes?|rain\w*|overcast|auroras?|eclipses?|from (?:outer )?space|from orbit|shell|globe|smok(?:e|es|y|ing)|smog|haz(?:e|y)|methane|wildfires?|(?:atmosphere|air) (?:a)?round (?:the |our )?earth)\b/,
+  own: /\b(?:iris|feathers?|glaciers?|ice|sea|oceans?|water\w*)\b/ }; // own: in the asset's own text only (blue eyes, feathers, ice and the sea are other stories)
+// the words of a low Sun, and of a long way in a sentence that speaks of the air, never of space
+const LOW_SUN = /\b(?:sunsets?|sunrises?|setting sun|low sun|sun (?:sets|is setting|(?:gets|is) (?:very )?low)|near the horizon)\b/i;
+const LONG_WAY = /^(?!.*\bspace\b)(?=.*\b(?:air|atmosphere)\b).*\b(?:long(?:er)? (?:\w+ ){0,2}(?:path|way|stretch|journey|distance|trip|route)|(?:cross\w*|through|travels?) (?:\w+ ){0,4}more (?:of the )?(?:air|atmosphere))\b/i;
+const ramp = (S, q) => { for (let i = 1; i < S.length; i++) if (q <= S[i][0]) return mix(S[i - 1][1], S[i][1], (q - S[i - 1][0]) / (S[i][0] - S[i - 1][0])); return S[S.length - 1][1]; };
+
+// where a beam of sunlight comes from: a bright glow (never a Sun: a shot may have one), and light that runs along it
+const glare = (x, y, r) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.35, rgba('#ffe27a', 0.75)); g.addColorStop(1, rgba('#ffd24a', 0)); ctx.fillStyle = g; ctx.fill(oval(x, y, r)); };
+// a colour that comes in and goes out along a beam from x0 to x1: both its ends are open
+const along = (x0, x1, c, a = 0.1, b = 0.86) => { const g = ctx.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, rgba(c, 0)); g.addColorStop(a, c); g.addColorStop(b, c); g.addColorStop(1, rgba(c, 0)); return g; };
+
+thing('sunbeam', {
+  story: SKY_STORY, cannot: ['prism*', 'laser*', 'torch*', 'flashlight*', 'lamp*', 'bulb*', 'window*', 'leaf', 'leaves', 'plant*', 'solar panel*', 'mirror*', 'reflect*', 'refract*', 'lens*', 'bend*', 'bounc*', 'scatter*', 'cloud*', 'forest*', 'trees', 'dust*'],
+  names: ['sunbeam', 'sun beam', 'sunlight', 'sunlight beam', 'beam of sunlight', 'sunray', 'sun ray', 'sunlight ray', 'ray of sunlight', 'direct sunlight', 'incoming sunlight'], filler: [], w: 900, h: 640, animated: true,
+  description: 'A beam of sunlight, drawn by the engine: it comes from a bright glow at the upper left and goes down to the lower right, where it fades out. Param: colours, which opens the one white-yellow beam into the colours it is made of, side by side from red (on top) to violet, still one beam going the same way. It has no Sun of its own. h.asset returns start and end as [x, y], the two ends of the beam.',
+  params: [{ name: 'colours', type: 'number', description: 'how much of the beam shows the colours it is made of, 0 none (one white-yellow beam) to 1 almost all of it (red, orange, yellow, green, blue, violet side by side)' }], states: [{ colours: 0 }, { colours: 0.5 }, { colours: 1 }],
+  level: { param: 'colours', lo: 0, hi: 1, rest: 0, up: /\b(?:all (?:of )?(?:the |its )?colou?rs|every colou?r|made (?:up )?of (?:\w+ ){0,2}colou?rs|mix(?:ture)? of (?:\w+ ){0,3}colou?rs?|(?:split|separat)\w* (?:up )?into (?:\w+ ){0,2}colou?rs|rainbow)\b/gi, down: /\b(?:looks?|gets?|makes?|gives?|into|back to) white\b/gi },
+  draw(p) {
+    const c = fit(p.colours, 0, 0, 1), t = motion(p), n = SPECTRUM.length, X0 = -430, X1 = 440, half = u => lerp(34, lerp(80, 132, c), u);
+    const side = v => { const l = new Path2D(); l.moveTo(X0, half(0) * v); l.lineTo(X1, half(1) * v); return l; }, strip = (v0, v1) => { const q = side(v0); q.lineTo(X1, half(1) * v1); q.lineTo(X0, half(0) * v1); q.closePath(); return q; };
+    ctx.save(); ctx.rotate(0.5);
+    const whole = strip(-1, 1); ctx.fillStyle = along(X0, X1, mix(SUNLIGHT, '#ffd95e', 0.45), 0.06, 0.84); ctx.fill(whole);
+    clip2(whole, () => {
+      const from = lerp(0.9, 0.2, c), x = u => lerp(X0, X1, u);
+      if (c > 0) SPECTRUM.forEach((col, i) => { const f = ctx.createLinearGradient(X0, 0, X1, 0), k = clamp(c * 2); f.addColorStop(from, rgba(col, 0)); f.addColorStop(Math.min(0.92, from + 0.16), rgba(col, k)); f.addColorStop(0.93, rgba(col, k)); f.addColorStop(1, rgba(col, 0)); ctx.fillStyle = f; ctx.fill(strip(-1 + 2 * i / n, -1 + 2 * (i + 1) / n + 0.01)); });
+      for (let i = 0; i < 6; i++) { const u = mod(i * 0.37 + t * 0.35, 1), v = [-0.5, 0.5, -0.17, 0.84, -0.84, 0.17][i], l = new Path2D(); l.moveTo(x(u * 0.8), half(u * 0.8) * v); l.lineTo(x(u * 0.8 + 0.1), half(u * 0.8 + 0.1) * v); stroke(l, 9, `rgba(255,255,255,${0.8 * Math.sin(Math.PI * u)})`); }
+    });
+    if (LW > 0) for (const v of [-1, 1]) stroke(side(v), LW, along(X0, X1, ink(), 0.1, 0.84));
+    glare(X0 + 40, 0, 95); ctx.restore(); return { start: [X0 * Math.cos(0.5), X0 * Math.sin(0.5)], end: [X1 * Math.cos(0.5), X1 * Math.sin(0.5)] };
+  },
+});
+
+// the small person of these scenes, standing at x -107 with the feet at y 178: how dark (0 to 1) the evening makes them
+const person = (dusk, s) => {
+  const who = mix(C('strong', '#c8321f'), dusk, 0.4 * s), legs = new Path2D(); legs.moveTo(-118, 135); legs.lineTo(-118, 175); legs.moveTo(-96, 135); legs.lineTo(-96, 178); stroke(legs, 14 + LW, ink()); solid(box(-130, 78, 46, 72, 22), who, Math.max(0, LW - 1)); solid(oval(-105, 56, 22), mix('#f2b48a', dusk, 0.3 * s), Math.max(0, LW - 1));
+};
+
+// a scene in the sky's own frame: the Sun in space at the left, the air, and a person on the ground at the right who sees what arrives. The beam shows the
+// four colours the viewer follows: red on top goes straight through, blue (the lowest) is thrown aside at each molecule. The two numbers of a stripe: how
+// much of it passes one molecule, on a short and on a long way
+const STRIPES = [[SPECTRUM[0], 1, 1], ['#ffb427', 1, 0.94], [SPECTRUM[3], 0.96, 0.5], [SPECTRUM[4], 0.6, 0.4]], IN_BEAM = [-158, -48, 62, 172];
+thing('light_scattering', {
+  story: SKY_STORY, cannot: ['prism*', 'mie', 'raman', 'compton', 'cloud*', 'droplet*', 'milk*', 'dust*', 'fog*', 'mist*', 'snow*', 'crystal*', 'glass*', 'laser*', 'refract*', 'lens*', 'x ray*', 'xray*', 'electron*', 'neutron*', 'sound*', 'two beams'],
+  names: ['sunlight scattering', 'light scattering', 'rayleigh scattering', 'scattering of light', 'scattering of sunlight', 'scattered sunlight', 'blue light scattering'], filler: [], w: 820, h: 760, animated: true,
+  description: 'Sunlight crossing the air to your eyes, drawn by the engine as a picture with round corners: dark space with the Sun at the left, the light blue air, and at the right green ground with one small person. The beam from the Sun is four stripes (red on top, yellow, green, blue) and goes straight to the person. At each grey molecule of the air blue leaves in short pulses in all directions and the blue stripe gets thinner; red goes straight through. Params: scatter, path. It has its own Sun, air, molecules, beam, ground and person: never draw another of these on it. For a high Sun use path 0 (a thin layer of air: nearly white light arrives), for a low Sun path 1 (much more air: only red and orange arrive). h.asset returns beam_in and beam_out, the two ends of the beam, and sun and viewer, all as [x, y].',
+  params: [
+    { name: 'scatter', type: 'number', description: 'how much light the air throws aside, 0 none (the whole beam arrives) to 1 all it can (blue in all directions; the default)' },
+    { name: 'path', type: 'number', description: 'how long the way through the air is, 0 short (Sun high) to 1 long (Sun low). With scatter 1 nearly white light arrives at 0, red and orange at 1' },
+  ],
+  // when: the way through the air is long for the whole shot when one sentence says so (says), and in every later shot of it until a line is about the day (until)
+  level: { param: 'scatter', with: { path: 0 }, when: { says: [LOW_SUN, LONG_WAY], until: /\b(?:day|daytime|noon|midday|high sun|sun (?:\w+ ){0,2}high|overhead)\b/i, look: { path: 1 } }, lo: 0, hi: 1, rest: 0,
+    up: /\b(?:(?<!\b(?:hardly|barely) )scatter\w*|bounc\w*|deflect\w*|thr(?:ows?|own|ew) (?:[\w’']+ ){0,3}(?:aside|away|around)|(?:in|into) (?:all|every|different|many) directions?|blue light spreads)\b/gi,
+    down: /\b(?:without (?:any |the )?(?:air|atmosphere)|no (?:air|atmosphere)|stops? (?:scattering|bouncing))\b/gi, full: /\b(?:from every(?:where| side| direction)|whole (?:\w+ )?sky)\b/i },
+  states: [{ scatter: 0, path: 0 }, { scatter: 1, path: 0 }, { scatter: 1, path: 1 }],
+  draw(p) {
+    const s = fit(p.scatter, 1, 0, 1), path = fit(p.path, 0, 0, 1), t = motion(p), frame = box(-390, -360, 780, 720, 150), D = 27, TOP = -2 * D - 4, MY = TOP + 3 * D, SX = -296, END = 294, edge = lerp(2, -222, path);
+    const here = IN_BEAM.map(x => easeInOut(clamp((x - edge - 8) / 50))), glow = ramp([[0, '#fff0b0'], [0.5, '#ffb040'], [1, '#ff6a2a']], s * path);
+    const passes = (k, x) => IN_BEAM.reduce((q, mx, i) => q * (1 - (1 - lerp(STRIPES[k][1], STRIPES[k][2], path)) * s * here[i] * easeInOut(clamp((x - mx + 20) / 40))), 1), kept = IN_BEAM.map((x, i) => here[i] * s * passes(3, x - 21)); // kept: how much blue each molecule still meets, and throws aside
+    const grass = C('land', mix(C('other', '#158a78'), '#8fd04a', 0.5)), dusk = mix('#3a1d4a', ink(), 0.3), late = s * path;
+    clip2(frame, () => {
+      const all = () => ctx.fillRect(-400, -370, 800, 740); ctx.fillStyle = soft() ? '#17134a' : mix(ink(), '#000000', 0.12); all();
+      ctx.fillStyle = 'rgba(255,255,255,0.7)'; for (const [x, y, r] of [[-330, -250, 4], [-215, -300, 5], [-120, -215, 4], [-345, 190, 5], [-250, 285, 4], [-20, -320, 4]]) ctx.fill(oval(x, y, r));
+      // the air: light blue with a soft edge to space, bluer where blue is thrown about; at the end of a long way it takes the colour of what is left
+      const cx = 1100, cy = 420, R = Math.hypot(cx - edge, cy), a = ctx.createRadialGradient(cx, cy, R - 520, cx, cy, R + 50), sky = '#b4ddf8', deep = mix(sky, '#5fa8f2', 0.5 * s);
+      a.addColorStop(0, mix(mix(sky, deep, 0.5), '#ffc08a', 0.9 * late)); a.addColorStop(0.35, mix(deep, '#f7ecd2', 0.85 * late)); a.addColorStop(0.72, deep); a.addColorStop(0.86, deep); a.addColorStop(0.93, rgba(deep, 0.6)); a.addColorStop(1, rgba(deep, 0)); ctx.fillStyle = a; all();
+      // blue leaves each molecule in short soft pulses, ring after ring, in all directions; they fade before they meet the next molecule's
+      IN_BEAM.forEach((x, i) => {
+        const z = clamp((kept[i] - 0.05) / 0.4); if (!(z > 0)) return;
+        for (const up of [-1, 1]) for (const b of [0, 0.45, -0.45, 1, -1]) { const n = Math.sin(b), c = up * Math.cos(b), far = Math.min(176, 55 / Math.max(0.01, Math.abs(n))); for (let d = 24 + mod(t * 36 + i * 22, 52); d < far; d += 52) { const v = clamp((d - 24) / 16) * clamp((far - d) / 26) * clamp(z * 2.5), L = lerp(6, 11, z); if (!(v > 0)) continue; const q = new Path2D(); q.moveTo(x + n * (d - L), MY + c * (d - L)); q.lineTo(x + n * (d + L), MY + c * (d + L)); stroke(q, lerp(0.6, 1, z) * (20 + 0.04 * d), rgba(BLUE, v)); } }
+      });
+      const hill = new Path2D(); hill.moveTo(-40, 420); hill.bezierCurveTo(60, 250, 190, 150, 420, 128); hill.lineTo(420, 420); hill.closePath(); solid(hill, mix(grass, dusk, 0.4 * late), LW);
+      // the beam, soft and see-through, and the colour that arrives on the person and the ground
+      const xs = [SX]; for (const x of IN_BEAM) for (let q = -20; q <= 20; q += 8) xs.push(x + q); xs.push(END);
+      ctx.save(); ctx.globalAlpha *= 0.36; ctx.fillStyle = along(SX, END, '#fffcf0', 0.1, 0.9); ctx.fillRect(SX, TOP - 5, END - SX, 4 * D + 10); ctx.restore(); // a pale band as wide as the whole beam: what is missing shows as a gap
+      const low = xs.map(() => TOP); STRIPES.forEach(([c], k) => { const q = new Path2D(), top = [...low]; xs.forEach((x, i) => { low[i] += D * passes(k, x); q.lineTo(x, top[i]); }); for (let i = xs.length - 1; i >= 0; i--) q.lineTo(xs[i], low[i]); q.closePath(); const col = mix(c, '#fff6d8', k < 3 ? 0.26 : 0.08), g = ctx.createLinearGradient(SX, 0, END, 0); g.addColorStop(0, rgba(col, 0.96)); g.addColorStop(0.9, rgba(col, 0.92)); g.addColorStop(1, rgba(col, 0.5)); ctx.fillStyle = g; ctx.fill(q); });
+      const lit = ctx.createRadialGradient(END + 28, 14, 8, END + 28, 14, 92); lit.addColorStop(0, rgba(glow, 0.85)); lit.addColorStop(1, rgba(glow, 0)); ctx.fillStyle = lit; ctx.fill(oval(END + 28, 14, 92));
+      for (let i = 0; i < 3; i++) { const f = mod(i * 0.35 + t * 0.3, 1), x = lerp(-220, END - 70, f), y = TOP + D * (i % 2 ? 0.5 : 1.5), l = new Path2D(); l.moveTo(x, y); l.lineTo(x + 46, y); stroke(l, 6, `rgba(255,255,255,${0.7 * Math.sin(Math.PI * f)})`); }
+      IN_BEAM.forEach((x, i) => { if (!(here[i] > 0)) return; ctx.save(); ctx.translate(x, MY); ctx.rotate(0.5 + i * 0.9 + 0.12 * Math.sin(t + i)); ctx.scale(here[i], here[i]); const mol = soft() ? '#e4e8fa' : mix(ink(), paper(), 0.78), o = { w: Math.max(0, LW - 2) }; ball(15, 0, 22, mol, o); ball(-15, 0, 22, mol, o); ctx.restore(); });
+      const sg = ctx.createRadialGradient(SX, 0, 50, SX, 0, 130); sg.addColorStop(0, 'rgba(255,226,120,0.6)'); sg.addColorStop(1, 'rgba(255,226,120,0)'); ctx.fillStyle = sg; ctx.fill(oval(SX, 0, 130)); const disc = oval(SX, 0, 66); ctx.fillStyle = '#ffe070'; ctx.fill(disc); stroke(disc, LW, ink());
+      ctx.save(); ctx.translate(END + 135, -36); person(dusk, 0.5 * late); ctx.restore();
+    });
+    if (LW > 0) stroke(frame, LW + 2, ink());
+    return { beam_in: [SX + 66, 0], beam_out: [END, TOP + D / 2 * STRIPES.reduce((q, _, k) => q + passes(k, END), 0)], sun: [SX, 0], viewer: [END + 30, 24] };
+  },
+});
+
+// the sky's colours from the top to the horizon: day, afternoon, late, sunset; at(...) is the colour between them now
+const SKY = [['#2b82e6', '#4b9ff0', '#86c4f7', '#d3edfb'], ['#3582e0', '#63a8ec', '#b4d6f0', '#fff0c8'], ['#3d74cc', '#86a6dc', '#ffcf94', '#ffb45c'], ['#2c3f8c', '#94498a', '#ea4632', '#ff9a35']];
+thing('sky', {
+  story: SKY_STORY, cannot: ['prism*', 'snow*', 'fog*', 'dust*', 'volcan*', 'comet*', 'meteor*', 'rocket*', 'balloon*', 'ozone', 'city', 'cities', 'skyscraper*', 'split*', 'cutaway*', 'slice*', 'cross section*'],
+  names: ['sky', 'sky colour', 'sky color', 'sky colours', 'sky colors', 'blue sky', 'day sky', 'daytime sky', 'changing sky', 'sky dome'], filler: [], w: 820, h: 760, animated: true, // a sky named after its sunset goes to the model: this one is blue until a line turns it
+  description: 'The sky, drawn by the engine as a picture with round corners: the sky over green hills with a tree and one small person, two clouds, and the Sun in it. Param: sunset, which lowers the Sun and turns the blue sky red and orange. It has its own Sun, clouds and ground: never draw another Sun, dome or horizon on it. h.asset returns sun and viewer as [x, y], the middle of its Sun and the head of the person.',
+  params: [{ name: 'sunset', type: 'number', description: '0 day (the Sun high, the sky blue and paler at the horizon) to 1 sunset (the Sun low and orange-red, the sky red and orange round it and at the horizon, dark blue higher up); 0.5 is late afternoon' }], states: [{ sunset: 0 }, { sunset: 0.5 }, { sunset: 1 }],
+  level: { param: 'sunset', lo: 0, hi: 1, rest: 0,
+    up: new RegExp(`${LOW_SUN.source}|\\b(?:(?<!violet )to red|(?:turn|go|glow|look)(?:s|es|ing|ed)? (?:red|orange)|mostly red(?: and orange)?|red sky)\\b(?! (?:light|waves?|wavelengths?)\\b)`, 'gi'),
+    down: /\b(?:by day|daytime|noon|(?:looks?|turns?) blue)\b/gi },
+  draw(p) {
+    const s = fit(p.sunset, 0, 0, 1), t = motion(p), at = (...c) => ramp(c.length > 3 ? [[0, c[0]], [0.3, c[1]], [0.62, c[2]], [1, c[3]]] : [[0, c[0]], [0.5, c[1]], [1, c[2]]], s), frame = box(-390, -360, 780, 720, 150);
+    const grass = C('land', mix(C('other', '#158a78'), '#8fd04a', 0.5)), dusk = mix('#3a1d4a', ink(), 0.3), far = mix(mix(grass, at(...SKY.map(k => k[3])), 0.35), dusk, 0.4 * s), near = mix(grass, dusk, 0.5 * s);
+    const sx = lerp(70, 205, s), sy = lerp(-225, 128, s), sun = at('#fff0a0', '#ffd04a', '#ff5a24');
+    clip2(frame, () => {
+      const g = ctx.createLinearGradient(0, -360, 0, 190); [0, 0.36, 0.66, 1].forEach((q, i) => g.addColorStop(q, at(...SKY.map(k => k[i])))); ctx.fillStyle = g; ctx.fillRect(-400, -370, 800, 740);
+      const R = lerp(170, 360, s), gl = ctx.createRadialGradient(sx, sy, 40, sx, sy, R), gc = at('#ffffff', '#ffe9a8', '#ffb040'); gl.addColorStop(0, rgba(gc, 0.75)); gl.addColorStop(1, rgba(gc, 0)); ctx.fillStyle = gl; ctx.fillRect(-400, -370, 800, 740);
+      const disc = oval(sx, sy, 62); ctx.fillStyle = sun; ctx.fill(disc); stroke(disc, LW, ink());
+      const cl = at('#ffffff', '#fff0d2', '#ff9a7a'), cloud = (x, y, k) => { ctx.save(); ctx.translate(x, y); ctx.scale(k, k); const q = new Path2D(); q.moveTo(-95, 30); q.bezierCurveTo(-140, 28, -135, -25, -85, -22); q.bezierCurveTo(-70, -75, 15, -80, 30, -32); q.bezierCurveTo(85, -50, 130, 20, 80, 30); q.closePath(); solid(q, cl, Math.max(0, LW - 1)); ctx.restore(); };
+      cloud(-215 + 12 * Math.sin(t * 0.35), -205, 1); cloud(280 + 10 * Math.sin(t * 0.3 + 2), -165, 0.78);
+      const hill = (y, pts, c) => { const q = new Path2D(); q.moveTo(-420, 420); q.lineTo(-420, y); q.bezierCurveTo(...pts); q.lineTo(420, 420); q.closePath(); solid(q, c, LW); };
+      hill(190, [-250, 120, 60, 210, 420, 165], far); hill(130, [-200, 70, 40, 250, 420, 280], near);
+      const trunk = box(-283, 10, 30, 110, 8); solid(trunk, mix('#8a5a3a', dusk, 0.5 * s)); const leaf = mix(mix(grass, ink(), 0.25), dusk, 0.5 * s); solid(smooth([[-268, -120], [-205, -95], [-185, -30], [-215, 25], [-268, 35], [-322, 25], [-350, -30], [-330, -95]]), leaf);
+      person(dusk, s);
+    });
+    if (LW > 0) stroke(frame, LW + 2, ink());
+    return { sun: [sx, sy], viewer: [-105, 60] };
+  },
+});
+
 // ---------- places: each fills the whole frame and moves by itself on lt ----------
 const strip = (im, w, off, y) => { for (let x = -mod(off, w); x < W; x += w) ctx.drawImage(im, x, y); };
 const key = (...a) => 'ready:' + a.join('|');
@@ -504,18 +636,20 @@ place('sea', {
 
 // the soft look draws each thing at this scale (and its box too), so that half the longest side of what the stage measures of it is 272 px at
 // scale 1 (the kurzgesagt rule: a shot draws a thing of radius R at scale R / 272). The stage's own box measure gave these numbers (a test checks them)
-const FIT = { haemoglobin: 0.834, oxygen: 3.17, carbon_dioxide: 2.628, water: 2.364, red_blood_cell: 0.774, lungs: 0.63, heart: 0.704, muscle_cell: 0.633, black_hole: 0.806 };
+const FIT = { haemoglobin: 0.834, oxygen: 3.17, carbon_dioxide: 2.628, water: 2.364, red_blood_cell: 0.774, lungs: 0.63, heart: 0.704, muscle_cell: 0.633, black_hole: 0.806, sunbeam: 0.742, light_scattering: 0.698, sky: 0.698 };
 for (const id in FIT) THINGS[id].fit = FIT[id];
 
 // ---------- the library's own API for the engine and the stage ----------
 const API = {
   THINGS, PLACES,
-  // the thing or place an asset or background name belongs to, or null; a is {id, kind, description} (a place: {name})
-  matchThing(a, why) {
+  // the thing or place an asset or background name belongs to, or null; a is {id, kind, description} (a place: {name}). said: the plan's spoken lines, a text for each shot,
+  // for the things that belong to one story only: why.story is then {thing, word} (a word that may not be there) or {thing, needs} (one that is missing)
+  matchThing(a, why, said = '') {
     if (!a || a.kind === 'character' || a.kind === 'vehicle') return null;
     const w = words(a.id);
-    for (const t of Object.values(THINGS)) if (said(w, t.names, new Set([...FILLER, ...t.filler]))) {
+    for (const t of Object.values(THINGS)) if (named(w, t.names, new Set([...FILLER, ...t.filler]))) {
       const word = cannotShow(a, t.cannot, t.except); if (word) { if (why) why.blocked = { thing: t.id, word }; return null; }
+      const off = t.story && offStory(t.story, a, [].concat(said)); if (off) { if (why) why.story = { thing: t.id, ...off }; return null; }
       return t.id;
     }
     return null;
@@ -525,7 +659,7 @@ const API = {
   matchPlace(b, look, why) {
     if (!b || b.plain) return null;
     const w = words(b.name);
-    for (const t of Object.values(PLACES)) if (!(t.skip || []).includes(look) && said(w, t.names, PLACE_FILLER)) {
+    for (const t of Object.values(PLACES)) if (!(t.skip || []).includes(look) && named(w, t.names, PLACE_FILLER)) {
       const word = cannotShow({ id: b.name, description: b.description }, t.cannot); if (word) { if (why) why.blocked = { place: t.id, word }; return null; }
       return t.id;
     }

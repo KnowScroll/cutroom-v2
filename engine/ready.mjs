@@ -49,6 +49,8 @@ function arrangeBlood(plan, lib, log) {
     log(`asset muscle_cell: added, ${want.length} shot${want.length > 1 ? 's' : ''} say it`);
   }
 }
+// the spoken lines of a plan, a text for each shot: some things are drawn for one story only (#199, engine/ready.js)
+export const saidIn = plan => (plan?.shots || []).map(s => (s.lines || []).map(l => l.text || l).join(' '));
 // asset a becomes the ready drawing id: its box, params, states and code are the library's
 export function takeReady(a, id, look = 'ink') {
   const lib = library(), t = lib.THINGS[id];
@@ -59,7 +61,8 @@ export function applyReady(plan, log = () => {}, only = null, look = 'ink') {
   const lib = library(), places = {}, ids = {}, oldW = {}, arranged = !only || !!only.arranged; // a folder drawn before #188 keeps its own arrangement
   if (arranged) arrangeBlood(plan, lib, log);
   for (const a of plan.assets || []) {
-    const why = {}, id = lib.matchThing(a, why);
+    const why = {}, id = lib.matchThing(a, why, saidIn(plan));
+    if (why.story) log(`asset ${a.id}: not a ready drawing, the ${why.story.thing} drawing is only for the story of the colour of our own sky, and ${why.story.word ? `this plan names "${why.story.word}"` : `the lines never say ${why.story.needs}`}; the model draws it`);
     if (why.blocked) log(`asset ${a.id}: not a ready drawing, it names "${why.blocked.word.replace(/\*$/, '')}", which the ${why.blocked.thing} drawing cannot show; the model draws it`);
     if (!id || (only && only.things?.[a.id] !== id)) continue;
     const t = lib.THINGS[id], was = a.w;

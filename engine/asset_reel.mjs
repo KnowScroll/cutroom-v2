@@ -668,7 +668,7 @@ async function makeProp3d(plan, stage, a, notes = null, save = !notes, must = fa
 // each takes the first layout that passes; with none, nothing changes and the caller ships its best try in the line the shipped_failing gate counts.
 // What became simple and why is kept in plan.json (shots[i].simple, assets[k].simple, simple_kit, simple_places), where the harness reads it
 const savePlan = f => { const t = ckLoad('plan.json'); if (t) { const p = JSON.parse(t); f(p); ckSave('plan.json', p); } };
-const SIMPLE_SHOT = ['background', 'idea', 'uses', 'chart', 'cue', 'carry', 'demo', 'see', 'view', 'simple'], SIMPLE_ASSET = ['w', 'h', 'params', 'states', 'description', 'animated', 'ready', 'simple'];
+const SIMPLE_SHOT = ['background', 'idea', 'uses', 'planned_uses', 'chart', 'cue', 'carry', 'demo', 'see', 'view', 'simple'], SIMPLE_ASSET = ['w', 'h', 'params', 'states', 'description', 'animated', 'ready', 'simple'];
 const copyKeys = (to, from, keys) => { for (const k of keys) if (from[k] === undefined) delete to[k]; else to[k] = from[k]; };
 async function simpleShot(plan, page, tl, i, why) {
   if (NOASSETS) return false;
@@ -696,7 +696,7 @@ async function simpleShot(plan, page, tl, i, why) {
 }
 async function simpleAsset(plan, page, a, why) {
   const was = { ...a }, options = D3MODE() ? [['a plain solid', () => Object.assign(a, plainProp(a, plan.style.palette, LPMODE()))]]
-    : [...(!a.poses && a.kind !== 'character' && readyMatch(a) ? [['a ready drawing', () => takeReady(a, readyMatch(a), READY_LOOK())]] : []), ['a plain shape with its name on it', () => Object.assign(a, plainAsset(a, plan.style.palette))]];
+    : [...(!a.poses && a.kind !== 'character' && readyMatch(a, plan) ? [['a ready drawing', () => takeReady(a, readyMatch(a, plan), READY_LOOK())]] : []), ['a plain shape with its name on it', () => Object.assign(a, plainAsset(a, plan.style.palette))]];
   for (const [what, take] of options) {
     take(); a.simple = { why: String(why).replace(/\s+/g, ' ').slice(0, 300) };
     if (a.ready) { readyPlan = { ...(readyPlan || { places: {}, look: READY_LOOK() }), things: { ...readyPlan?.things, [a.id]: a.ready } }; await page.evaluate(r => window.useReady(r), readyPlan); }

@@ -107,6 +107,302 @@ await test('a line that says nothing about the oxygen leaves haemoglobin as the 
   assert.deepEqual([a.from['seats'], a.moves], [4, []]);
 });
 
+// #199: the lines of run 20261216-111150, shot by shot
+const SKY_LINES = [
+  'Why does your sky change from blue to red? The Sun looks the same, but its light takes a different path.',
+  'Light reaching your eyes has bounced around in the air. The sky sends it in different directions.',
+  'Watch sunlight enter the air and bounce in different directions.',
+  'Air scatters every colour differently. Short blue light bounces aside more easily than long red light.',
+  'Blue light spreads across the whole daytime sky. That is why your sky looks blue.',
+  'As the Sun gets low, its light crosses a much longer stretch of air.',
+  'Along that long path, much of the blue and green light bounces away. Less stays in the direct sunlight.',
+  'What stays is mostly red and orange. Your evening clouds catch that colour too.',
+  'Your sky has not changed colour; the path has. By day, air sends blue light across the sky. At sunset, a longer path scatters away more blue, leaving red.',
+];
+// what a drawing does in shot i of these lines: its values, the word of each change, and for the scattering the way through the air
+const actsIn = (
+  id: string,
+  texts: readonly string[],
+  i: number,
+): [unknown[], string[], unknown] => {
+  const param = { sky: 'sunset', light_scattering: 'scatter', sunbeam: 'colours' }[id] ?? '';
+  const asset = { id, ready: id };
+  const shots = texts.map((t) => say(t));
+  const shot = shots[i];
+  assert.ok(shot);
+  const a = actionOf(asset, shot, i, { assets: [asset], shots });
+  return [
+    [a.from[param], ...a.moves.map((m) => m.to[param])],
+    a.moves.map((m) => (texts[i] ?? '').split(' ')[m.k] ?? ''),
+    a.from['path'],
+  ];
+};
+const acts = (id: string, text: string): unknown[] => actsIn(id, [text], 0)[0];
+const check = (id: string, want: readonly (readonly [string, readonly number[]])[]): void => {
+  for (const [text, values] of want) assert.deepEqual(acts(id, text), values, `${id}: ${text}`);
+};
+
+await test('the sky is blue until a line turns it red, on the word, and light scatters on "bounce" (#199)', () => {
+  assert.deepEqual(
+    SKY_LINES.map((_, i) => actsIn('sky', SKY_LINES, i).slice(0, 2)),
+    [
+      [[0, 1], ['to']],
+      [[0], []],
+      [[0], []],
+      [[0], []],
+      [[0], []],
+      [[0, 1], ['Sun']],
+      [[0], []],
+      [[0, 1], ['mostly']],
+      [[0, 1], ['sunset,']],
+    ],
+  );
+  assert.deepEqual(
+    SKY_LINES.map((_, i) => actsIn('light_scattering', SKY_LINES, i)),
+    [
+      [[0], [], 0],
+      [[0, 1], ['bounced'], 0],
+      [[0, 1], ['bounce'], 0],
+      [[0, 1], ['scatters'], 0],
+      [[0, 1], ['Blue'], 0],
+      [[1], [], 1], // a low Sun: a long way through the air
+      [[0, 1], ['bounces'], 1], // "that long path" goes on about it
+      [[1], [], 1],
+      [[0, 1], ['scatters'], 1],
+    ],
+  );
+});
+
+await test('only words that say the change itself turn the sky, a colour or a list of colours never does (#199)', () => {
+  const [stays, turns] = [[0], [0, 1]] as const;
+  check('sky', [
+    ['Why is the sky blue by day and red at sunset?', turns],
+    ['But why does it turn red at sunset?', turns],
+    ['At sunset, the sky glows red. At noon, it is blue.', [0, 1, 0]],
+    ['At sunset the sky is red. By day it is blue again.', [0, 1, 0]],
+    ['Every evening the sky turns red.', turns],
+    ['Every evening, the blue fades and the sky turns orange.', turns],
+    ['At sunrise the sky is pink and gold.', turns],
+    ['The Sun is low on the horizon.', turns],
+    ['When the Sun is near the horizon, light crosses more air.', turns],
+    ['When the Sun goes down, the sky turns red.', turns],
+    ['When the Sun sets, its light crosses much more air.', turns],
+    ['Light from the setting Sun crosses far more air.', turns],
+    ['Low in the sky, the Sun looks orange.', turns],
+    ['Blue sky by day, red sky by evening.', turns],
+    ['Clouds glow orange and pink.', turns],
+    ['The sky is blue, the sunset is red.', turns],
+    ['That is why the sky is blue, and why sunsets are red.', turns],
+    ['Look up at the sky on a clear day. It is bright blue.', stays],
+    ['Why is the sky blue and not red?', stays],
+    ['So why is the sky blue and not violet?', stays],
+    ['The sky is not blue because of the sea.', stays],
+    ['The sky is not red at noon.', stays],
+    ['The sky is never red at noon.', stays],
+    ['The daytime sky is blue because air scatters blue light.', stays],
+    ['Red light travels straight through the air.', stays],
+    ['Red light mostly passes straight through.', stays],
+    ['Red and yellow light pass straight on.', stays],
+    ['Red barely scatters, so you see blue.', stays],
+    ['Red has a longer wavelength than blue.', stays],
+    ['Red is scattered the least.', stays],
+    ['Red, orange and yellow pass straight through.', stays],
+    ['Red wavelengths are long, blue ones are short.', stays],
+    ['Red stays in the beam.', stays],
+    ['Red travels on almost untouched.', stays],
+    ['Red keeps going.', stays],
+    ['Only red reaches your eyes.', stays],
+    ['What remains is the red.', stays],
+    ['White light holds red, orange, yellow, green, blue and violet.', stays],
+    ['Violet, blue, green, yellow, orange, red: sunlight holds them all.', stays],
+    ['Sunlight is made of every colour, from red to violet.', stays],
+    ['Sunlight is made of every colour, from violet to red.', stays],
+    ['Blue light scatters ten times more than red.', stays],
+    ['Blue is scattered more than orange or red.', stays],
+    ['If air scattered red, the sky would be red.', stays],
+    ['Without air the sky would be black, not blue.', stays],
+    ['A red balloon floats into the blue sky.', stays],
+    ['No sunset is the same.', stays],
+    ['White sunlight is a mix of red, orange, yellow, green, blue and violet.', stays],
+    ['Sunlight looks white, but it hides red, green and blue.', stays],
+    ['Blue light has a shorter wavelength than red light.', stays],
+    ['At dawn the sky is red too.', stays],
+    ['The Sun sinks to the horizon.', stays],
+    ['The Sun rises and the sky turns blue.', stays],
+    ['The Sun is high and the sky is blue.', stays],
+    ['By night the sky is black.', stays],
+    ['Air is thin up there, and the sky turns black.', stays],
+    ['A red car drives under the sky.', stays],
+    ['The red planet has a blue sunset.', turns],
+    ['On Mars the sky is red by day and blue at sunset.', turns],
+    ['The Sun lowers its light.', stays],
+    ['Sunset colours come from dust.', turns],
+    ['The sky would be red if air scattered red light more.', stays],
+    ['The sky looks blue in every direction, until evening comes.', stays],
+    ['The lower the Sun, the longer the path.', stays],
+    ['Light from the setting Sun crosses more air.', turns],
+    ['Wait until sunset and the sky changes.', turns],
+    ["Red sky at night, sailor's delight.", turns],
+    ['The sky is blue all day, then red.', stays],
+    ['Why is the sky blue? The answer is not the ocean.', stays],
+    ['The sky is reddish.', stays],
+    ['Sunsets are red for the same reason that the sky is blue.', turns],
+    ['The same air that makes the sky blue makes sunsets red.', turns],
+  ]);
+});
+
+await test('a sunbeam opens only when the line says colours with it (#199)', () => {
+  const [stays, opens] = [[0], [0, 1]] as const;
+  check('sunbeam', [
+    ['White light is a mix of all the colours.', opens],
+    ['Sunlight looks white, but it is a mix of every colour.', opens],
+    ['White light is made of many colours.', opens],
+    ['White light holds all the colours of the rainbow.', opens],
+    ['It is every colour at once.', opens],
+    ['Sunlight splits into its colours.', opens],
+    ['Sunlight isn’t white. It is made of colours.', opens],
+    ['Mix all the colours together and you get white light.', [0, 1, 0]],
+    ['Sunlight looks white.', stays],
+    ['Sunlight splits water molecules apart.', stays],
+    ['Plants use sunlight to split water.', stays],
+    ['Sunlight is made of tiny packets called photons.', stays],
+    ['Sunlight is made of energy.', stays],
+    ['Sunlight made from hydrogen fusion travels to Earth.', stays],
+    ['Earth is separated from the Sun by 150 million kilometres.', stays],
+    ['Different colours have different wavelengths.', stays],
+    ['Sunlight is not one colour.', stays],
+    ['White light holds red, orange, yellow, green, blue and violet.', stays],
+    ['Sunlight reaches the air.', stays],
+    ['It carries red, orange, yellow, green, blue and violet.', stays],
+    ['Together the colours look white.', stays],
+    ['Light from the Sun reaches Earth in eight minutes.', stays],
+    ['Sunlight seems white, but it contains seven colours.', stays],
+    ['The colours separate when they hit the air.', stays],
+    ['Sunlight splits water molecules in the leaf.', stays],
+    ['Sunlight splits into red, green and blue.', stays],
+    ['No colour is missing from sunlight.', stays],
+    ['Sunlight is made up of photons.', stays],
+    ['Sunlight is not white at all: it is all the colours at once.', opens],
+    ['White light is really many colours combined.', stays],
+  ]);
+});
+
+await test('the long way is through the air or from a low Sun, never through space, and always ends with the light scattered (#199)', () => {
+  for (const [text, scatter, path] of [
+    ['Blue light scatters in all directions.', [0, 1], 0],
+    ['Blue light is thrown aside.', [0, 1], 0],
+    ['Red light does not scatter much.', [0], 0],
+    ['Red light hardly scatters at all.', [0], 0],
+    ['The light does not bounce.', [0], 0],
+    ['With no air, light goes straight on.', [0], 0],
+    ['Without air, nothing scatters.', [0], 0],
+    ['The light spreads out from the Sun.', [0], 0],
+    ['Sunlight travels in a straight line through space.', [0], 0],
+    ['Sunlight crosses space, then hits the air and scatters.', [0, 1], 0],
+    ['Sunlight has a long way to go from the Sun to us.', [0], 0],
+    ['Sunlight has a long way to go through space before it meets the air.', [0], 0],
+    ['It is a long journey of 150 million kilometres to Earth.', [0], 0],
+    ['Red has a longer wavelength than blue.', [0], 0],
+    ['Red light has long waves.', [0], 0],
+    ['At noon, the path is short.', [0], 0],
+    ['More air molecules meet the light.', [0], 0],
+    ['From everywhere in the sky, blue reaches your eyes.', [1], 0],
+    ['Light takes a longer path through the atmosphere.', [1], 1],
+    ['The evening Sun sends its light through more air.', [1], 1],
+    ['When the Sun sets, its light crosses much more air.', [1], 1],
+    ['Light from the setting Sun crosses far more air.', [1], 1],
+    ['When the Sun is near the horizon, its light crosses more air.', [1], 1],
+    ['At sunset, the light has to cross more air, so the blue is scattered away.', [0, 1], 1],
+    ['Red light barely scatters. Blue scatters a lot.', [0, 1], 0],
+    ['Red light passes straight through without bouncing.', [0], 0],
+    ['Air molecules scatter blue light more than red.', [0, 1], 0],
+    ['Sunlight is made of many colours.', [0], 0],
+    ['In space, light travels straight. In air, it scatters.', [0, 1], 0],
+    ['Blue light scatters all over the sky.', [0, 1], 0],
+    ['The blue is scattered out, and red is left.', [0, 1], 0],
+    ['At noon, blue scatters. At sunset, the path is long and only red is left.', [0, 1], 1],
+    ['The path is not longer.', [0], 0],
+    ['Red has a longer wavelength, blue a shorter one.', [0], 0],
+    ['Red is the only colour left.', [0], 0],
+    ['Blue light gets scattered about ten times more.', [0, 1], 0],
+    ['Blue strikes the molecules and flies off.', [0], 0],
+    ['Tiny molecules of nitrogen and oxygen get in the way.', [0], 0],
+    ['Blue light gets absorbed and sent out again in every direction.', [0, 1], 0],
+    ['This is called Rayleigh scattering.', [0, 1], 0],
+    ['Scientists call this scattering.', [0, 1], 0],
+    ['Lord Rayleigh worked out why in 1871.', [0], 0],
+    ['More air means more scattering.', [0, 1], 0],
+    ['Blue comes at you from every side.', [1], 0],
+    ['Your eyes see the scattered blue light.', [0, 1], 0],
+    ['Only blue light is scattered; red goes on.', [0, 1], 0],
+    ['Without scattering, the sky would be black.', [0], 0],
+    ['The Moon has no air, so nothing scatters the light and its sky is black.', [0], 0],
+    ['By the time it reaches you, only red and orange remain.', [0], 0],
+    ['The Sun sets, and the light must cross forty times more air.', [1], 1],
+  ] as const) {
+    const [values, , way] = actsIn('light_scattering', [text], 0);
+    assert.deepEqual([values, way], [scatter, path], text);
+  }
+});
+
+await test('the long way stays until a line is about the day, whatever shots come between (#199)', () => {
+  const air = 'sunlight_scattering';
+  const sky = 'sky_colour';
+  // [what the shot shows, its line, the way through the air when it shows the scattering]
+  type Shown = readonly [string, string, number?];
+  const ways = (shown: readonly Shown[], simple = false): void => {
+    const assets = [
+      { id: sky, ready: 'sky' },
+      { id: air, ready: 'light_scattering' },
+      { id: 'sun', ready: 'sun' },
+    ];
+    const shots = shown.map(([id, text]): SimpleShot => ({ ...say(text), uses: id.split(' ') }));
+    const plan: SimplePlan = { assets, shots };
+    if (simple) for (const i of shots.keys()) simplifyPlan(plan, i, 'refused twice');
+    for (const [i, [, text, way]] of shown.entries()) {
+      const shot = shots[i];
+      if (way === undefined || !shot) continue;
+      const a = actionOf({ id: air, ready: 'light_scattering' }, shot, i, plan);
+      assert.equal(a.from['path'], way, `${text} (simple: ${String(simple)})`);
+      if (way === 1) assert.equal((a.moves.at(-1)?.to ?? a.from)['scatter'], 1, text);
+    }
+  };
+  const stories: readonly (readonly Shown[])[] = [
+    [
+      [sky, 'Why is the sky blue, and red at sunset?'], // a sunset that another drawing shows starts nothing
+      [air, 'Air scatters blue light in all directions.', 0],
+      [air, 'Near sunset, light has to cross a lot more air to reach you.', 1],
+      [air, 'Most of the blue is scattered out along the way, and the reds and oranges come through.', 1], // prettier-ignore
+    ],
+    [
+      [air, 'The Sun is low, and its light takes a longer path through the air.', 1],
+      [air, 'By the time it gets to you, the blue has been scattered away.', 1],
+      [sky, 'Only red and orange are left, and the sky turns red.'],
+      [air, 'Nearly nothing blue is in the beam.', 1],
+      [air, 'By day, the light comes straight down.', 0],
+      [air, 'Blue light scatters everywhere.', 0],
+    ],
+    [
+      [air, 'As the Sun sets, its light passes through about forty times more air.', 1],
+      [air, 'Nearly all the blue is lost before it reaches you.', 1],
+      [sky, 'At noon the sky is blue.'],
+      [air, 'The way through the air is short then.', 0],
+    ],
+    ...['daytime', 'noon', 'midday', 'a high Sun', 'the Sun is high', 'the Sun is overhead'].map(
+      (word): readonly Shown[] => [
+        [air, 'At sunset, light crosses more air.', 1],
+        [air, `With ${word}, much less.`, 0],
+      ],
+    ),
+    // a shot that was planned with the scattering and became a simple scene of the Sun alone
+    [
+      [`sun ${air}`, 'As the Sun gets low, its light crosses a much longer stretch of air.'],
+      [air, 'Less stays in the direct sunlight.', 1],
+    ],
+  ];
+  for (const story of stories) for (const simple of [false, true]) ways(story, simple);
+});
+
 await test('a param named after one end of a pair runs the way its name says, whatever its description says', () => {
   const valve = (name: string, text: string): unknown[] => {
     const asset = {
