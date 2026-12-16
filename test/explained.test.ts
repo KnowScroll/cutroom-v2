@@ -496,6 +496,29 @@ await test('stage: the marks of a simple chart keep every word, lie clear of the
   });
 });
 
+// shot 8 of runs 20261215-184642 and 20261216-094820: "LOW / EMPTY" stood at the top of the plot, beside the upright axis's "FULL"
+await test('stage: each end label of a simple chart stands by its own dot, not at the other end of the upright axis (#195)', async () => {
+  await withStage(async (stage) => {
+    const lines = [
+      ...['rise', 'fall', 'levels-off', 'speeds-up', 'dies-away'].map((shape) => ({ shape })),
+      ...[0.2, 0.5, 0.8].map((mid) => ({ shape: 's-curve', mid })),
+      // steep ones: the line once ran through a label (the review of #196)
+      { points: [[0, 0], [0.14, 0.04], [0.26, 0.96], [1, 1]] }, // prettier-ignore
+      { points: [[0, 1], [0.74, 0.96], [0.8, 0.04], [1, 0]] }, // prettier-ignore
+    ];
+    const probe = `const c = h.chart(60, 330, 960, 560, lt - 0.1), mid = (c.at(0)[1] + c.at(1)[1]) / 2;
+      [0.05, 0.95].forEach((u, i) => { const b = c.marks[i], y = b.ly + b.bh / 2; if ((c.at(u)[1] < mid) !== (y < mid)) throw new Error(b.lines.join(' ') + ' stands at the wrong end'); });
+      for (const b of c.marks) for (let i = 0; i < 60; i++) for (let j = 0; j < 20; j++) { const p = c.at(i / 60), q = c.at((i + 1) / 60), x = h.lerp(p[0], q[0], j / 20), y = h.lerp(p[1], q[1], j / 20); if (x > b.lx - 6 && x < b.lx + b.bw + 6 && y > b.ly - 6 && y < b.ly + b.bh + 6) throw new Error(b.lines.join(' ') + ' lies on the line'); }
+      h.asset('hero', 540, 1500, 0.7);`;
+    for (const line of lines) {
+      const chart = simpleChart({ x: { name: 'OXYGEN PRESSURE', low: 'LOW', high: 'HIGH' }, y: { name: 'OXYGEN SATURATION', low: 'EMPTY', high: 'FULL' }, lines: [line] }); // prettier-ignore
+      assert.ok(chart);
+      const r = await validateShot(stage, shot(probe, { chart, dur: 3 }));
+      assert.deepEqual(r.errors, [], JSON.stringify(line));
+    }
+  });
+});
+
 await test('stage: a chart with no dot and no places never draws a moving dot, whatever the shot passes; small mark labels keep to 34 px (#176)', async () => {
   await withStage(async (stage) => {
     const flat: Chart = { ...CHART, x: { ...CHART.x, places: [] } };
