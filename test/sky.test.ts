@@ -63,6 +63,9 @@ await test('a last line "your sky is blue because ..." is blue, then red from th
   assert.deepEqual(last('The sky is not blue now because the blue light is lost.'), red);
   assert.deepEqual(last('The sky looks red instead of blue because the blue is scattered away.'), red); // prettier-ignore
   assert.deepEqual(last('So a red sky is missing its blue.'), red);
+  const why = 'So your sky is blue because blue light bounces around most.';
+  assert.deepEqual(last(why, 'It fills the sky from the top to the horizon.'), blue);
+  assert.deepEqual(last(why, 'The Sun is high by day and low at sunset, and the sky follows it.'), { id: 'look', turn: [1, 9] }); // prettier-ignore
 });
 
 await test('two outdoor scenes in a row do not share their foreground, also when one line changes', () => {

@@ -64,11 +64,11 @@ function unclear(plan, i) {
 }
 // a last line that opens with "So your sky is blue because ...": blue, until a later sentence names the low Sun; null when it is anything else (#203, run 20261217-185439: the reason, "because
 // blue light turns aside most", counted as the blue being gone, so all of it was told under a red sky). Only this one form: four wider sets of word rules each broke other lines
-const BLUE_BECAUSE = /^\s*(?:so,? )?(?:your|our|the) sky (?:is|looks) blue because\b/i;
+const SUN_LOW = /\b(?:low sun|sun (?:sets|sinks|is setting|(?:is|gets) (?:very )?low))\b/i, BLUE_BECAUSE = /^\s*(?:so,? )?(?:your|our|the) sky (?:is|looks) blue because\b/i;
 function blueBecause(plan, i) {
-  const texts = (plan.shots[i].lines || []).map(l => l.text), all = texts.join(' '), first = sentences(all)[0] || '', rest = all.slice(first.length), LOW = [RE.dusk, SUN_DOWN, RE.low, library().LOW_SUN];
-  if (i !== plan.shots.length - 1 || !BLUE_BECAUSE.test(first) || RE.red.test(first) || LOW.some(re => re.test(first))) return null;
-  const at = LOW.map(re => rest.search(re)).filter(k => k >= 0); if (!at.length) return RE.red.test(rest) ? null : { id: 'look' };
+  const texts = (plan.shots[i].lines || []).map(l => l.text), all = texts.join(' '), first = sentences(all)[0] || '', rest = all.slice(first.length), { LOW_SUN, LONG_WAY } = library(), MAYBE = [RE.dusk, SUN_DOWN, RE.low, LOW_SUN, LONG_WAY];
+  if (i !== plan.shots.length - 1 || !BLUE_BECAUSE.test(first) || RE.red.test(first) || MAYBE.some(re => re.test(first))) return null;
+  const at = [RE.dusk, SUN_LOW].map(re => rest.search(re)).filter(k => k >= 0); if (!at.length) return RE.red.test(rest) || MAYBE.some(re => re.test(rest)) ? null : { id: 'look' }; // "from the top to the horizon" is no sunset
   let k = first.length + Math.min(...at); for (const [l, t] of texts.entries()) { if (k < t.length) return { id: 'look', turn: [l, tokens(t.slice(0, k)).length] }; k -= t.length + 1; }
   return null;
 }
