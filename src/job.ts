@@ -880,7 +880,7 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
   const kit = i.cut.shipped_failing.find((f) => f.step === 'kit');
   if (kit !== undefined) {
     return {
-      none: `the kit ships failing and no note can change it, so no later cut could be approved: ${kit.reason.slice(0, 200)}`,
+      none: `the kit ships failing and no note can change it, so a later cut would fail the same gate: ${kit.reason.slice(0, 200)}`,
     };
   }
 

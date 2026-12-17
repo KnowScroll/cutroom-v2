@@ -163,8 +163,18 @@ await test('a weak place a shot uses, refused twice, is drawn once more on its o
   const run = await make(dir, [kitOf({ air_cutaway: WEAK, day_and_sunset: WEAK }), kitOf({ air_cutaway: WEAK }), kitOf({})]); // prettier-ignore
   assert.equal(run.asked, 3);
   assert.match(run.log, /kit: air_cutaway drawn again, passes now/);
-  assert.equal(run.kit.trim(), kitOf({}));
+  assert.deepEqual(await drawn(run.kit, 'air_cutaway'), await drawn(kitOf({}), 'air_cutaway'));
   assert.deepEqual([run.plan.simple_kit, run.plan.simple_places], [undefined, undefined]);
+  assert.deepEqual(failing(run.log), []);
+});
+
+await test('a crashed place stays made by code when a weak one is drawn once more, as simple_places says (#201)', async () => {
+  const dir = await folder([DAY, AIR], [CLOUDS]);
+  const bad = kitOf({ air_cutaway: WEAK, day_and_sunset: CRASH });
+  const run = await make(dir, [bad, bad, kitOf({})]);
+  assert.deepEqual(run.plan.simple_places?.map((p) => p.name), ['day_and_sunset']); // prettier-ignore
+  const [made, own] = [await drawn(run.kit, 'day_and_sunset'), await drawn(kitOf({}), 'day_and_sunset')]; // prettier-ignore
+  assert.notEqual(made.picture, own.picture);
   assert.deepEqual(failing(run.log), []);
 });
 

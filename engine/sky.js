@@ -95,9 +95,9 @@ const toward = (p, a, r) => [p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r];
 
 // ---------- the scenes: at: when each of its changes begins, in seconds of the shot (engine/sky.mjs says which words) ----------
 const SCENES = {
-  // the person under the sky; turn: the seconds at which day turns to sunset (null: it stays as it is), dusk: it is sunset from the start
+  // the person under the sky; turn: the seconds at which day turns to sunset (null: it stays as it is), dusk: it is sunset from the start (and day after the turn)
   look(t, { turn = null, dusk = false }) {
-    const d = dusk ? 1 : turn == null ? 0 : since(t, turn, 1.6); sky(d); far(t, d); sun(lerp(820, 665, d), lerp(360, 1255, d), lerp(110, 125, d), d, t); birds(t); cloud(250, 420, 1.25, d, t); cloud(720, 720, 0.95, d, t); cloud(170, 860, 0.7, d, t); ground(d, t); tree(905, 1440, 1.35, d, t); person(400, 1440, 1.75, 1, d);
+    const n = turn == null ? 0 : since(t, turn, 1.6), d = dusk ? 1 - n : n; sky(d); far(t, d); sun(lerp(820, 665, d), lerp(360, 1255, d), lerp(110, 125, d), d, t); birds(t); cloud(250, 420, 1.25, d, t); cloud(720, 720, 0.95, d, t); cloud(170, 860, 0.7, d, t); ground(d, t); tree(905, 1440, 1.35, d, t); person(400, 1440, 1.75, 1, d);
   },
   // sunlight opens into its colours
   colours(t, { at }) {

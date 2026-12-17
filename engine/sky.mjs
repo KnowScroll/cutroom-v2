@@ -5,7 +5,9 @@ import { SIMPLE_IDEA } from './simple.mjs';
 
 const J = v => JSON.stringify(v), tokens = t => String(t || '').split(/\s+/).filter(Boolean);
 // the first shot asks for the colour of the sky itself (not of the sea under it, or of a bird in it), and the lines explain it by light thrown about in the air
-const ASKS = /\b(?:sk(?:y|ies)|sunsets?)\b/i, COLOUR = /\b(?:blue|red|orange|colou?rs?)\b/i, OTHER = /\b(?:seas?|oceans?|lakes?|rivers?|water|ice|glaciers?|eyes?|iris|feathers?|birds?|butterfl(?:y|ies)|flowers?|planes?|paint\w*|photos?|cameras?|flags?)\b/i;
+const ASKS = /\b(?:sk(?:y|ies)|sunsets?)\b/i, COLOUR = /\b(?:blue|red|orange|colou?rs?)\b/i, OTHER = /\b(?:seas?|oceans?|lakes?|rivers?|water|ice|glaciers?|eyes?|iris|feathers?|birds?|butterfl(?:y|ies)|flowers?|planes?|paint\w*|photos?|cameras?|flags?|clouds?|horizon|rainbows?|violet|purple|indigo|green|yellow|pink|white|grey|gray|black|dark|flash\w*|halo|twilight|blue hour|(?:after|before|without) (?:the |a )?sun(?:set|rise|down)?)\b/i;
+// told by something no scene shows
+const UNDRAWN = /\b(?:ozone|droplets?|volcan\w*|dust storms?)\b/i;
 const THROWN = /\b(?:scatter\w*|bounc\w*|deflect\w*|(?:sen[dt]s?|thr(?:ow[ns]?|ew)|spreads?|knock(?:s|ed)?)\b[^.?!]*\b(?:away|aside|around|directions?|ways|everywhere)|in (?:all|every|many|different|new) (?:\w+ )?directions?)\b/i;
 const NEEDS = [['sunlight', /\b(?:sun)?light\b/i], ['the air', /\b(?:air|atmosphere)\b/i], ['light thrown about (scatter, bounce, sent away)', THROWN]];
 // null when the plan tells it, else why not
@@ -14,50 +16,74 @@ export function notSkyStory(plan) {
   if (off) return off.word ? `it names "${off.word}"` : `the lines never say ${off.needs}`;
   if (!ASKS.test(first) || !COLOUR.test(first)) return 'the first shot does not ask for the colour of the sky';
   const other = first.match(OTHER); if (other) return `the first shot names "${other[0]}"`;
+  const un = all.match(UNDRAWN); if (un) return `it names "${un[0]}", which no scene shows`;
   const miss = NEEDS.find(([, re]) => !re.test(all)); if (miss) return `the lines never say ${miss[0]}`;
   if ((plan.shots || []).some(s => s.chart)) return 'a shot has a chart';
   if ((plan.shots || []).some(s => (s.lines || []).some(l => l.who && l.who !== 'narrator'))) return 'someone speaks in it';
+  const mid = (plan.shots || []).slice(1, -1), plain = mid.filter((_, i) => sceneOf(plan, i + 1).id === 'look').length;
+  if (plain * 3 > mid.length) return `${plain} of its ${mid.length} middle shots say what no scene shows`;
   return null;
 }
 
 const RE = {
-  red: /\b(?:red|orange)\b/i, blue: /\bblue\b/i, every: /\b(?:every|all (?:the |its )?|many|mix\w* of (?:\w+ )?|made of (?:\w+ )*)\s*colou?rs?\b|\brainbow\b|\bwhite light\b/i, than: /\b(?:more|most|less|least|better|best)\b|\bshort\w*\b[^.?!]*\blong\w*\b/i,
-  eyes: /\b(?:eyes?|reach(?:es|ing)? you|see)\b/i, wide: /\b(?:fills?|across|whole|everywhere|every (?:part|side|direction)|all over|from all)\b/i, day: /\b(?:by day|daytime|noon|midday|overhead)\b/i, away: /\b(?:removes?|lost|loses?|gone|less|leaves?)\b/i,
-  dusk: /\b(?:sunsets?|(?:turns?|goes?|looks?|glows?|to) (?:red|orange))\b/i,
+  red: /\b(?:reds?|oranges?)\b/i, blue: /\bblue\b/i, every: /\b(?:every|all (?:the |its )?|many|mix\w* of (?:\w+ )?|made of (?:\w+ )*)\s*colou?rs?\b|\brainbow\b|\bwhite light\b/i, than: /\b(?:more|most|less|least|better|best)\b|\bshort\w*\b[^.?!]*\blong\w*\b/i,
+  eyes: /\b(?:eyes?|reach(?:es|ing)? you|see)\b/i, wide: /\b(?:fills?|across|whole|everywhere|every (?:part|side|direction)|all over|from all)\b/i, day: /\b(?:by day|daytime|noon|midday|overhead)\b/i, away: /\b(?:away|aside|removes?|removed|lost|los(?:es|ing)|gone|less|leaves?|leaving|missing|(?:taken|stripped|filtered) (?:out|away))\b/i, low: /\bevenings?\b|\b(?:sinks?|drops?|dips?|hangs?|sits?|slides?) (?:\w+ )?low(?:er)?\b/i,
+  meets: /\b(?:hits?|meets?|strikes?|bumps?|enters?|crash\w*|collid\w*|runs? into)\b[^.?!]*\b(?:air|molecules?|atmosphere)\b/i, on: /\b(?:straight|past|through)\b/i,
+  dusk: /\b(?:sunsets?|(?:turns?|goes?|looks?|glows?|to) (?:red|orange)|evenings?|dusk|sunrises?|leav(?:es|ing) (?:\w+ )?(?:red|orange))\b/i,
 };
 // where the words of a pattern begin: [line, word], or null
 function where(shot, ...res) {
   for (const re of res) for (const [l, ln] of (shot.lines || []).entries()) { const m = ln.text.match(re); if (m) return [l, tokens(ln.text.slice(0, m.index)).length]; }
   return null;
 }
-// the Sun is low in shot i: its own words say so, or an earlier shot did and no line since spoke of the day
+const sentences = t => t.match(/[^.?!]+[.?!]*/g) || [];
+// a sentence that says the sky is blue (and not that the blue is gone)
+const blueSky = q => RE.blue.test(q) && (RE.wide.test(q) || RE.eyes.test(q) || /\bsky\b/i.test(q)) && !RE.away.test(q);
+const lowSun = q => library().LOW_SUN.test(q) || RE.low.test(q);
+// the Sun is low in shot i: its own words say so, or an earlier shot did and nothing since spoke of the day or of the blue sky. A question of the hook ("and why
+// does it turn red at sunset?") only asks: until light has been thrown about once, it does not start the sunset
 function isLow(plan, i) {
-  const { LOW_SUN, LONG_WAY } = library();
-  for (let j = i; j > 0; j--) { const t = saidIn(plan)[j]; if (LOW_SUN.test(t) || t.split(/[.!?]+/).some(q => LONG_WAY.test(q))) return true; if (RE.day.test(t)) return false; }
-  return false;
+  const said = saidIn(plan); if (lowSun(said[i])) return true;
+  let low = false, told = false;
+  for (let j = 1; j <= i; j++) for (const q of sentences(said[j])) {
+    if (RE.day.test(q) || blueSky(q)) low = false; else if (lowSun(q) && (told || !/\?\s*$/.test(q))) low = true;
+    if (THROWN.test(q)) told = true;
+  }
+  return low;
+}
+// the first and the last shot, and one that only asks: the sky as their words have it, turning when they go from one to the other
+function look(plan, i) {
+  const s = plan.shots[i], qs = (s.lines || []).flatMap((ln, l) => { let from = 0; return sentences(ln.text).map(q => { const at = from; from += q.length; return { q, l, at, text: ln.text }; }); });
+  const find = (re, ok = () => true) => { for (const { q, l, at, text } of qs) { const m = ok(q) && q.match(re); if (m) return [l, tokens(text.slice(0, at + m.index)).length]; } return null; };
+  const red = find(RE.dusk), blue = find(/\b(?:blue|by day|daytime|noon|midday)\b/i, q => !RE.away.test(q) || RE.day.test(q)), before = (a, b) => a[0] - b[0] || a[1] - b[1];
+  if (red && blue) return before(blue, red) < 0 ? { id: 'look', turn: red } : { id: 'look', dusk: true, turn: blue };
+  if (red) return i === 0 ? { id: 'look', turn: red } : { id: 'look', dusk: true };
+  return !blue && (find(RE.red) || (i > 0 && isLow(plan, i))) ? { id: 'look', dusk: true } : { id: 'look' };
 }
 // the scene of shot i: {id, at: [[line, word], ...] (when its changes begin), and the scene's own options}. then: the scene from line `from` on
 export function sceneOf(plan, i) {
   const s = plan.shots[i], t = saidIn(plan)[i], last = i === plan.shots.length - 1, start = [0, 0], { LONG_WAY } = library();
-  if (i === 0 || last) { const turn = where(s, RE.dusk); return { id: 'look', ...(turn ? { turn } : {}) }; }
-  if (isLow(plan, i)) {
+  if (i === 0 || last || sentences(t).every(q => /\?\s*$/.test(q))) return look(plan, i); // a question only asks: nothing is explained yet
+  // a line that sets red beside blue, or opens all the colours, is told by day unless it speaks of the low Sun or the long way itself
+  const long = t.split(/[.!?]+/).some(q => LONG_WAY.test(q)), own = lowSun(t) || long, beside = RE.blue.test(t) && RE.red.test(t) && RE.than.test(t);
+  if (isLow(plan, i) && (own || !(beside || RE.every.test(t)))) {
     if (THROWN.test(t) || (RE.blue.test(t) && RE.away.test(t))) return { id: 'away', at: [where(s, /\bblue\b/i, THROWN) || start] };
-    if (t.split(/[.!?]+/).some(q => LONG_WAY.test(q))) return { id: 'way', at: [where(s, /\b(?:much )?(?:longer|long|more)\b/i) || start] };
+    if (long) return { id: 'way', at: [where(s, /\b(?:much )?(?:longer|long|more)\b/i) || start] };
     return RE.red.test(t) ? { id: 'red', at: [where(s, RE.red)] } : { id: 'look', dusk: true };
   }
-  const compares = x => RE.blue.test(x) && (RE.red.test(x) || RE.than.test(x)) && (THROWN.test(x) || RE.than.test(x));
+  const compares = x => RE.blue.test(x) ? (RE.red.test(x) || RE.than.test(x)) && (THROWN.test(x) || RE.than.test(x)) : RE.red.test(x) && RE.on.test(x);
   if (compares(t)) {
-    const n = s.lines.findIndex(l => RE.blue.test(l.text)), two = { id: 'compare', at: [where(s, RE.red) || start, where(s, RE.blue)] };
+    const n = s.lines.findIndex(l => RE.blue.test(l.text)), two = { id: 'compare', at: [where(s, RE.red) || start, where(s, RE.blue) || start] };
     return n > 0 && RE.every.test(s.lines[0].text) ? { id: 'colours', at: [where(s, RE.every)], from: n, then: two } : two;
   }
   if (RE.blue.test(t) && (RE.eyes.test(t) || RE.wide.test(t) || /\bsky\b/i.test(t))) return { id: 'around', at: [where(s, RE.wide, RE.blue)] };
   if (RE.every.test(t)) return { id: 'colours', at: [where(s, RE.every)] };
   if (RE.eyes.test(t)) return { id: 'around', blue: false, at: [where(s, RE.eyes)] };
-  if (THROWN.test(t)) return { id: 'bounce', at: [where(s, /\b(?:different|many|all|every|new) (?:directions?|ways)\b/i, THROWN)] };
+  if (THROWN.test(t) || RE.meets.test(t)) return { id: 'bounce', at: [where(s, /\b(?:different|many|all|every|new) (?:directions?|ways)\b/i, THROWN, RE.meets)] };
   return { id: 'look' };
 }
 const SHOWS = {
-  look: c => `one person on a hill looks up at the sky${c.dusk ? ', which is red at sunset' : c.turn ? '; the same sky turns from day to a red sunset as the line says it' : ', blue by day'}`,
+  look: c => `one person on a hill looks up at the sky${c.dusk ? `, which is red at sunset${c.turn ? ' and turns back to the blue of day as the line says it' : ''}` : c.turn ? '; the same sky turns from day to a red sunset as the line says it' : ', blue by day'}`,
   colours: () => 'sunlight comes down from the Sun and opens into its colours; names: SUNLIGHT, ITS COLOURS',
   bounce: () => 'close to one molecule of air: sunlight meets it and goes on in many directions; names: SUNLIGHT, AIR',
   compare: () => 'above, red light goes straight past a molecule of air; below, blue light bounces off one in all directions; names: AIR, RED GOES STRAIGHT ON, BLUE BOUNCES EVERYWHERE',

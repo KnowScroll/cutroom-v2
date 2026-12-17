@@ -727,7 +727,7 @@ export function renderReport(run: RunRecord): string {
     out.push(
       '## Made simple by code (selected cut)',
       '',
-      `${String(shots)} simple scene(s), ${String(selected.simplified.length - shots)} simple drawing(s), place(s) or kit: the model's try and retry were refused, the place crashed or left part of the frame unpainted, or two reviews running asked for a must-fix change.`,
+      `${String(shots)} simple scene(s), ${String(selected.simplified.length - shots)} simple drawing(s), place(s) or kit, each with its reason:`,
       '',
       ...selected.simplified.map((s) => `- ${s.what}: ${s.why}`),
       '',

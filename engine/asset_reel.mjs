@@ -24,7 +24,7 @@ import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
 import { createMake } from './make.mjs';
 import { applyReady, library, takeReady } from './ready.mjs';
 import { arrangeSky, setScene, skyCode } from './sky.mjs'; // #201: the story of the colour of the sky, in the engine's own full-screen scenes
-import { actionOf, CELL_IDEA, simplifyPlan, shotCandidates, shot3dCandidates, plainAsset, plainProp, plainKit, mendKit, readyMatch } from './simple.mjs'; // #183: ready-made drawings of common things and places
+import { actionOf, CELL_IDEA, simplifyPlan, shotCandidates, shot3dCandidates, plainAsset, plainProp, plainKit, mendKit, joinKits, readyMatch } from './simple.mjs'; // #183: ready-made drawings of common things and places
 import { STILL, askStillOnce, orderErrors, cannotRun, drawsNothing, carried, placeErrors, subjectErrors, carryLabelErrors, boardTextErrors, bgCrops, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
 import { missingFields, planStart, plainShot, plainStory, repairCharts, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
 import { applyChartNote, chartKey, chartSentences, contradiction, flippedSimple, judgedRight, judgeInput, keptChart, readVerdicts, settleChart, simpleChart, useTexts } from './chart_facts.mjs'; // #155: a declared chart is judged against the script and the facts
@@ -737,11 +737,11 @@ async function keepKit(plan, page, code, v) {
     plan.simple_places = bad.map(b => ({ name: b.name, why: oneLine(b.why, 300) })); for (const b of plan.simple_places) log(`kit: place "${b.name}" made by code (${b.why})`);
   }
   // #201: a kit is never drawn again in a fix round, so a weak place that a shot is in kept the Reel from approval in every cut (run 20261216-191701: four cuts paid for
-  // one place with detail 3.44 of 4). The model draws those places once more, the rest of its kit untouched; a place that is still weak is made by code
+  // one place with detail 3.44 of 4). The model draws those places once more, and only they are taken from its new kit; a place that is still weak is made by code
   if (r.weak.length) {
     const names = r.weak.map(b => b.name), why = r.weak.map(b => b.why).join('\n- ');
     const text = await m3('kit-places#1', `${prompt('kit')}\n\n${guide('look', 'motion')}`, [{ role: 'user', content: `Style guide:\n${JSON.stringify(plan.style, null, 2)}\n\nThis kit is good but for ${names.length > 1 ? 'these places' : 'one place'}:\n- ${why}\n\nCurrent code:\n\`\`\`js\n${code}\n\`\`\`\n\nDraw ${names.map(n => `"${n}"`).join(' and ')} again so that it passes, and change nothing else. Write makeKit again, complete.` }]);
-    const c = extractCode(text), bad = bannedIn(c), again = bad || !c ? null : await checkKit(plan, page, c);
+    const fresh = extractCode(text), bad = bannedIn(fresh), c = fresh && joinKits(code, fresh, names), again = bad || !c ? null : await checkKit(plan, page, c);
     if (again?.runs && !again.unusable.length && again.errors.length < r.errors.length) { code = c; r = again; log(`kit: ${names.join(', ')} drawn again${r.weak.length ? `, still weak: ${r.weak.map(b => b.name).join(', ')}` : ', passes now'}`); } else log(`kit: ${names.join(', ')} drawn again, no better (${bad ? `uses ${bad}` : oneLine(again?.errors[0] || 'no code', 160)})`);
     if (r.weak.length) {
       const weak = r.weak, mended = mendKit(code, plan.style, weak.map(b => b.name), INK()), m = await checkKit(plan, page, mended);

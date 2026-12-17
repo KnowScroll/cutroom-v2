@@ -40,3 +40,26 @@ export const STORY_B = [
     'Your sky is blue because air scatters blue light strongly. At sunset, the longer path removes blue and leaves red and orange.',
   ],
 ];
+// two more, worded in other ways
+export const STORY_C = [
+  ['Why is the sky blue?'],
+  ['Sunlight looks white, but it hides every colour of the rainbow.'],
+  ['As it enters the air, it hits tiny molecules.'],
+  ['Red light slips straight past them.'],
+  ['Blue light gets knocked in every direction.'],
+  ['So wherever you look up, blue light reaches your eyes.'],
+  ['At sunset, the light crosses far more air.'],
+  ['Most of the blue is scattered out of the way.'],
+  ['Only the reds and oranges make it to you.'],
+  ['Same Sun, same air, just a longer path.'],
+];
+export const STORY_D = [
+  ['Why is the sky red in the evening but blue at noon?'],
+  ['By day, the Sun is high and its light crosses only a little air.'],
+  ['Air scatters blue light the most, so the sky looks blue.'],
+  ['In the evening, the Sun sinks low.'],
+  ['Now its light travels through much more air.'],
+  ['Blue light is scattered away long before it reaches you.'],
+  ['What is left is red.'],
+  ['So a red sky is sunlight with the blue taken out.'],
+];

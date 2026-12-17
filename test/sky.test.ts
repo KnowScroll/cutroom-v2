@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { arrangeSky, notSkyStory, sceneOf, skyCode, type SkyPlan } from '../engine/sky.mjs';
-import { STORY_A, STORY_B } from './fixtures/sky-stories.ts';
+import { STORY_A, STORY_B, STORY_C, STORY_D } from './fixtures/sky-stories.ts';
 import { KIT, openStage } from './fixtures/stage.ts';
 
 const plan = (story: readonly (readonly string[])[]): SkyPlan => ({
@@ -32,6 +32,43 @@ await test('both stories of the sky get the scene each line speaks of, whatever 
   ]);
 });
 
+await test('other wordings of the same story get the scene they speak of', () => {
+  assert.equal(notSkyStory(plan(STORY_C)), null);
+  assert.equal(notSkyStory(plan(STORY_D)), null);
+  assert.deepEqual(ids(STORY_C), ['look', 'colours', 'bounce', 'compare', 'around', 'around', 'way', 'away', 'red', 'look']); // prettier-ignore
+  assert.deepEqual(ids(STORY_D), ['look turns', 'look', 'compare', 'look', 'way', 'away', 'red', 'look']); // prettier-ignore
+  const dusk = (s: string[][]) => s.map((_, i) => sceneOf(plan(s), i).dusk === true);
+  assert.deepEqual([dusk(STORY_C).at(-1), dusk(STORY_D)[1], dusk(STORY_D)[3], dusk(STORY_D).at(-1)], [true, false, true, true]); // prettier-ignore
+});
+
+await test('a sunset the hook only asks about does not colour the day; a last line about red light is not a blue noon', () => {
+  const split = [
+    ['Why is the sky blue?'],
+    ['And why does it turn red at sunset?'],
+    ['Sunlight looks white, but it is made of every colour.'],
+    ['Blue light bounces off air molecules far more than red light.'],
+    ['That blue light fills the whole sky, so it reaches your eyes from everywhere.'],
+    ['At sunset, light crosses a much longer path through the air.'],
+    ['Most of the blue is lost on the way.'],
+    ['Only red and orange are left to reach your eyes.'],
+  ];
+  assert.equal(notSkyStory(plan(split)), null);
+  assert.deepEqual(ids(split), ['look', 'look', 'colours', 'compare', 'around', 'way', 'away', 'look']); // prettier-ignore
+  assert.deepEqual(sceneOf(plan(split), 1), { id: 'look', dusk: true });
+  assert.deepEqual(sceneOf(plan(split), 7), { id: 'look', dusk: true });
+  const far = [
+    ['Why is the sky blue?'],
+    ['Sunlight travels a long way to reach our air.'],
+    ['The air scatters blue light in every direction.'],
+    ['So blue light reaches your eyes from every part of the sky.'],
+    ['That is why the sky is blue.'],
+  ];
+  assert.ok(!ids(far).some((id) => id === 'way' || id === 'away'));
+  assert.ok(far.every((_, i) => !sceneOf(plan(far), i).dusk));
+  const back = plan([['Why is the sky red in the evening but blue at noon?'], ...STORY_B.slice(1)]);
+  assert.deepEqual(sceneOf(back, 0), { id: 'look', dusk: true, turn: [0, 9] });
+});
+
 await test('other stories are not taken: the sea, an eye, Mars, a space story, one that never says how light is thrown about', () => {
   const swap = (from: RegExp, to: string) => STORY_B.map((s) => s.map((l) => l.replace(from, to)));
   const not = (s: string[][]): string => notSkyStory(plan(s)) ?? 'taken';
@@ -40,6 +77,18 @@ await test('other stories are not taken: the sea, an eye, Mars, a space story, o
   assert.match(not(swap(/Your sky is blue/, 'On Mars the sky is red')), /Mars/i);
   assert.match(not([['How far is the Moon?'], ...STORY_B.slice(1)]), /never say sky or sunset/);
   assert.match(not([STORY_B[0] ?? [], ['Sunlight moves through air.']]), /thrown about/);
+  for (const hook of [
+    'Why is the sky blue overhead but white near the horizon?',
+    'Why is the sky so blue after sunset?',
+    'Why are clouds white if the sky is blue?',
+    'Why does the Sun look yellow in a blue sky?',
+    'Why does the sunset flash green, between red and blue?',
+    'Why is the sky blue and not violet?',
+  ])
+    assert.match(not([[hook], ...STORY_B.slice(1)]), /the first shot names/, hook);
+  assert.match(not([...STORY_B, ['Ozone in the air absorbs red light.']]), /Ozone/);
+  const vague = ['The answer is older than you think.'];
+  assert.match(not([...STORY_B.slice(0, 4), vague, vague, vague, vague]), /no scene shows/);
   const chart = plan(STORY_B);
   chart.shots[3] = { ...chart.shots[3], chart: { kind: 'line' } };
   assert.match(notSkyStory(chart) ?? '', /chart/);
@@ -71,11 +120,11 @@ interface Box {
   x1: number;
   y1: number;
 }
-await test('every scene of both stories passes the stage’s check; its names stay in the frame, apart, and above the captions', async () => {
+await test('every scene of the four stories passes the stage’s check; its names stay in the frame, apart, and above the captions', async () => {
   const stage = await openStage();
   try {
     await stage.page.evaluate('window.useInk()');
-    for (const story of [STORY_A, STORY_B]) {
+    for (const story of [STORY_A, STORY_B, STORY_C, STORY_D]) {
       const p = plan(story);
       for (const [i, s] of p.shots.entries()) {
         let at = 0.1;
