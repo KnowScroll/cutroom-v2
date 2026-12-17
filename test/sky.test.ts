@@ -119,6 +119,62 @@ await test('once the story is at sunset it stays there, however a line says that
   assert.deepEqual(ids(only).slice(1, 6), ['look', 'way', 'away', 'red', 'around']);
 });
 
+await test('the sunset may come before the explanation, and the day may come back after it', () => {
+  const hook = 'Why does the blue sky turn red at sunset?';
+  const first = [
+    [hook],
+    ['Sunlight is made of every colour.'],
+    ['At sunset, the Sun sinks low. Its light now crosses much more air.'],
+    ['Blue light scatters away.'],
+    ['Only red and orange reach your eyes.'],
+    ['So sunsets look red.'],
+  ];
+  assert.equal(notSkyStory(plan(first)), null);
+  assert.deepEqual(ids(first).slice(1, 5), ['colours', 'way', 'away', 'red']);
+  const apart = [...first.slice(0, 2), ['At sunset, the Sun is low.'], ['Its light takes a longer path through the air.'], ...first.slice(3)]; // prettier-ignore
+  assert.deepEqual(ids(apart).slice(2, 6), ['look', 'way', 'away', 'red']);
+  const toward = [
+    ['Why is the sky blue?'],
+    ['Air scatters blue light the most.'],
+    ['As the day ends, the Sun drops toward the horizon.'],
+    ['Its light now travels through much more air.'],
+    ['The blue is scattered out along the way.'],
+    ['Red and orange light gets through.'],
+    ['So the sky turns red.'],
+  ];
+  assert.equal(notSkyStory(plan(toward)), null);
+  assert.deepEqual(ids(toward).slice(1, 6), ['compare', 'look', 'way', 'away', 'red']);
+  const back = [
+    ['Why are sunsets red and the day sky blue?'],
+    ['Sunlight is made of every colour.'],
+    ['Air scatters blue light the most.'],
+    ['At sunset, the light crosses far more air.'],
+    ['The blue is lost, and red is left.'],
+    ['When the Sun is high, the path is much shorter.'],
+    ['Then blue light reaches your eyes from every direction.'],
+    ['So the sky is blue.'],
+  ];
+  assert.equal(notSkyStory(plan(back)), null);
+  assert.deepEqual(ids(back).slice(1, 7), ['colours', 'compare', 'way', 'away', 'look', 'around']);
+  assert.equal(sceneOf(plan(back), 5).dusk, undefined);
+});
+
+await test('a story that leaves open whether a shot is day or sunset is refused, so no scene contradicts its line', () => {
+  const start = [
+    ['Why is the sky blue?'],
+    ['Air scatters blue light the most.'],
+    ['At sunset, the light crosses far more air.'],
+  ];
+  const open = (...l: string[]) => notSkyStory(plan([...start, ...l.map((x) => [x]), ['That is it.']])); // prettier-ignore
+  assert.match(open('Blue light reaches your eyes from everywhere.') ?? '', /shot 4 leaves open/);
+  assert.match(
+    open('In the morning it all starts again.') ?? '',
+    /shot 4 leaves open where the Sun/,
+  );
+  const day = [...start.slice(0, 2), ['Only red light reaches you.'], ['That is it.']];
+  assert.match(notSkyStory(plan(day)) ?? '', /shot 3 leaves open whether/);
+});
+
 await test('other stories are not taken: the sea, an eye, Mars, a space story, one that never says how light is thrown about', () => {
   const swap = (from: RegExp, to: string) => STORY_B.map((s) => s.map((l) => l.replace(from, to)));
   const not = (s: string[][]): string => notSkyStory(plan(s)) ?? 'taken';
