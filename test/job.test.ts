@@ -1028,6 +1028,23 @@ await test('shipped_failing counts a failing shot carried forward unchanged (the
   assert.deepEqual(run.rounds[1]?.simplified, ['shot 2']);
 });
 
+await test('a kit that ships failing ends the loop after one cut: no note can change it, so no later cut could be approved (#201)', async () => {
+  const { run } = await job([intake, answer()], { FAKE_ENGINE_FAILING_KIT: '1' });
+  assert.equal(run.status, 'done');
+  assert.equal(run.cuts.length, 1);
+  assert.equal(run.approved, false);
+  assert.deepEqual(run.rounds, []);
+  assert.match(run.loop_end, /the kit ships failing and no note can change it.*mostly flat fill/);
+});
+
+await test('a kit that ships failing still gets a template round, which draws it again (#201)', async () => {
+  const { run } = await job([intake, answer({ patch: [LOOK_PATCH] }), review(true)], {
+    FAKE_ENGINE_FAILING_KIT: '1',
+  });
+  assert.equal(run.rounds[0]?.kind, 'template');
+  assert.equal(run.cuts.length, 2);
+});
+
 await test('a carried failing shot is dropped once a cut says its kept code passes against its new lines', async () => {
   // shot 2 ships failing in cut 1; the round changes its lines, and the engine revalidates the unchanged code against them and
   // says it passes (asset_reel.mjs makeShot recheck)

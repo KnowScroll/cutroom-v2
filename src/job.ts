@@ -876,6 +876,14 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
     }
   }
 
+  // #201: notes never draw the kit again, so a cut made from them fails shipped_failing as this one does (run 20261216-191701 paid for three such cuts)
+  const kit = i.cut.shipped_failing.find((f) => f.step === 'kit');
+  if (kit !== undefined) {
+    return {
+      none: `the kit ships failing and no note can change it, so no later cut could be approved: ${kit.reason.slice(0, 200)}`,
+    };
+  }
+
   const checked = checkNotes(i.review.notes, await readWorkPlan(i.workDir));
   // D26: lines the review wrote are fact-checked like the writer's own before they are applied
   const lineChecked = await checkReviewLines({

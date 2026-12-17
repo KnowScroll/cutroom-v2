@@ -158,14 +158,26 @@ await test('a place no shot uses that crashes costs no retry, and is made by cod
   assert.notEqual((await drawn(run.kit, 'sunset_clouds')).picture, own.picture);
 });
 
-await test('a weak place a shot uses, refused twice: the kit stays the model’s own, and the gate still counts it', async () => {
+await test('a weak place a shot uses, refused twice, is drawn once more on its own; the rest of the kit stays the model’s (#201)', async () => {
+  const dir = await folder([DAY, AIR], [CLOUDS]);
+  const run = await make(dir, [kitOf({ air_cutaway: WEAK, day_and_sunset: WEAK }), kitOf({ air_cutaway: WEAK }), kitOf({})]); // prettier-ignore
+  assert.equal(run.asked, 3);
+  assert.match(run.log, /kit: air_cutaway drawn again, passes now/);
+  assert.equal(run.kit.trim(), kitOf({}));
+  assert.deepEqual([run.plan.simple_kit, run.plan.simple_places], [undefined, undefined]);
+  assert.deepEqual(failing(run.log), []);
+});
+
+await test('a weak place that stays weak when drawn once more is made by code, so it cannot keep every later cut from approval (#201)', async () => {
   const dir = await folder([DAY, AIR], [CLOUDS]);
   const kit = kitOf({ air_cutaway: WEAK });
-  const run = await make(dir, [kitOf({ air_cutaway: WEAK, day_and_sunset: WEAK }), kit]);
-  assert.equal(run.asked, 2);
-  assert.equal(run.kit.trim(), kit);
-  assert.deepEqual([run.plan.simple_kit, run.plan.simple_places], [undefined, undefined]);
-  assert.deepEqual(failing(run.log), ['kit']);
+  const run = await make(dir, [kit, kit, kit]);
+  assert.equal(run.asked, 3);
+  assert.match(run.log, /kit: air_cutaway drawn again, no better/);
+  assert.deepEqual(run.plan.simple_places?.map((p) => p.name), ['air_cutaway']); // prettier-ignore
+  assert.equal(run.plan.simple_kit, undefined);
+  assert.deepEqual(failing(run.log), []);
+  assert.deepEqual(await drawn(run.kit, 'day_and_sunset'), await drawn(kit, 'day_and_sunset'));
 });
 
 await test('a used place that crashes or leaves the frame unpainted is the only one made by code; a resume has the same kit', async () => {
@@ -190,8 +202,9 @@ await test('a used place that crashes or leaves the frame unpainted is the only 
 
 await test('the try with fewer places lost is the one kept', async () => {
   const dir = await folder([DAY, AIR], [CLOUDS]);
-  const run = await make(dir, [kitOf({ air_cutaway: WEAK }), kitOf({ air_cutaway: CRASH })]);
-  assert.equal(run.kit.trim(), kitOf({ air_cutaway: WEAK }));
+  const run = await make(dir, [kitOf({ air_cutaway: WEAK }), kitOf({ air_cutaway: CRASH }), kitOf({})]); // prettier-ignore
+  assert.match(run.log, /kit: the model's try 1 runs and is kept/);
+  assert.match(run.log, /kit: air_cutaway drawn again/, 'the weak try is the one that goes on');
 });
 
 await test('no try runs: the whole kit is made by code, and it says so', async () => {

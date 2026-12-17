@@ -942,7 +942,7 @@ function trackText(c, text, x, y, mw, kind) {
   const m = c.measureText(String(text)), tf = c.getTransform(), size = parseFloat((c.font.match(/(\d+(?:\.\d+)?)px/) || [0, 0])[1]) * Math.hypot(tf.a, tf.b);
   const al = c.textAlign, w = m.width, x0 = al === 'center' ? x - w / 2 : (al === 'right' || al === 'end') ? x - w : x;
   const pts = [[x0, y - size * 0.8], [x0 + w, y - size * 0.8], [x0, y + size * 0.3], [x0 + w, y + size * 0.3]].map(([px, py]) => [tf.a * px + tf.c * py + tf.e, tf.b * px + tf.d * py + tf.f]);
-  const t = { text: String(text), size, scale: Math.hypot(tf.a, tf.b), squeeze: mw > 0 && m.width > mw ? m.width / mw : 1,x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])), alpha: c.globalAlpha, seq: ++DRAW_SEQ, afterBg: BG_DONE, inAsset: IN_ASSET > 0, aid: IN_ASSET > 0 ? ASSET_ID : 0, ...(IN_CHART ? { chart: true } : {}), ...(IN_BOARD ? { board: true } : {}) };
+  const t = { text: String(text), size, scale: Math.hypot(tf.a, tf.b), squeeze: mw > 0 && m.width > mw ? m.width / mw : 1,x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), y1: Math.max(...pts.map(p => p[1])), alpha: c.globalAlpha, seq: ++DRAW_SEQ, afterBg: BG_DONE, inAsset: IN_ASSET > 0, aid: IN_ASSET > 0 ? ASSET_ID : 0, ...(IN_CHART ? { chart: true } : {}), ...(IN_BOARD ? { board: true } : {}), ...(IN_SCENE ? { scene: true } : {}) };
   if (T === TRACK && !t.inAsset && !IN_CHART && !IN_BOARD && c === ctx && !(TL && TL.d3)) { const m0 = performance.now(); try { if (kind === 'stroke') { const sc = rgbaOf(c.strokeStyle); if (sc && sc[3] * c.globalAlpha > 0.5) (T.strokes = T.strokes || []).push({ text: t.text, cx: (t.x0 + t.x1) / 2, cy: (t.y0 + t.y1) / 2, color: sc, px: pixelsBehind(t, c) }); } else sampleBehind(t, c, T); } catch { } MEASURE_MS += performance.now() - m0; } // the readback is the validator's own cost, not the shot's frame time
   T.texts.push(t);
 }
@@ -1054,7 +1054,7 @@ function drawnBox(id, spec, params) {
 // camera once passed every check): an error while a shot is validated (its own code and its kit calls) and while an asset is
 // validated (validateAsset; inside a shot an asset's drawing is left out, so the error names the code that made the NaN)
 let DRAW_SEQ = 0; // the order a frame's texts and things were drawn in (a later one covers an earlier one)
-let IN_CHART = false, IN_BOARD = false, IN_ASSET = 0, CHECK_ASSET = false, ASSET_SEQ = 0, ASSET_ID = 0, ASSET_TRACK = null; // ASSET_ID: which outermost asset placement is drawing, so a shot can tell two texts of one asset from two of the shot
+let IN_CHART = false, IN_BOARD = false, IN_SCENE = false, IN_ASSET = 0, CHECK_ASSET = false, ASSET_SEQ = 0, ASSET_ID = 0, ASSET_TRACK = null; // ASSET_ID: which outermost asset placement is drawing, so a shot can tell two texts of one asset from two of the shot
 const NAN_CAUSES = 'look for an object read as an array (v[0] on {x, y}) or an array read as an object (v.x on [x, y]), a helper or kit value used in the wrong shape, an undefined field or param, or a division by zero';
 for (const k of ['translate', 'scale', 'rotate', 'transform', 'setTransform']) { const f0 = ctx[k]; ctx[k] = function (...a) {
   if (((STRICT && IN_SHOT && !IN_ASSET) || CHECK_ASSET) && a.some(n => typeof n !== 'object' && !Number.isFinite(+n))) throw new Error(`ctx.${k}(${a.map(n => (typeof n === 'number' ? String(n) : JSON.stringify(n) ?? String(n))).join(', ')}): a value is not a number (NaN or Infinity), so the canvas ignores this call and everything after it is drawn at the wrong place or size; ${NAN_CAUSES}`);
@@ -1427,11 +1427,11 @@ const INK_PLACES = 'h.channel, h.fibres, h.rooms, h.tiles, h.machine, h.outdoors
 // ck.used: the places the shots are in (left out: all of them). A place no shot uses never refuses the kit, but a shot's code may still name it (#197):
 // unusable lists every place that crashes or leaves part of the frame unpainted, used or not, as {name, why, used}; runs: all else the kit must give works
 window.validateKit = (code, style, ck = {}) => { // ck.bgDetail: minimum detail() of every background (template check); ck.field, ck.bgSeconds: see the unpainted check below
-  const errors = [], unusable = [], ink = !!window.INK_ON; let kit, runs = true;
-  const used = b => !ck.used || ck.used.includes(b.name), say = (b, m) => { if (used(b) && !errors.includes(m)) errors.push(m); }, cannot = (b, m) => { if (!unusable.some(u => u.name === b.name)) unusable.push({ name: b.name, why: m, used: used(b) }); say(b, m); }; window.FIELD_ON = FIELD.test(ck.field || '');
-  try { const w = window.inkWatch(() => { kit = compileKit(code)(HK); }, e => at(e, code)); errors.push(...w.errors); } catch (e) { return { ok: false, runs: false, unusable, errors: [`makeKit failed: ${e.message}`] }; }
+  const errors = [], unusable = [], weak = [], ink = !!window.INK_ON; let kit, runs = true; // weak: the used places a check refuses, unusable ones too
+  const used = b => !ck.used || ck.used.includes(b.name), say = (b, m) => { if (used(b) && !errors.includes(m)) { errors.push(m); if (!weak.some(u => u.name === b.name)) weak.push({ name: b.name, why: m }); } }, cannot = (b, m) => { if (!unusable.some(u => u.name === b.name)) unusable.push({ name: b.name, why: m, used: used(b) }); say(b, m); }; window.FIELD_ON = FIELD.test(ck.field || '');
+  try { const w = window.inkWatch(() => { kit = compileKit(code)(HK); }, e => at(e, code)); errors.push(...w.errors); } catch (e) { return { ok: false, runs: false, unusable, weak, errors: [`makeKit failed: ${e.message}`] }; }
   for (const k of ['palette', 'font', 'bg', 'panel', 'title']) if (!kit || !kit[k]) errors.push(`makeKit must return "${k}"`);
-  if (!kit || ['palette', 'font', 'bg', 'panel', 'title'].some(k => !kit[k])) return { ok: false, runs: false, unusable, errors };
+  if (!kit || ['palette', 'font', 'bg', 'panel', 'title'].some(k => !kit[k])) return { ok: false, runs: false, unusable, weak, errors };
   KIT = kit; const shots = [];
   for (const b of (style.backgrounds || [])) {
     ctx.reset(); // each place on a clear canvas: with h.cells filling beneath, the place before it would show in this one's preview
@@ -1455,7 +1455,7 @@ window.validateKit = (code, style, ck = {}) => { // ck.bgDetail: minimum detail(
       break;
     }
   }
-  return { ok: !errors.length, runs, unusable, errors, preview: shots.length ? sheet(shots, 270, 480) : null };
+  return { ok: !errors.length, runs, unusable, weak, errors, preview: shots.length ? sheet(shots, 270, 480) : null };
 };
 
 // sprite sheet: every state (pose) of every asset in 270x480 tiles, 4 per row and up to 16 per image, each tile labelled.
@@ -1691,7 +1691,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       for (const [k, m] of overlaps(t)) { const c = clash.get(k); if (c) c.n++; else clash.set(k, { n: 1, m, t }); } }
       if (ck.hero) { const hs = TRACK.assets.filter(a => a.id === ck.hero && a.alpha > 0.5); heroAt.push(hs.length ? hs.reduce((m, a) => (a.w > m.w ? a : m)) : null); }
       frameDetail.push(detail(shotsnaps[shotsnaps.length - 1]));
-      for (const x of TRACK.texts) if (x.alpha > 0.3 && x.text.trim()) { shown.add(x.text.trim()); (x.chart ? chartText : ownText).add(x.text.trim()); }
+      for (const x of TRACK.texts) if (x.alpha > 0.3 && x.text.trim()) { shown.add(x.text.trim()); if (!x.scene) (x.chart ? chartText : ownText).add(x.text.trim()); } // the names in a sky scene are the engine's own (engine/sky.js), not the shot's
       // #176, every template: a text drawn in almost the colour of what is right behind it (contrast under 1.5, fully shown) cannot be read. An outline or a shadow that
       // contrasts with its colour sets it apart, a fade is not judged (alpha under 0.95), and the engine's own captions are never tracked
       const mids = x => [(x.x0 + x.x1) / 2, (x.y0 + x.y1) / 2]; // a word drawn again on top (a drop shadow in the dark, then the colour) is judged by its top copy only
@@ -1833,7 +1833,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
       // timing against the voice (2D): what shows every 0.1 s (readable words, things, the points h.label and h.measure gave)
       if (!tl.d3) {
         const said = saidToks(sh), nums = saidNumbers(said), scan = [], skel = s => s.trim().replace(/\d[\d,]*(?:\.\d+)?/g, '#');
-        const readable = x => !x.inAsset && !x.chart && x.alpha > 0.3 && x.text.trim() && x.size >= 12 && x.x1 > 0 && x.x0 < W && x.y1 > 0 && x.y0 < H; // an asset's own words (a sign's) are part of the thing
+        const readable = x => !x.inAsset && !x.chart && !x.scene && x.alpha > 0.3 && x.text.trim() && x.size >= 12 && x.x1 > 0 && x.x0 < W && x.y1 > 0 && x.y0 < H; // an asset's own words (a sign's) are part of the thing
         // #182: h.board draws its words one by one, but a board is ONE text: judged whole (its words are not late one by one, and a board that sums up the shot may come after the sentence it sums up)
         const oneBoard = ts => { const b = ts.filter(x => x.board); if (b.length < 2) return ts; return [...ts.filter(x => !x.board), { ...b[0], text: b.map(x => x.text.trim()).join(' '), x0: Math.min(...b.map(x => x.x0)), x1: Math.max(...b.map(x => x.x1)), y0: Math.min(...b.map(x => x.y0)), y1: Math.max(...b.map(x => x.y1)), alpha: Math.min(...b.map(x => x.alpha)) }]; };
         const frameAt = tt => { TRACK = { texts: [], assets: [] }; let f = null; try { render(tt, { still: true }); f = { t: tt, texts: oneBoard(TRACK.texts.filter(readable)), assets: TRACK.assets, links: TRACK.links || [] }; } catch { } TRACK = null; return f; };
@@ -1944,6 +1944,7 @@ window.validateShot = (code, shot, tl, ck = {}) => {
 </script>
 <script src="ink.js"></script>
 <script src="ready.js"></script>
+<script src="sky.js"></script>
 <script src="three.js"></script>
 <script src="stage3d.js"></script>
 <script src="stage3d_lowpoly.js"></script>

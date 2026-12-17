@@ -641,7 +641,9 @@ for (const id in FIT) THINGS[id].fit = FIT[id];
 
 // ---------- the library's own API for the engine and the stage ----------
 const API = {
-  THINGS, PLACES,
+  THINGS, PLACES, LOW_SUN, LONG_WAY,
+  // null when the spoken lines (a text for each shot) tell the story of the colour of our own sky, else why not: {word} or {needs} (engine/sky.mjs)
+  offSky: said => offStory(SKY_STORY, {}, said),
   // the thing or place an asset or background name belongs to, or null; a is {id, kind, description} (a place: {name}). said: the plan's spoken lines, a text for each shot,
   // for the things that belong to one story only: why.story is then {thing, word} (a word that may not be there) or {thing, needs} (one that is missing)
   matchThing(a, why, said = '') {
