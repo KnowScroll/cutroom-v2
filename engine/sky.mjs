@@ -30,7 +30,7 @@ const RE = {
   red: /\b(?:reds?|oranges?)\b/i, blue: /\bblue\b/i, every: /\b(?:every|all (?:the |its )?|many|mix\w* of (?:\w+ )?|made of (?:\w+ )*)\s*colou?rs?\b|\brainbow\b|\bwhite light\b/i, than: /\b(?:more|most|less|least|better|best)\b|\bshort\w*\b[^.?!]*\blong\w*\b/i,
   eyes: /\b(?:eyes?|reach(?:es|ing)? you|see)\b/i, wide: /\b(?:fills?|across|whole|everywhere|every (?:part|side|direction)|all over|from all)\b/i, day: /\b(?:by day|daytime|noon|midday|overhead)\b|\bsun\b[^.?!]*\b(?:high(?:er)?|climbs?)\b|\bshort(?:er)? (?:path|way|route)\b|\b(?:path|way|route)\b[^.?!]*\bshort(?:er)?\b/i, away: /\b(?:away|aside|removes?|removed|lost|los(?:es|ing)|gone|less|leaves?|leaving|missing|(?:taken|stripped|filtered|scatter(?:s|ed)|spread) (?:out|away))\b/i, low: /\bevenings?\b|\b(?:sinks?|drops?|dips?|hangs?|sits?|slides?) (?:\w+ )?low(?:er)?\b|\b(?:to|towards?) the horizon\b/i,
   meets: /\b(?:hits?|meets?|strikes?|bumps?|enters?|crash\w*|collid\w*|runs? into)\b[^.?!]*\b(?:air|molecules?|atmosphere)\b/i, on: /\b(?:straight|past|through)\b/i,
-  dusk: /\b(?:sunsets?|(?:turns?|goes?|looks?|glows?|to) (?:red|orange)|evenings?|dusk|sunrises?|leav(?:es|ing) (?:\w+ )?(?:red|orange))\b/i,
+  dusk: /\b(?:sunsets?|(?:turns?|goes?|looks?|glows?|to) (?:red|orange)|evenings?|dusk|sunrises?|low sun|sun (?:is|gets|sinks|drops|hangs) (?:very )?low|leav(?:es|ing) (?:\w+ )?(?:red|orange))\b/i,
 };
 // where the words of a pattern begin: [line, word], or null
 function where(shot, ...res) {
@@ -40,7 +40,7 @@ function where(shot, ...res) {
 const sentences = t => t.match(/[^.?!]+[.?!]*/g) || [];
 // a sentence that says it is day, or plainly that the sky is blue; never one that says the blue is missing, however it says it
 const NO = /\b(?:not|never|no|hardly|barely|stops?|before|until|without|fades?|by the time)\b|n[’']t\b/i, SKY_BLUE = /\bsk(?:y|ies)\b[^.?!]*\b(?:is|are|looks?|appears?|seems?|stays?)\b[^.?!]*\bblue\b|\bblue\b[^.?!]*\b(?:fills?|covers?|spreads?|wins)\b/i;
-const isDay = q => RE.day.test(q) || (SKY_BLUE.test(q) && !NO.test(q) && !RE.away.test(q));
+const isDay = q => { const c = q.split(/\bbecause\b/i)[0]; return RE.day.test(q) || (SKY_BLUE.test(c) && !NO.test(c) && !RE.away.test(c)); }; // what comes after "because" is the reason, not the sky (run 20261217-185439: "your sky is blue because blue light turns aside most" was told under a red sky)
 const lowSun = q => library().LOW_SUN.test(q) || RE.low.test(q);
 // the story is at the low Sun in shot i. It gets there when a sentence speaks of the low Sun after light was thrown about once, or tells where the Sun stands or of its
 // long way, or when the story is about the sunset alone; an earlier mention ("at sunset, the same sky turns red") is the hook's. It stays there until a sentence says it is day
@@ -105,9 +105,12 @@ const SHOWS = {
   red: () => 'close to the person: the Sun is low, only red and orange light reaches their face, and the sky turns red; name: RED REACHES YOU',
 };
 const WHY = "the story of the colour of the sky has the engine's own full-screen scenes", PLACE = 'open_sky';
+// two outdoor scenes in a row share their foreground, which then stands still for both (run 20261217-185439: 16 s of 14): every second one is seen from lower down
+const OUTDOORS = new Set(['look', 'colours', 'around', 'away', 'red']);
+function nearAt(plan, i) { let near = false; for (let j = 1; j <= i; j++) { const was = sceneOf(plan, j - 1); near = !near && OUTDOORS.has((was.then || was).id) && OUTDOORS.has(sceneOf(plan, j).id); } return near; }
 // what shot i is now, from its lines as they are (a director note may have changed them)
 export function setScene(plan, i) {
-  const s = plan.shots[i], c = sceneOf(plan, i); s.scene = c; s.simple = { why: WHY };
+  const s = plan.shots[i], c = sceneOf(plan, i); if (nearAt(plan, i)) c.near = true; s.scene = c; s.simple = { why: WHY };
   s.idea = `${SIMPLE_IDEA}, READY-MADE, the whole frame is one picture: ${SHOWS[c.id](c)}${c.then ? `. Then: ${SHOWS[c.then.id](c.then)}` : ''}. The names are part of the picture. Nothing else is meant to be in it.`;
   return c;
 }

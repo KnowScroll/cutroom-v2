@@ -63,3 +63,27 @@ export const STORY_D = [
   ['What is left is red.'],
   ['So a red sky is sunlight with the blue taken out.'],
 ];
+// run 20261217-185439: its last line was told under a red sky, and shots 2 and 3 shared one still foreground
+export const STORY_E = [
+  [
+    'Why is your sky blue by day, but orange-red at sunset?',
+    'Both colours come from the same sunlight meeting the air.',
+  ],
+  [
+    'Sunlight carries many colours. Tiny bits of air are smaller than those light waves, so they can turn the light aside.',
+  ],
+  [
+    'So the light moves in different directions.',
+    'Some sunlight reaches your eyes from across the sky.',
+  ],
+  ['But the bounce is not equal. Short blue light turns aside much more than long red light.'],
+  ['So blue light reaches you from across the whole sky. That is why daytime looks blue.'],
+  ['But when the Sun is low, its light takes a much longer path through the air.'],
+  ['Along that path, much of the blue light is turned aside before the sunlight reaches you.'],
+  [
+    'What remains is mostly orange-red light. The low Sun and the clouds it lights turn orange-red too.',
+  ],
+  [
+    'So your sky is blue because blue light turns aside most. When the Sun is low, that blue moves away, leaving orange-red.',
+  ],
+];

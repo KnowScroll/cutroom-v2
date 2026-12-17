@@ -21,6 +21,8 @@ export interface SkyScene {
   turn?: [number, number];
   blue?: boolean;
   dusk?: boolean;
+  /** The same hills from lower down. */
+  near?: boolean;
   from?: number;
   then?: SkyScene;
 }

@@ -2,8 +2,15 @@
 // which scene each shot is, and that every scene draws, passes the stage's own check and keeps its names apart and inside the frame.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrangeSky, notSkyStory, sceneOf, skyCode, type SkyPlan } from '../engine/sky.mjs';
-import { STORY_A, STORY_B, STORY_C, STORY_D } from './fixtures/sky-stories.ts';
+import {
+  arrangeSky,
+  notSkyStory,
+  sceneOf,
+  setScene,
+  skyCode,
+  type SkyPlan,
+} from '../engine/sky.mjs';
+import { STORY_A, STORY_B, STORY_C, STORY_D, STORY_E } from './fixtures/sky-stories.ts';
 import { KIT, openStage } from './fixtures/stage.ts';
 
 const plan = (story: readonly (readonly string[])[]): SkyPlan => ({
@@ -39,6 +46,23 @@ await test('other wordings of the same story get the scene they speak of', () =>
   assert.deepEqual(ids(STORY_D), ['look turns', 'look', 'compare', 'look', 'way', 'away', 'red', 'look']); // prettier-ignore
   const dusk = (s: string[][]) => s.map((_, i) => sceneOf(plan(s), i).dusk === true);
   assert.deepEqual([dusk(STORY_C).at(-1), dusk(STORY_D)[1], dusk(STORY_D)[3], dusk(STORY_D).at(-1)], [true, false, true, true]); // prettier-ignore
+});
+
+await test('a last line that gives both answers shows both: blue, then red from the low Sun on', () => {
+  assert.equal(notSkyStory(plan(STORY_E)), null);
+  assert.deepEqual(ids(STORY_E), ['look turns', 'colours', 'around white', 'compare', 'around', 'way', 'away', 'red', 'look turns']); // prettier-ignore
+  assert.deepEqual(sceneOf(plan(STORY_E), 8), { id: 'look', turn: [0, 13] });
+  const gone = [
+    ...STORY_E.slice(0, 8),
+    ['The sky is not blue now because the blue light is lost.'],
+  ];
+  assert.equal(sceneOf(plan(gone), 8).dusk, true);
+});
+
+await test('two outdoor scenes in a row do not share their foreground', () => {
+  const near = (s: string[][]) => s.map((_, i) => (setScene(plan(s), i).near ? 'near' : '-')); // prettier-ignore
+  assert.deepEqual(near(STORY_E), ['-', 'near', '-', '-', '-', '-', '-', 'near', '-']);
+  assert.deepEqual(near(STORY_B), ['-', '-', '-', '-', '-', '-', '-', 'near', '-']);
 });
 
 await test('a sunset the hook only asks about does not colour the day; a last line about red light is not a blue noon', () => {
@@ -226,11 +250,11 @@ interface Box {
   x1: number;
   y1: number;
 }
-await test('every scene of the four stories passes the stage’s check; its names stay in the frame, apart, and above the captions', async () => {
+await test('every scene of the five stories passes the stage’s check; its names stay in the frame, apart, and above the captions', async () => {
   const stage = await openStage();
   try {
     await stage.page.evaluate('window.useInk()');
-    for (const story of [STORY_A, STORY_B, STORY_C, STORY_D]) {
+    for (const story of [STORY_A, STORY_B, STORY_C, STORY_D, STORY_E]) {
       const p = plan(story);
       for (const [i, s] of p.shots.entries()) {
         let at = 0.1;
@@ -246,7 +270,7 @@ await test('every scene of the four stories passes the stage’s check; its name
           cast: {},
           shots: [{ idea: '', uses: [], carry: [], lines, start: 0, dur: at + 0.4 }],
         };
-        const code = skyCode(sceneOf(p, i));
+        const code = skyCode(setScene(p, i));
         const r = (await stage.page.evaluate(
           `window.validateShot(${JSON.stringify(code)}, ${JSON.stringify(tl.shots[0])}, ${JSON.stringify(tl)}, ${JSON.stringify({ hero: null, acting: 0, labels: 'from narration', captions: 'phrases' })})`,
         )) as { ok: boolean; errors: string[] };
