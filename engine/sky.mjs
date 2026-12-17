@@ -21,7 +21,7 @@ export function notSkyStory(plan) {
   if ((plan.shots || []).some(s => s.chart)) return 'a shot has a chart';
   if ((plan.shots || []).some(s => (s.lines || []).some(l => l.who && l.who !== 'narrator'))) return 'someone speaks in it';
   for (let i = 1; i < (plan.shots || []).length - 1; i++) { const u = unclear(plan, i); if (u) return `shot ${i + 1} leaves open ${u}`; }
-  const mid = (plan.shots || []).slice(1, -1), plain = mid.filter((_, i) => sceneOf(plan, i + 1).id === 'look').length;
+  const mid = (plan.shots || []).slice(1, -1), plain = mid.filter((_, i) => ['look', 'both'].includes(sceneOf(plan, i + 1).id)).length;
   if (plain * 3 > mid.length) return `${plain} of its ${mid.length} middle shots say what no scene shows`;
   return null;
 }
@@ -38,11 +38,10 @@ function where(shot, ...res) {
   return null;
 }
 const sentences = t => t.match(/[^.?!]+[.?!]*/g) || [];
-// a sentence that says it is day, or plainly that the sky is blue; never one that says the blue is missing, however it says it
-const NO = /\b(?:not|never|no|hardly|barely|stops?|before|until|without|fades?|by the time|instead of|rather than)\b|n[’']t\b/i, SKY_BLUE = /\bsk(?:y|ies)\b[^.?!]*\b(?:is|are|looks?|appears?|seems?|stays?)\b(?:(?!\b(?:red|orange)\b)[^.?!])*\bblue\b|\bblue\b[^.?!]*\b(?:fills?|covers?|spreads?|wins)\b/i;
-// what a sentence says without its reason: "your sky is blue because blue light turns aside most" (#203, run 20261217-185439: told under a red sky), or the reason first
-const claim = q => { const m = q.match(/^\s*(?:(?:so|and|but),?\s+)?(?:because|since)\b[^,]*,(.*)$/is); return m ? m[1] : q.split(/\b(?:because|since)\b/i)[0]; };
-const isDay = q => { const c = claim(q); return RE.day.test(q) || (SKY_BLUE.test(c) && !NO.test(c) && !RE.away.test(c)); };
+// a sentence that says it is day, that the sky is blue (nothing between "sky is" and "blue" takes it back; a reason beside it does not count), or that blue fills it
+const NO = /\b(?:not|never|no|hardly|barely|stops?|before|until|without|fades?|by the time)\b|n[’']t\b/i, FILLS = /\bblue\b[^.?!]*\b(?:fills?|covers?|spreads?|wins)\b/i;
+const STILL = "(?:(?!\\b(?:red|orange|not|never|no|less|hardly|barely|than|instead)\\b|n[’']t\\b)[^.?!])*", SKY_BLUE = new RegExp(`\\bsk(?:y|ies)\\b${STILL}\\b(?:is|are|looks?|appears?|seems?|stays?)(?: (?!(?:red|orange|not|never|no|less|hardly|barely|than|instead|the)\\b)[^\\s.?!]+){0,2} blue\\b`, 'i');
+const isDay = q => RE.day.test(q) || SKY_BLUE.test(q) || (FILLS.test(q) && !NO.test(q) && !RE.away.test(q));
 const lowSun = q => library().LOW_SUN.test(q) || RE.low.test(q);
 // the story is at the low Sun in shot i. It gets there when a sentence speaks of the low Sun after light was thrown about once, or tells where the Sun stands or of its
 // long way, or when the story is about the sunset alone; an earlier mention ("at sunset, the same sky turns red") is the hook's. It stays there until a sentence says it is day
@@ -64,15 +63,25 @@ function unclear(plan, i) {
   if (low) return has(q => RE.blue.test(q) && (RE.eyes.test(q) || RE.wide.test(q) || /\bsky\b/i.test(q)) && !NO.test(q) && !RE.away.test(q)) || (own && has(q => RE.day.test(q)) && sceneOf(plan, i).id !== 'way') ? 'whether it is day or sunset' : null;
   return has(q => LONG_WAY.test(q) || (!own && RE.red.test(q) && !RE.blue.test(q) && ARRIVES.test(q))) ? 'whether it is day or sunset' : null;
 }
-// the first and the last shot, and one that only asks: the sky as their words have it, turning when they go from one to the other
+// the first and the last shot, and one that only asks: the sky as their words have it. Where they clearly go from one sky to the other it turns on the word;
+// where both are named in no clear order ("red at sunset and blue the rest of the day") the two stand side by side, which contradicts neither (#203)
+const DAY_WORD = /\b(?:blue|by day|daytime|noon|midday)\b/i, GONE = /(?:\b(?:than|instead of|not|no longer|never|was)|n[’']t)(?: look| looks| seem)? blue\b/i;
 function look(plan, i) {
-  const s = plan.shots[i], qs = (s.lines || []).flatMap((ln, l) => { let from = 0; return sentences(ln.text).map(q => { const at = from; from += q.length; return { q, l, at, text: ln.text }; }); });
-  const find = (re, ok = () => true) => { for (const { q, l, at, text } of qs) { const m = ok(q) && q.match(re); if (m) return [l, tokens(text.slice(0, at + m.index)).length]; } return null; };
-  // the hook names both skies in the order its colours come: "When the Sun gets low, your blue sky turns red" goes from blue to red
-  const dusk = find(RE.dusk), red = (i === 0 && dusk && find(RE.red)) || dusk, blue = i === 0 ? find(/\b(?:blue|by day|daytime|noon|midday)\b/i) : find(/\b(?:blue|by day|daytime|noon|midday)\b/i, isDay), before = (a, b) => a[0] - b[0] || a[1] - b[1];
-  if (red && blue) return before(blue, red) < 0 ? { id: 'look', turn: red } : { id: 'look', dusk: true, turn: blue };
-  if (red) return i === 0 ? { id: 'look', turn: red } : { id: 'look', dusk: true };
-  return !blue && ((find(RE.red) && !find(RE.blue)) || (i > 0 && isLow(plan, i))) ? { id: 'look', dusk: true } : { id: 'look' };
+  const texts = (plan.shots[i].lines || []).map(l => l.text), all = texts.join(' '), hook = i === 0 || sentences(all).every(q => /\?\s*$/.test(q));
+  const at = k => { for (const [l, t] of texts.entries()) { if (k <= t.length) return [l, tokens(t.slice(0, k)).length]; k -= t.length + 1; } return [0, 0]; };
+  const day = { id: 'look' }, red = { id: 'look', dusk: true }, dusk = all.match(RE.dusk);
+  if (!dusk) return (hook && RE.blue.test(all)) || sentences(all).some(isDay) ? day : (RE.red.test(all) && !RE.blue.test(all)) || (i > 0 && isLow(plan, i)) ? red : day;
+  const k = dusk.index, head = all.slice(0, k), tail = all.slice(k);
+  if (hook ? DAY_WORD.test(head) : sentences(head).some(isDay)) return { id: 'look', turn: at(k) };
+  if (!DAY_WORD.test(all)) return i === 0 ? { id: 'look', turn: at(k) } : red;
+  const blue = tail.search(DAY_WORD);
+  if (hook && blue >= 0) {
+    const after = tail.slice(blue).match(/^[^.?!]*?\b(?:red|orange)\b/i); // "When the Sun gets low, your blue sky turns red"
+    if (after) return { id: 'look', turn: at(k + blue + after[0].search(/\S+$/)) };
+    if (RE.red.test(head + tail.slice(0, blue))) return { id: 'look', dusk: true, turn: at(k + blue) };
+  }
+  let from = k; for (const q of sentences(tail)) { if (isDay(q) && !GONE.test(q)) { const b = q.search(DAY_WORD); if (b >= 0 && (RE.day.test(q) || q !== sentences(tail)[0])) return { id: 'look', dusk: true, turn: at(from + b) }; } from += q.length; }
+  return RE.away.test(all) || GONE.test(all) ? red : { id: 'both' };
 }
 // the scene of shot i: {id, at: [[line, word], ...] (when its changes begin), and the scene's own options}. then: the scene from line `from` on
 export function sceneOf(plan, i) {
@@ -98,6 +107,7 @@ export function sceneOf(plan, i) {
   return { id: 'look' };
 }
 const SHOWS = {
+  both: () => 'the same person under the two skies side by side: blue by day on the left, red at sunset on the right; names: DAY, SUNSET',
   look: c => `one person on a hill looks up at the sky${c.dusk ? `, which is red at sunset${c.turn ? ' and turns back to the blue of day as the line says it' : ''}` : c.turn ? '; the same sky turns from day to a red sunset as the line says it' : ', blue by day'}`,
   colours: () => 'sunlight comes down from the Sun and opens into its colours; names: SUNLIGHT, ITS COLOURS',
   bounce: () => 'close to one molecule of air: sunlight meets it and goes on in many directions; names: SUNLIGHT, AIR',
@@ -109,7 +119,7 @@ const SHOWS = {
 };
 const WHY = "the story of the colour of the sky has the engine's own full-screen scenes", PLACE = 'open_sky';
 // two outdoor scenes in a row share their foreground, which then stands still for both (#203, run 20261217-185439: 16 s of 14): every second shot is seen from lower down, whatever is beside it, so a shot made again alone still differs from the next
-const OUTDOORS = new Set(['look', 'colours', 'around', 'away', 'red']);
+const OUTDOORS = new Set(['look', 'both', 'colours', 'around', 'away', 'red']);
 // what shot i is now, from its lines as they are (a director note may have changed them)
 export function setScene(plan, i) {
   const s = plan.shots[i], c = sceneOf(plan, i); if (i % 2 && OUTDOORS.has(c.id)) c.near = true; s.scene = c; s.simple = { why: WHY };

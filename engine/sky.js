@@ -100,6 +100,12 @@ const SCENES = {
   look(t, { turn = null, dusk = false }) {
     const n = turn == null ? 0 : since(t, turn, 1.6), d = dusk ? 1 - n : n; sky(d); far(t, d); sun(lerp(820, 665, d), lerp(360, 1255, d), lerp(110, 125, d), d, t); birds(t); cloud(250, 420, 1.25, d, t); cloud(720, 720, 0.95, d, t); cloud(170, 860, 0.7, d, t); ground(d, t); tree(905, 1440, 1.35, d, t); person(400, 1440, 1.75, 1, d);
   },
+  // the two skies side by side
+  both(t) {
+    const half = (x, d) => { ctx.save(); ctx.beginPath(); ctx.rect(x, 0, W / 2, H); ctx.clip(); ctx.translate(x, 0); sky(d); far(t, d); sun(400, lerp(420, 1270, d), 92, d, t); cloud(170, 640, 0.8, d, t); cloud(400, 880, 0.62, d, t); ground(d, t); person(190, 1440, 1.6, 1, d); ctx.restore(); };
+    half(0, 0); half(W / 2, 1); ctx.strokeStyle = INK; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke();
+    name(270, 240, 'DAY', since(t, 0.2, 0.3), { size: 54 }); name(810, 240, 'SUNSET', since(t, 0.2, 0.3), { size: 54 });
+  },
   // sunlight opens into its colours
   colours(t, { at }) {
     fillAll(down(1400, ['#9cc8f5', '#cfe4fa', '#f0f8ff'])); far(t, 0); const A = 1.12, S = [230, 330], c = Math.cos(A), s = Math.sin(A), P = (u, v) => [S[0] + c * u - s * v, S[1] + s * u + c * v], k = since(t, at[0], 1.1);
