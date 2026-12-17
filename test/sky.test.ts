@@ -59,10 +59,69 @@ await test('a last line that gives both answers shows both: blue, then red from 
   assert.equal(sceneOf(plan(gone), 8).dusk, true);
 });
 
-await test('two outdoor scenes in a row do not share their foreground', () => {
+await test('the order of a sentence does not turn its sky round', () => {
+  const at = (i: number, line: string) => {
+    const s = STORY_E.map((l, k) => (k === i ? [line] : l));
+    const { id, dusk, turn } = sceneOf(plan(s), i);
+    return `${id}${dusk ? ' red' : ' blue'}${turn ? ` turns at ${line.split(' ')[turn[1]] ?? ''}` : ''}`;
+  };
+  for (const [line, want] of [
+    ['When the Sun gets low, your blue sky turns red. Why?', 'look blue turns at red.'],
+    ['When the Sun is low, why does the blue sky turn red?', 'look blue turns at red?'],
+    ['As the Sun sinks low, the blue sky goes orange. Why?', 'look blue turns at orange.'],
+    ['At sunset, why does the blue sky turn red?', 'look blue turns at red?'],
+    ['Why does a low Sun make the blue sky red?', 'look blue turns at red?'],
+    ['Why is the sky red in the evening but blue at noon?', 'look red turns at blue'],
+  ] as const)
+    assert.equal(at(0, line), want, line);
+  for (const [line, want] of [
+    [
+      'Because air scatters blue light most, your sky is blue. At sunset, the longer path leaves red.',
+      'look blue turns at sunset,',
+    ],
+    [
+      'So because air scatters blue light most, the sky is blue, and at sunset it turns red.',
+      'look blue turns at sunset',
+    ],
+    [
+      'Because blue light turns aside most, your sky is blue. When the Sun is low, that blue moves away.',
+      'look blue turns at Sun',
+    ],
+    ['The sky looks red instead of blue because the blue light is scattered away.', 'look red'],
+    ['At sunset the sky is red instead of blue because most blue is lost on the way.', 'look red'],
+    ['The sky is now more red than blue because most blue light bounces away.', 'look red'],
+    [
+      'So the sunset sky is red, where it was blue, because blue light is scattered away.',
+      'look red',
+    ],
+    [
+      'Your sky is blue since blue light turns aside most. When the Sun is low, red is left.',
+      'look blue turns at Sun',
+    ],
+    [
+      'At sunset, the sky looks orange rather than blue because the long path removes the blue.',
+      'look red',
+    ],
+  ] as const)
+    // prettier-ignore
+    assert.equal(at(8, line), want, line);
+  assert.match(at(7, 'The sky looks red instead of blue because the blue light is scattered away.'), /^away/); // prettier-ignore
+});
+
+await test('two outdoor scenes in a row do not share their foreground, also when one line changes', () => {
   const near = (s: string[][]) => s.map((_, i) => (setScene(plan(s), i).near ? 'near' : '-')); // prettier-ignore
   assert.deepEqual(near(STORY_E), ['-', 'near', '-', '-', '-', '-', '-', 'near', '-']);
-  assert.deepEqual(near(STORY_B), ['-', '-', '-', '-', '-', '-', '-', 'near', '-']);
+  const outdoors = ['look', 'colours', 'around', 'away', 'red'];
+  for (const s of [STORY_A, STORY_B, STORY_C, STORY_D, STORY_E])
+    for (let k = 1; k < s.length - 1; k++) {
+      const changed = plan(s.map((l, i) => (i === k ? ['Blue light fills the whole sky.'] : l)));
+      const scenes = changed.shots.map((_, i) => setScene(changed, i));
+      for (const [i, c] of scenes.entries()) {
+        const prev = scenes[i - 1];
+        if (prev && outdoors.includes((prev.then ?? prev).id) && outdoors.includes(c.id))
+          assert.notEqual(prev.near === true, c.near === true, `shot ${String(i + 1)}`);
+      }
+    }
 });
 
 await test('a sunset the hook only asks about does not colour the day; a last line about red light is not a blue noon', () => {
