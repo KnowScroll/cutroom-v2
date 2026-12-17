@@ -69,6 +69,56 @@ await test('a sunset the hook only asks about does not colour the day; a last li
   assert.deepEqual(sceneOf(back, 0), { id: 'look', dusk: true, turn: [0, 9] });
 });
 
+await test('once the story is at sunset it stays there, however a line says that the blue is gone; a teaser of the sunset does not start it', () => {
+  const day = [
+    ['Why is the sky blue?'],
+    ['Sunlight is made of every colour.'],
+    ['Air scatters blue light far more than red.'],
+    ['So blue light reaches your eyes from all over the sky.'],
+    ['At sunset, the light crosses much more air.'],
+  ];
+  for (const gone of [
+    'Blue light scatters so often that it never reaches your eyes.',
+    'By the time it reaches your eyes, the blue has scattered out.',
+    'The blue scatters before it can reach your eyes.',
+    'Hardly any blue light reaches you.',
+    'The blue fades from the sky.',
+    'Blue light is scattered across the sky long before it gets to you.',
+    'Blue is scattered more than red, so only red is left.',
+  ]) {
+    const story = [...day, [gone], ['The red light comes through.'], ['What is left is red and orange.']]; // prettier-ignore
+    assert.deepEqual(ids(story), ['look', 'colours', 'compare', 'around', 'way', 'away', 'red', 'look'], gone); // prettier-ignore
+    assert.equal(sceneOf(plan(story), 7).dusk, true, gone);
+  }
+  for (const teaser of [
+    'At sunset, the same sky turns red.',
+    'It even turns red at sunset. The secret is in the air.',
+  ]) {
+    // prettier-ignore
+    const story = [
+      ['Why is the sky blue?'],
+      [teaser],
+      ['Sunlight holds every colour.'],
+      ['When light enters the air, it hits tiny molecules.'],
+      ['They scatter blue light strongly.'],
+      ['That is why the sky is blue.'],
+    ];
+    assert.deepEqual(sceneOf(plan(story), 1), { id: 'look', dusk: true });
+    assert.deepEqual(ids(story).slice(2), ['colours', 'bounce', 'compare', 'look'], teaser);
+    assert.notEqual(sceneOf(plan(story), 5).dusk, true);
+  }
+  const only = [
+    ['Why are sunsets red?'],
+    ['In the evening, the Sun sinks low.'],
+    ['Its light now crosses much more air.'],
+    ['The air scatters the blue out of it.'],
+    ['Red light gets through.'],
+    ['But by day, blue light reaches you from the whole sky.'],
+    ['Same light, longer way.'],
+  ];
+  assert.deepEqual(ids(only).slice(1, 6), ['look', 'way', 'away', 'red', 'around']);
+});
+
 await test('other stories are not taken: the sea, an eye, Mars, a space story, one that never says how light is thrown about', () => {
   const swap = (from: RegExp, to: string) => STORY_B.map((s) => s.map((l) => l.replace(from, to)));
   const not = (s: string[][]): string => notSkyStory(plan(s)) ?? 'taken';

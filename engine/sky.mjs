@@ -37,16 +37,16 @@ function where(shot, ...res) {
   return null;
 }
 const sentences = t => t.match(/[^.?!]+[.?!]*/g) || [];
-// a sentence that says the sky is blue (and not that the blue is gone)
-const blueSky = q => RE.blue.test(q) && (RE.wide.test(q) || RE.eyes.test(q) || /\bsky\b/i.test(q)) && !RE.away.test(q);
+// a sentence that says it is day, or plainly that the sky is blue; never one that says the blue is missing, however it says it
+const NO = /\b(?:not|never|no|hardly|barely|stops?|before|until|without|fades?)\b|n[’']t\b/i, SKY_BLUE = /\bsk(?:y|ies)\b[^.?!]*\b(?:is|are|looks?|appears?|seems?|stays?)\b[^.?!]*\bblue\b|\bblue\b[^.?!]*\b(?:fills?|covers?|spreads?|wins)\b/i;
+const isDay = q => RE.day.test(q) || (SKY_BLUE.test(q) && !NO.test(q) && !RE.away.test(q));
 const lowSun = q => library().LOW_SUN.test(q) || RE.low.test(q);
-// the Sun is low in shot i: its own words say so, or an earlier shot did and nothing since spoke of the day or of the blue sky. A question of the hook ("and why
-// does it turn red at sunset?") only asks: until light has been thrown about once, it does not start the sunset
+// the story is at the low Sun in shot i. It gets there when a sentence speaks of the low Sun after light was thrown about once, or tells of its long way, or when the
+// story is about the sunset alone; an earlier mention ("at sunset, the same sky turns red") is the hook's. It stays there until a sentence says it is day
 function isLow(plan, i) {
-  const said = saidIn(plan); if (lowSun(said[i])) return true;
-  let low = false, told = false;
+  const said = saidIn(plan), { LONG_WAY } = library(), sunsetOnly = lowSun(said[0]) && !RE.blue.test(said[0]) && !RE.day.test(said[0]); let low = false, told = false;
   for (let j = 1; j <= i; j++) for (const q of sentences(said[j])) {
-    if (RE.day.test(q) || blueSky(q)) low = false; else if (lowSun(q) && (told || !/\?\s*$/.test(q))) low = true;
+    if (lowSun(q) && (told || sunsetOnly || LONG_WAY.test(q))) low = true; else if (isDay(q)) low = false;
     if (THROWN.test(q)) told = true;
   }
   return low;
@@ -55,28 +55,29 @@ function isLow(plan, i) {
 function look(plan, i) {
   const s = plan.shots[i], qs = (s.lines || []).flatMap((ln, l) => { let from = 0; return sentences(ln.text).map(q => { const at = from; from += q.length; return { q, l, at, text: ln.text }; }); });
   const find = (re, ok = () => true) => { for (const { q, l, at, text } of qs) { const m = ok(q) && q.match(re); if (m) return [l, tokens(text.slice(0, at + m.index)).length]; } return null; };
-  const red = find(RE.dusk), blue = find(/\b(?:blue|by day|daytime|noon|midday)\b/i, q => !RE.away.test(q) || RE.day.test(q)), before = (a, b) => a[0] - b[0] || a[1] - b[1];
+  const red = find(RE.dusk), blue = i === 0 ? find(/\b(?:blue|by day|daytime|noon|midday)\b/i) : find(/\b(?:blue|by day|daytime|noon|midday)\b/i, isDay), before = (a, b) => a[0] - b[0] || a[1] - b[1];
   if (red && blue) return before(blue, red) < 0 ? { id: 'look', turn: red } : { id: 'look', dusk: true, turn: blue };
   if (red) return i === 0 ? { id: 'look', turn: red } : { id: 'look', dusk: true };
-  return !blue && (find(RE.red) || (i > 0 && isLow(plan, i))) ? { id: 'look', dusk: true } : { id: 'look' };
+  return !blue && ((find(RE.red) && !find(RE.blue)) || (i > 0 && isLow(plan, i))) ? { id: 'look', dusk: true } : { id: 'look' };
 }
 // the scene of shot i: {id, at: [[line, word], ...] (when its changes begin), and the scene's own options}. then: the scene from line `from` on
 export function sceneOf(plan, i) {
   const s = plan.shots[i], t = saidIn(plan)[i], last = i === plan.shots.length - 1, start = [0, 0], { LONG_WAY } = library();
   if (i === 0 || last || sentences(t).every(q => /\?\s*$/.test(q))) return look(plan, i); // a question only asks: nothing is explained yet
-  // a line that sets red beside blue, or opens all the colours, is told by day unless it speaks of the low Sun or the long way itself
-  const long = t.split(/[.!?]+/).some(q => LONG_WAY.test(q)), own = lowSun(t) || long, beside = RE.blue.test(t) && RE.red.test(t) && RE.than.test(t);
-  if (isLow(plan, i) && (own || !(beside || RE.every.test(t)))) {
-    if (THROWN.test(t) || (RE.blue.test(t) && RE.away.test(t))) return { id: 'away', at: [where(s, /\bblue\b/i, THROWN) || start] };
+  const long = t.split(/[.!?]+/).some(q => LONG_WAY.test(q));
+  if (isLow(plan, i) && (lowSun(t) || long || RE.blue.test(t) || !RE.every.test(t))) {
+    if (RE.blue.test(t) || THROWN.test(t)) return { id: 'away', at: [where(s, /\bblue\b/i, THROWN)] }; // at the low Sun blue never arrives
     if (long) return { id: 'way', at: [where(s, /\b(?:much )?(?:longer|long|more)\b/i) || start] };
     return RE.red.test(t) ? { id: 'red', at: [where(s, RE.red)] } : { id: 'look', dusk: true };
   }
+  if (lowSun(t) && !RE.day.test(t)) return look(plan, i); // the hook's mention of the sunset
   const compares = x => RE.blue.test(x) ? (RE.red.test(x) || RE.than.test(x)) && (THROWN.test(x) || RE.than.test(x)) : RE.red.test(x) && RE.on.test(x);
   if (compares(t)) {
     const n = s.lines.findIndex(l => RE.blue.test(l.text)), two = { id: 'compare', at: [where(s, RE.red) || start, where(s, RE.blue) || start] };
     return n > 0 && RE.every.test(s.lines[0].text) ? { id: 'colours', at: [where(s, RE.every)], from: n, then: two } : two;
   }
   if (RE.blue.test(t) && (RE.eyes.test(t) || RE.wide.test(t) || /\bsky\b/i.test(t))) return { id: 'around', at: [where(s, RE.wide, RE.blue)] };
+  if (RE.blue.test(t) && THROWN.test(t)) return { id: 'compare', at: [start, where(s, RE.blue)] };
   if (RE.every.test(t)) return { id: 'colours', at: [where(s, RE.every)] };
   if (RE.eyes.test(t)) return { id: 'around', blue: false, at: [where(s, RE.eyes)] };
   if (THROWN.test(t) || RE.meets.test(t)) return { id: 'bounce', at: [where(s, /\b(?:different|many|all|every|new) (?:directions?|ways)\b/i, THROWN, RE.meets)] };
