@@ -23,7 +23,8 @@ import { findPhotos, snapQuote } from './photos.mjs';
 import { fetchArticles, fetchPassages, referenceFor } from './reference.mjs';
 import { createMake } from './make.mjs';
 import { applyReady, library, takeReady } from './ready.mjs';
-import { actionOf, CELL_IDEA, simplifyPlan, shotCandidates, shot3dCandidates, plainAsset, plainProp, plainKit, mendKit, readyMatch } from './simple.mjs'; // #183: ready-made drawings of common things and places
+import { arrangeSky, setScene, skyCode } from './sky.mjs'; // #201: the story of the colour of the sky, in the engine's own full-screen scenes
+import { actionOf, CELL_IDEA, simplifyPlan, shotCandidates, shot3dCandidates, plainAsset, plainProp, plainKit, mendKit, joinKits, readyMatch } from './simple.mjs'; // #183: ready-made drawings of common things and places
 import { STILL, askStillOnce, orderErrors, cannotRun, drawsNothing, carried, placeErrors, subjectErrors, carryLabelErrors, boardTextErrors, bgCrops, overrideCarries, centreFirstNote, heroCarryOut, requiredPoses, droppedPoseErrors, keepRequiredPoses, carriedFirst, previousShotShows, carriedHeroErrors, chartErrors, journeyErrors, roleErrors, viewErrors, shotChecks, withoutGraph } from './plan_checks.mjs';
 import { missingFields, planStart, plainShot, plainStory, repairCharts, repairPlan, settlePlan } from './plan_repair.mjs'; // #141: a storyboard is repaired in code before it is judged
 import { applyChartNote, chartKey, chartSentences, contradiction, flippedSimple, judgedRight, judgeInput, keptChart, readVerdicts, settleChart, simpleChart, useTexts } from './chart_facts.mjs'; // #155: a declared chart is judged against the script and the facts
@@ -668,10 +669,17 @@ async function makeProp3d(plan, stage, a, notes = null, save = !notes, must = fa
 // each takes the first layout that passes; with none, nothing changes and the caller ships its best try in the line the shipped_failing gate counts.
 // What became simple and why is kept in plan.json (shots[i].simple, assets[k].simple, simple_kit, simple_places), where the harness reads it
 const savePlan = f => { const t = ckLoad('plan.json'); if (t) { const p = JSON.parse(t); f(p); ckSave('plan.json', p); } };
-const SIMPLE_SHOT = ['background', 'idea', 'uses', 'planned_uses', 'chart', 'cue', 'carry', 'demo', 'see', 'view', 'simple'], SIMPLE_ASSET = ['w', 'h', 'params', 'states', 'description', 'animated', 'ready', 'simple'];
+const SIMPLE_SHOT = ['background', 'idea', 'uses', 'planned_uses', 'chart', 'cue', 'carry', 'demo', 'see', 'view', 'simple', 'scene'], SIMPLE_ASSET = ['w', 'h', 'params', 'states', 'description', 'animated', 'ready', 'simple'];
 const copyKeys = (to, from, keys) => { for (const k of keys) if (from[k] === undefined) delete to[k]; else to[k] = from[k]; };
+// #201: a shot that is one of the engine's sky scenes, chosen again from its lines as they are now. A check it fails is never hidden: it is logged in the line the shipped_failing gate counts
+async function skyShot(plan, page, tl, i) {
+  const s = plan.shots[i], c = setScene(plan, i), { validate } = await shotChecker(plan, page, tl, i); s.code = skyCode(c);
+  const r = await validate(s.code); savePlan(p => { if (p.shots?.[i]) copyKeys(p.shots[i], s, SIMPLE_SHOT); });
+  log(r.ok ? `shot${i + 1}: the engine's sky scene "${c.id}"` : `shot${i + 1}: no attempt passed every check; using the best one that runs (it failed: ${r.errors.slice(0, 2).join('; ').replace(/\s+/g, ' ').slice(0, 200)})`); return true;
+}
 async function simpleShot(plan, page, tl, i, why) {
   if (NOASSETS) return false;
+  if (plan.shots[i].scene) return skyShot(plan, page, tl, i);
   const s = plan.shots[i], sh = tl.shots[i], prev = plan.shots[i - 1], was = { ...s }, prevCarry = prev?.carry, n = i + 1, again = !!s.simple;
   const chartOf = () => { if (s.chart) sh.chart = s.chart; else delete sh.chart; };
   simplifyPlan(plan, i, why, pinnedIn(plan, i).length > 0); chartOf();
@@ -728,6 +736,18 @@ async function keepKit(plan, page, code, v) {
     if (!r.runs) return simpleKit(plan, page, r.errors.slice(0, 2).join('; '));
     plan.simple_places = bad.map(b => ({ name: b.name, why: oneLine(b.why, 300) })); for (const b of plan.simple_places) log(`kit: place "${b.name}" made by code (${b.why})`);
   }
+  // #201: a kit is never drawn again in a fix round, so a weak place that a shot is in kept the Reel from approval in every cut (run 20261216-191701: four cuts paid for
+  // one place with detail 3.44 of 4). The model draws those places once more, and only they are taken from its new kit; a place that is still weak is made by code
+  if (r.weak.length) {
+    const names = r.weak.map(b => b.name), why = r.weak.map(b => b.why).join('\n- ');
+    const text = await m3('kit-places#1', `${prompt('kit')}\n\n${guide('look', 'motion')}`, [{ role: 'user', content: `Style guide:\n${JSON.stringify(plan.style, null, 2)}\n\nThis kit is good but for ${names.length > 1 ? 'these places' : 'one place'}:\n- ${why}\n\nCurrent code:\n\`\`\`js\n${code}\n\`\`\`\n\nDraw ${names.map(n => `"${n}"`).join(' and ')} again so that it passes, and change nothing else. Write makeKit again, complete.` }]);
+    const fresh = extractCode(text), bad = bannedIn(fresh), c = fresh && joinKits(code, fresh, names), again = bad || !c ? null : await checkKit(plan, page, c);
+    if (again?.runs && !again.unusable.length && again.errors.length < r.errors.length) { code = c; r = again; log(`kit: ${names.join(', ')} drawn again${r.weak.length ? `, still weak: ${r.weak.map(b => b.name).join(', ')}` : ', passes now'}`); } else log(`kit: ${names.join(', ')} drawn again, no better (${bad ? `uses ${bad}` : oneLine(again?.errors[0] || 'no code', 160)})`);
+    if (r.weak.length) {
+      const weak = r.weak, mended = mendKit(code, plan.style, weak.map(b => b.name), INK()), m = await checkKit(plan, page, mended);
+      if (m.runs && m.errors.length < r.errors.length) { code = mended; r = m; plan.simple_places = [...(plan.simple_places || []), ...weak.map(b => ({ name: b.name, why: oneLine(b.why, 300) }))]; for (const b of weak) log(`kit: place "${b.name}" made by code (${oneLine(b.why, 300)})`); }
+    }
+  }
   if (r.errors.length) log(`kit: no attempt passed every check; using the best one that runs (it failed: ${oneLine(r.errors.slice(0, 2).join('; '), 200)})`);
   return { code, preview: r.preview };
 }
@@ -780,6 +800,7 @@ async function shotChecker(plan, page, tl, i) {
     // "subject size: off": shots may hold a quote, a map or a number instead of an asset (documentary reels), so no subject size or opening rule
     // "numbers: said": every number on screen is one the shot's lines say (stage_asset.html validateShot)
     const sc = { hero: ck['subject size'] === 'off' ? null : hero.id, heroBox, acting: +ck['acting beat'] || 0, heroSize: range(ck['hero size']), heroWidth: range(own['hero width']), heroCentreY: range(own['hero centre y']), labels: ck.labels || null, uses: s.uses || [], scenery: plan.assets.filter(a => a.kind === 'scenery').map(a => a.id), carryIn: plan.shots[i - 1]?.carry || [], carryOut: s.carry || [], carryHold: +s.hold || 0, numbers: ck.numbers || null };
+    if (s.scene) { sc.hero = sc.heroBox = sc.heroSize = sc.heroWidth = sc.heroCentreY = null; } // a sky scene is the whole frame: it has no asset to measure
     if (s.simple) sc.acting = 0; // a simple scene has one calm movement on purpose
     if (strip) sc.journey = true; if (EXPLAIN('charts')) sc.charts = true;
     // the hero carried out at a place outside its payoff band: validateShot judges the centre before the move (centre first, carry last)
@@ -1009,6 +1030,7 @@ async function main() {
         if (!only) log('ready drawings: this work folder has shots drawn before ready.json was saved, so no ready drawing is used in it');
         else log('ready drawings: this work folder has shots, so only the ready drawings saved in ready.json are used');
       }
+      if (!shotsDone && !plan.shots.some(s => s.scene) && READY_LOOK() === 'ink' && !PHOTOMODE() && arrangeSky(plan, log)) savePlan(p => { p.assets = plan.assets.map(({ code: _c, _preview, ...a }) => a); p.style = plan.style; p.journey = plan.journey; plan.shots.forEach((s, i) => { const { lines: _l, code: _d, ...own } = s; p.shots[i] = { ...own, lines: p.shots[i].lines }; }); });
       readyPlan = shotsDone && !only ? null : applyReady(plan, log, only, READY_LOOK());
       if (!shotsDone) ckSave('ready.json', readyPlan || { places: {}, things: {} });
       for (const a of plan.assets) if (a.ready) { a._preview = null; if (saved.has(a.id)) log(`asset ${a.id}: a saved drawing is not used, the ready drawing is`); }
@@ -1031,7 +1053,7 @@ async function main() {
       try {
         const said = new Map(), check = async c => { const v = await checkKit(plan, page, c); said.set(c, v); return v; };
         delete plan.simple_kit; delete plan.simple_places; // of a kit this one replaces
-        const r = await make('kit', `${prompt('kit')}\n\n${guide('look', 'motion')}`, `Style guide:\n${JSON.stringify(plan.style, null, 2)}\n\nWrite makeKit.`, check, 'These are your backgrounds rendered at full frame with a sample panel and title. Judge depth, texture, contrast hierarchy (backgrounds calmer than subjects), motion and style against the guide.', null, { simple: (why, best) => { if (!best) return simpleKit(plan, page, why); log(`kit: the model's try ${best.a} runs and is kept`); return keepKit(plan, page, best.code, said.get(best.code)); } });
+        const r = plan.shots.every(s => s.scene) ? await simpleKit(plan, page, 'no scene of this Reel shows a place of the kit').then(k => ({ ...k, simple: true })) : await make('kit', `${prompt('kit')}\n\n${guide('look', 'motion')}`, `Style guide:\n${JSON.stringify(plan.style, null, 2)}\n\nWrite makeKit.`, check, 'These are your backgrounds rendered at full frame with a sample panel and title. Judge depth, texture, contrast hierarchy (backgrounds calmer than subjects), motion and style against the guide.', null, { simple: (why, best) => { if (!best) return simpleKit(plan, page, why); log(`kit: the model's try ${best.a} runs and is kept`); return keepKit(plan, page, best.code, said.get(best.code)); } });
         if (r.code && !r.simple) Object.assign(r, await keepKit(plan, page, r.code, said.get(r.code)));
         if (!r.code) throw new Error('no valid style kit'); plan.kit = r.code;
         savePlan(p => copyKeys(p, plan, ['simple_kit', 'simple_places'])); ckSave('kit.js', r.code);
@@ -1046,7 +1068,7 @@ async function main() {
     // a missing asset breaks every shot that uses it (they crash, retry and render black), so stop here instead of spending the rest of the run
     const missing = NOASSETS ? [] : plan.assets.filter(a => !a.code).map(a => a.id);
     if (missing.length) throw new Error(`no valid code for asset(s) ${missing.join(', ')} after 2 passes; see the "asset:" lines above. Finished steps are checkpointed: fix the cause and rerun the same command`);
-    if (!NOASSETS && !D3MODE()) await sheetReview(plan, stage);
+    if (!NOASSETS && !D3MODE() && !plan.shots.every(s => s.scene)) await sheetReview(plan, stage);
     if (D3MODE()) { fs.mkdirSync(WORK, { recursive: true }); await renderSheets3d(plan, stage, WORK, 'sheet'); }
     if (flag('--until') === 'assets') { log(`stopped after the assets (--until assets); sprite sheets in ${WORK}: sheet.jpg (first draw), sheet-r2.jpg (after round 1 fixes), sheet-final.jpg (after the last fixes)`); return; }
     await vp; await photosP;

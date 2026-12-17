@@ -605,7 +605,7 @@ await test('one place made by code leaves the rest of the model’s kit as it wa
       const same = JSON.stringify(look(kit, 'space')) === JSON.stringify(look(made, 'space'));
       return { same, other: look(made, 'odd')[2] !== look(made, 'space')[2], ...window.validateKit(made, ${JSON.stringify(style)}, {}), preview: null };
     })()`); // prettier-ignore
-    assert.deepEqual(r, { same: true, other: true, ok: true, runs: true, unusable: [], errors: [], preview: null }); // prettier-ignore
+    assert.deepEqual(r, { same: true, other: true, ok: true, runs: true, unusable: [], weak: [], errors: [], preview: null }); // prettier-ignore
   } finally {
     await stage.close();
   }

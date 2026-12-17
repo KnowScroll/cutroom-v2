@@ -14,6 +14,7 @@
 //   FAKE_ENGINE_SYNTH=<cuts>        audio.json with the synth fallback (music.fit.pass null)
 //   FAKE_ENGINE_NULL_PITCH=<cuts>   audio.json voice without measured pitch (engine/audio.mjs: too little voiced audio)
 //   FAKE_ENGINE_LOW_PITCH=<keys>    these --voice-model keys measure 3.1 st (below the voice_pitch gate)
+//   FAKE_ENGINE_FAILING_KIT=<cuts>  ship a kit that no attempt passed
 //   FAKE_ENGINE_KEEP_CODE=<ids>     noted shots (numbers) and assets (ids) whose redraw fails its checks: old code stays
 //   FAKE_ENGINE_WORK_ASSETS=<ids>   the asset ids of the work plan.json (default sun)
 //   FAKE_ENGINE_PLACES=<names>      backgrounds of the kit made by code, named in the work plan.json (#197)
@@ -243,6 +244,10 @@ if (notesFile) {
 
 log('kit attempt 1: rejected: makeKit failed: Unexpected identifier');
 log('shot2 attempt 1: rejected: fake check failed');
+if (inCut('FAKE_ENGINE_FAILING_KIT'))
+  log(
+    'kit: no attempt passed every check; using the best one that runs (it failed: background "air" is mostly flat fill)',
+  );
 if (inCut('FAKE_ENGINE_FAILING_SHOT')) {
   const reason =
     'after kit.bg you paint a solid rectangle over 92% of the frame, which hides the background';

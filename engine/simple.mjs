@@ -336,6 +336,17 @@ export function plainKit(style, ink) {
   return { palette, font, bg, panel, title, post: () => {} };
 }`;
 }
+// the kit with the named places taken from another kit of the model; everything else it returns stays its own (#201)
+export function joinKits(code, fresh, names) {
+  const own = c => `(() => {\n${c}\nreturn makeKit;\n})()`;
+  return `const firstKit = ${own(code)};
+const freshKit = ${own(fresh)};
+function makeKit(h) {
+  const kit = firstKit(h), again = freshKit(h), bg0 = kit.bg, names = ${J(names)};
+  kit.bg = function (ctx, lt, name, ...r) { return names.includes(name) ? again.bg(ctx, lt, name, ...r) : bg0.call(this, ctx, lt, name, ...r); };
+  return kit;
+}`;
+}
 // the model's kit with the named places made by code; everything else it returns stays its own
 export function mendKit(code, style, names, ink) {
   return `const modelKit = (() => {
