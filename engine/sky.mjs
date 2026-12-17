@@ -40,7 +40,7 @@ function where(shot, ...res) {
 const sentences = t => t.match(/[^.?!]+[.?!]*/g) || [];
 // a sentence that says it is day, or plainly that the sky is blue; never one that says the blue is missing, however it says it
 const NO = /\b(?:not|never|no|hardly|barely|stops?|before|until|without|fades?|by the time)\b|n[’']t\b/i, SKY_BLUE = /\bsk(?:y|ies)\b[^.?!]*\b(?:is|are|looks?|appears?|seems?|stays?)\b[^.?!]*\bblue\b|\bblue\b[^.?!]*\b(?:fills?|covers?|spreads?|wins)\b/i;
-const isDay = q => { const c = q.split(/\bbecause\b/i)[0]; return RE.day.test(q) || (SKY_BLUE.test(c) && !NO.test(c) && !RE.away.test(c)); }; // what comes after "because" is the reason, not the sky (run 20261217-185439: "your sky is blue because blue light turns aside most" was told under a red sky)
+const isDay = q => { const c = q.split(/\bbecause\b/i)[0]; return RE.day.test(q) || (SKY_BLUE.test(c) && !NO.test(c) && !RE.away.test(c)); }; // what comes after "because" is the reason, not the sky (#203, run 20261217-185439: "your sky is blue because blue light turns aside most" was told under a red sky)
 const lowSun = q => library().LOW_SUN.test(q) || RE.low.test(q);
 // the story is at the low Sun in shot i. It gets there when a sentence speaks of the low Sun after light was thrown about once, or tells where the Sun stands or of its
 // long way, or when the story is about the sunset alone; an earlier mention ("at sunset, the same sky turns red") is the hook's. It stays there until a sentence says it is day
@@ -105,7 +105,7 @@ const SHOWS = {
   red: () => 'close to the person: the Sun is low, only red and orange light reaches their face, and the sky turns red; name: RED REACHES YOU',
 };
 const WHY = "the story of the colour of the sky has the engine's own full-screen scenes", PLACE = 'open_sky';
-// two outdoor scenes in a row share their foreground, which then stands still for both (run 20261217-185439: 16 s of 14): every second one is seen from lower down
+// two outdoor scenes in a row share their foreground, which then stands still for both (#203, run 20261217-185439: 16 s of 14): every second one is seen from lower down
 const OUTDOORS = new Set(['look', 'colours', 'around', 'away', 'red']);
 function nearAt(plan, i) { let near = false; for (let j = 1; j <= i; j++) { const was = sceneOf(plan, j - 1); near = !near && OUTDOORS.has((was.then || was).id) && OUTDOORS.has(sceneOf(plan, j).id); } return near; }
 // what shot i is now, from its lines as they are (a director note may have changed them)

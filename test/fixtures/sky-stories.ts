@@ -63,7 +63,7 @@ export const STORY_D = [
   ['What is left is red.'],
   ['So a red sky is sunlight with the blue taken out.'],
 ];
-// run 20261217-185439: its last line was told under a red sky, and shots 2 and 3 shared one still foreground
+// #203, run 20261217-185439: its last line was told under a red sky, and shots 2 and 3 shared one still foreground
 export const STORY_E = [
   [
     'Why is your sky blue by day, but orange-red at sunset?',
