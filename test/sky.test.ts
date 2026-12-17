@@ -43,9 +43,9 @@ await test('other wordings of the same story get the scene they speak of', () =>
   assert.equal(notSkyStory(plan(STORY_C)), null);
   assert.equal(notSkyStory(plan(STORY_D)), null);
   assert.deepEqual(ids(STORY_C), ['look', 'colours', 'bounce', 'compare', 'around', 'around', 'way', 'away', 'red', 'look']); // prettier-ignore
-  assert.deepEqual(ids(STORY_D), ['look turns', 'look', 'compare', 'look', 'way', 'away', 'red', 'look']); // prettier-ignore
+  assert.deepEqual(ids(STORY_D), ['look turns', 'look', 'compare', 'look', 'way', 'away', 'red', 'both']); // prettier-ignore
   const dusk = (s: string[][]) => s.map((_, i) => sceneOf(plan(s), i).dusk === true);
-  assert.deepEqual([dusk(STORY_C).at(-1), dusk(STORY_D)[1], dusk(STORY_D)[3], dusk(STORY_D).at(-1)], [true, false, true, true]); // prettier-ignore
+  assert.deepEqual([dusk(STORY_C).at(-1), dusk(STORY_D)[1], dusk(STORY_D)[3]], [true, false, true]); // prettier-ignore
 });
 
 await test('a last line that gives both answers shows both: blue, then red from the low Sun on', () => {
@@ -100,12 +100,34 @@ await test('the order of a sentence does not turn its sky round; with no clear o
     ['At sunset the sky is red instead of blue because most blue is lost on the way.', 'red'],
     ['At sunset, the sky looks orange rather than blue because the long path removes the blue.', 'red'],
     ['The sky is now more red than blue because most blue light bounces away.', 'red'],
-    ['So the sunset sky is red, where it was blue, because blue light is scattered away.', 'red'],
+    ['So the sunset sky is red, where it was blue, because blue light is scattered away.', 'both'],
+    ['And that is why your sky is such a beautiful blue.', 'blue'],
+    ['So your sky is a bright, clear blue.', 'blue'],
+    ['So the sky is full of scattered blue light.', 'both'],
+    ['That is why the sky above you looks like a giant blue dome.', 'both'],
+    ['So a red sky is missing its blue.', 'both'],
+    ['In the end, a red sky is losing its blue.', 'both'],
+    ['So where did all the blue go?', 'both'],
+    ['So next time the sky turns red, ask: where did the blue go?', 'both'],
+    ['Air bounces blue light away. So the sky is red at sunset, and blue the rest of the day.', 'both'],
+    ['At sunset the sky is red. At noon it was blue.', 'red, turns at noon'],
+    ['At sunset, light travels further than at midday, so the blue is lost and the sky is red.', 'both'],
+    ['Your sky is orange when sunlight travels far, and blue when it does not.', 'both'],
+    ['Same Sun, same air. The sky is blue because the path is short. Red because the path is long.', 'both'],
+    ['Same Sun, same air, just a longer path.', 'red'],
     ["At sunset the sky doesn't look blue.", 'red'],
     ['The sky is blue because the air scatters blue light.', 'blue'],
   ];
   for (const [line, want] of LAST) assert.equal(at(8, line), want, line);
-  assert.equal(at(7, 'The sky looks red instead of blue because the blue light is scattered away.'), 'away'); // prettier-ignore
+  // prettier-ignore
+  const LATE: [string, string][] = [
+    ['The sky looks red instead of blue because the blue light is scattered away.', 'away'],
+    ['Now the sky is missing its blue light.', 'away'],
+    ['Now your sky is losing its blue.', 'away'],
+    ['So what happened to the blue?', 'red'],
+    ['But why is the sky not blue at sunset?', 'red'],
+  ];
+  for (const [line, want] of LATE) assert.equal(at(7, line), want, line);
 });
 
 await test('two outdoor scenes in a row do not share their foreground, also when one line changes', () => {
