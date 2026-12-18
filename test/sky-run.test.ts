@@ -24,7 +24,7 @@ const plan = {
   style: { name: 'Ink', description: 'Ink.', palette: PAL, font: 'Nunito', backgrounds: [{ name: 'day_sky', description: 'A blue sky.' }] }, // prettier-ignore
   cast: { narrator: { voice: 'narrator', asset: null } },
   assets: [{ id: 'light_beam', kind: 'prop', description: 'A beam of light.', w: 800, h: 800, states: [{}], params: [] }], // prettier-ignore
-  shots: STORY_B.map((lines) => ({ background: 'day_sky', uses: ['light_beam'], idea: 'x', lines: lines.map((text) => ({ who: 'narrator', text })) })), // prettier-ignore
+  shots: STORY_B.map((lines, i) => ({ background: 'day_sky', uses: ['light_beam'], idea: 'x', point: `Point ${String(i + 1)}: a kettle on the counter.`, lines: lines.map((text) => ({ who: 'narrator', text })) })), // prettier-ignore
 };
 await writeFile(join(work, 'plan.json'), JSON.stringify(plan));
 await writeFile(join(work, 'reference.txt'), 'Light.');
@@ -40,7 +40,12 @@ for (const t of [...STORY_B.flat(), NEW_LINE]) {
 
 interface Saved {
   assets: { id: string }[];
-  shots: { scene?: { id: string }; simple?: { why: string }; lines: { text: string }[] }[];
+  shots: {
+    scene?: { id: string };
+    simple?: { why: string };
+    point?: string;
+    lines: { text: string }[];
+  }[];
 }
 async function engine(args: string[]): Promise<{ log: string; asked: number; plan: Saved }> {
   const fake = await startFakeMiniMax(() => ({ kind: 'http', status: 400, body: '{}' }));
@@ -90,7 +95,7 @@ await test('every picture of a sky story is made without a model call, and nothi
   assert.equal((await readdir(join(dir, 'reel-stills'))).filter((f) => /^shot-/.test(f)).length, 9);
 });
 
-await test('a resume keeps the scenes; a new line gets the scene it speaks of', async () => {
+await test('a resume keeps the scenes; a new line gets the scene it speaks of, and its shot loses the point written for the old line', async () => {
   const notes = join(dir, 'notes-2.json');
   await writeFile(notes, JSON.stringify({ lines: { '3': [{ who: 'narrator', text: NEW_LINE }] } }));
   const run = await engine(['--apply-notes', notes, '--cut', '2', '--until', 'notes']);
@@ -99,6 +104,8 @@ await test('a resume keeps the scenes; a new line gets the scene it speaks of', 
   assert.deepEqual(scenes(run.plan), ['look', 'bounce', 'bounce', 'compare', 'around', 'way', 'away', 'red', 'look']); // prettier-ignore
   assert.deepEqual(parseLog(run.log).failingSteps, []);
   assert.match(await readFile(join(work, 'shot_3.js'), 'utf8'), /h\.sky\("bounce"/);
+  const points = run.plan.shots.map((s) => s.point ?? null);
+  assert.deepEqual(points.slice(2, 4), [null, 'Point 4: a kettle on the counter.']);
 });
 
 await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
