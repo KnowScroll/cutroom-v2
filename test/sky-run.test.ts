@@ -98,14 +98,18 @@ await test('every picture of a sky story is made without a model call, and nothi
 await test('a resume keeps the scenes; a new line gets the scene it speaks of, and its shot loses the point written for the old line', async () => {
   const notes = join(dir, 'notes-2.json');
   await writeFile(notes, JSON.stringify({ lines: { '3': [{ who: 'narrator', text: NEW_LINE }] } }));
-  const run = await engine(['--apply-notes', notes, '--cut', '2', '--until', 'notes']);
+  const run = await engine(['--apply-notes', notes, '--cut', '2']);
   assert.equal(run.asked, 0, run.log);
   assert.equal(run.plan.shots[2]?.lines[0]?.text, NEW_LINE);
   assert.deepEqual(scenes(run.plan), ['look', 'bounce', 'bounce', 'compare', 'around', 'way', 'away', 'red', 'look']); // prettier-ignore
   assert.deepEqual(parseLog(run.log).failingSteps, []);
   assert.match(await readFile(join(work, 'shot_3.js'), 'utf8'), /h\.sky\("bounce"/);
-  const points = run.plan.shots.map((s) => s.point ?? null);
-  assert.deepEqual(points.slice(2, 4), [null, 'Point 4: a kettle on the counter.']);
+  // the saved plan and the cut's own plan, which its review reads
+  const cut = JSON.parse(await readFile(join(dir, 'reel-v2', 'plan.json'), 'utf8')) as Saved;
+  for (const p of [run.plan, cut]) {
+    const points = p.shots.map((s) => s.point ?? null);
+    assert.deepEqual(points.slice(2, 4), [null, 'Point 4: a kettle on the counter.']);
+  }
 });
 
 await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
