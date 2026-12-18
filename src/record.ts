@@ -542,7 +542,8 @@ export function noteKeys(notes: ReviewNotes): string[] {
 
 /**
  * Defects that are never small (D30): text nobody can read, an empty box, a blank or frozen scene, a wrong fact, number or
- * label. A note marked `polish` that names one still blocks. "Overlapping", "clipped" or "cut off" alone do not: those are
+ * label. A note marked `polish` that names one still blocks, unless the full-size check found it small (D33): a word
+ * cannot make a verified small or medium flaw block again. "Overlapping", "clipped" or "cut off" alone do not: those are
  * small as often as not, and the severity says which.
  */
 const BLOCKING_WORDS =
@@ -558,37 +559,108 @@ export function noteText(notes: ReviewNotes, key: string): string {
 }
 
 /**
- * The notes the cut cannot be published with (D26, D30). Must-fix are: every `lines <n>` note (the prompt allows a line
- * change only for a wrong fact or a line the picture contradicts, so it is never polish whatever the map says); every
- * note the severity map does not mark `polish` (none recorded counts as must-fix); and every note marked `polish` whose
- * text names a defect that is never small (BLOCKING_WORDS). A template patch does not block; a failing blocking gate
- * blocks in isApproved.
+ * The notes the cut cannot be published with (D26, D30, D33). Must-fix are: every `lines <n>` note (the prompt allows a
+ * line change only for a wrong fact or a line the picture contradicts, so it is never polish whatever the map says);
+ * every chart correction (it says the chart shows something false); every note the severity map does not mark `polish`
+ * (none recorded counts as must-fix, so a review written before severities never approves by accident); and every note
+ * marked `polish` whose text names a defect that is never small (BLOCKING_WORDS), unless the full-size check verified it
+ * small (`softened_notes`, written only by notecheck.ts). A template patch does not block; a failing blocking gate blocks
+ * in decide().
  */
 export function mustFixNotes(review: Review): string[] {
+  const verifiedSmall = review.softened_notes ?? {};
   return noteKeys(review.notes).filter(
     (k) =>
       k.startsWith('lines ') ||
-      k.startsWith('chart ') || // a chart correction says the chart shows something false
+      k.startsWith('chart ') ||
       review.severity?.[k] !== 'polish' ||
-      BLOCKING_WORDS.test(noteText(review.notes, k)),
+      (!(k in verifiedSmall) && BLOCKING_WORDS.test(noteText(review.notes, k))),
   );
 }
 
-/**
- * Approved (design §6.5, D26, D30): code decides from the review's findings, not from its own `approve`: no blocking gate
- * FAIL, no fact error, no must-fix note (see mustFixNotes) and the review does not call the template wrong. Polish notes
- * and template patches do not block. An unreviewed cut is never approved. This rule is calmer than the one older runs were
- * judged by, so a finished run is never approved later by reading it again: result.ts also needs the run's own `approved`.
- */
-export function isApproved(cut: CutRecord): boolean {
-  const review = cut.review;
-  if (review === null) return false;
-  if (blockingFails(cut) > 0 || factErrors(cut).length > 0) return false;
-  return review.wrong_template === undefined && mustFixNotes(review).length === 0;
-}
+/** D33: the quality check passes at this raw score sum or more (out of 30), on every cut. */
+export const PASS_SCORE = 15;
+export const MAX_SCORE = 30;
+// Scores may be fractions (2.5); their sum is a binary float, so 2.1 + 2.9 + ... must not miss 15 by 2e-15. Far below any
+// score a review writes (14.99 still fails).
+const SUM_SLACK = 1e-9;
 
 export function scoreSum(cut: CutRecord): number | null {
   return cut.review === null ? null : Object.values(cut.review.scores).reduce((a, b) => a + b, 0);
+}
+
+/** A score sum as the report shows it: the raw value, never rounded up to look like a pass. */
+export function scoreText(sum: number | null): string {
+  return sum === null ? '-' : `${String(Math.round(sum * 100) / 100)}/${String(MAX_SCORE)}`;
+}
+
+/** The one approval decision every consumer uses (job loop, selection, report, re-review, result, CLI). */
+export interface Decision {
+  approved: boolean;
+  reviewed: boolean;
+  /** The raw score sum, null for an unreviewed cut. */
+  score: number | null;
+  /** score >= PASS_SCORE (raw sum, no rounding). */
+  scorePasses: boolean;
+  /** The reviewer's blocking findings: must-fix notes left after the full-size check, fact errors, a wrong template. */
+  ai: string[];
+  /** Blocking gate FAILs, measured by code (independent of the review). */
+  gates: string[];
+  /** One line: why the cut is or is not approved. */
+  why: string;
+}
+
+/**
+ * Approved (design §6.5, D26, D30, D33): code decides from the review's findings, not from its own `approve`: reviewed,
+ * a raw score sum of at least PASS_SCORE, no blocking gate FAIL, no fact error, no must-fix note (see mustFixNotes) and the
+ * review does not call the template wrong. Polish notes and template patches do not block, and no score overrides a
+ * blocker. This rule is calmer than the one older runs were judged by, so a finished run is never approved later by
+ * reading it again: result.ts also needs the run's own `approved`.
+ */
+export function decide(cut: CutRecord): Decision {
+  const review = cut.review;
+  const gates = cut.gates
+    .filter((g) => g.mode === 'block' && !g.pass)
+    .map((g) => `${g.name} ${gateValue(g.value)} (threshold ${String(g.threshold)})`);
+  if (review === null) {
+    return {
+      approved: false,
+      reviewed: false,
+      score: null,
+      scorePasses: false,
+      ai: [],
+      gates,
+      why: 'not reviewed',
+    };
+  }
+  const score = scoreSum(cut) ?? 0;
+  const scorePasses = score >= PASS_SCORE - SUM_SLACK;
+  const facts = factErrors(cut);
+  const must = mustFixNotes(review);
+  const ai = [
+    ...(facts.length > 0 ? [`${String(facts.length)} fact error(s)`] : []),
+    ...(must.length > 0 ? [`must-fix: ${must.join(', ')}`] : []),
+    ...(review.wrong_template === undefined ? [] : ['wrong template']),
+  ];
+  const approved = scorePasses && ai.length === 0 && gates.length === 0;
+  const scoreLine = `score ${scoreText(score)} ${scorePasses ? 'passes' : 'is below'} ${String(PASS_SCORE)}`;
+  const blockers = [
+    ...(ai.length > 0 ? [`review: ${ai.join('; ')}`] : []),
+    ...(gates.length > 0 ? [`blocking gate FAIL: ${gates.join('; ')}`] : []),
+  ];
+  return {
+    approved,
+    reviewed: true,
+    score,
+    scorePasses,
+    ai,
+    gates,
+    why: [scoreLine, ...(blockers.length > 0 ? blockers : ['no blocker'])].join('; '),
+  };
+}
+
+export function isApproved(cut: CutRecord): boolean {
+  return decide(cut).approved;
 }
 
 function engineUsd(cut: CutRecord): number {
@@ -687,6 +759,15 @@ export function renderReport(run: RunRecord): string {
       '',
     );
     if (selected.review !== null) out.push(`Review: ${selected.review.summary}`, '');
+    const d = decide(selected);
+    out.push(
+      '## Decision (selected cut)',
+      '',
+      `- Score: ${scoreText(d.score)}, passes at ${String(PASS_SCORE)}: ${d.reviewed ? (d.scorePasses ? 'yes' : 'no') : 'not reviewed'}.`,
+      `- Reviewer blockers: ${d.ai.length > 0 ? d.ai.join('; ') : 'none'}.`,
+      `- Measured gates (code, independent of the review): ${d.gates.length > 0 ? `blocking FAIL ${d.gates.join('; ')}` : 'no blocking FAIL'}.`,
+      '',
+    );
   }
   if (run.loop_end !== '') out.push(`Loop: ${run.loop_end}`, '');
 
@@ -713,7 +794,7 @@ export function renderReport(run: RunRecord): string {
     const sum = scoreSum(c);
     const approved = c.review === null ? '-' : isApproved(c) ? 'yes' : 'no';
     out.push(
-      `| ${String(c.n)} | ${c.template} | ${c.voice_model} | ${sum === null ? '-' : String(sum)} | ${String(blockingFails(c))} | ${c.review === null ? '-' : String(factErrors(c).length)} | ${approved} | ${secs(c.film_s)} | ${secs(c.wall_s)} | ${money(engineUsd(c))} |`,
+      `| ${String(c.n)} | ${c.template} | ${c.voice_model} | ${scoreText(sum)} | ${String(blockingFails(c))} | ${c.review === null ? '-' : String(factErrors(c).length)} | ${approved} | ${secs(c.film_s)} | ${secs(c.wall_s)} | ${money(engineUsd(c))} |`,
     );
   }
   out.push('');

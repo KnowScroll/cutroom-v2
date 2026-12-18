@@ -196,10 +196,14 @@ const deadPid = (): number => {
 };
 
 /** Runs a job to its end in `varDir`. */
-async function finished(varDir: string, script: Step[]): Promise<string> {
+async function finished(
+  varDir: string,
+  script: Step[],
+  engineEnv: Record<string, string> = {},
+): Promise<string> {
   const id = await enqueue(varDir, { request: 'how big is the Sun' });
   await withFake(script, async (url) => {
-    const o = optionsFor(varDir, url);
+    const o = optionsFor(varDir, url, engineEnv);
     await runJob({ ...o, request: { request: 'how big is the Sun' }, jobId: id });
   });
   return id;
@@ -233,8 +237,9 @@ async function interrupted(
   varDir: string,
   script: Step[],
   cut: (state: LoopState) => LoopState,
+  engineEnv: Record<string, string> = {},
 ): Promise<string> {
-  const id = await finished(varDir, script);
+  const id = await finished(varDir, script, engineEnv);
   await rewind(varDir, id, cut);
   return id;
 }
@@ -316,8 +321,10 @@ await test('an engine lock naming this pid under a foreign token is stale; its l
 await test('two dead jobs that applied a patch resume one after the other without applying it again', async () => {
   const varDir = newVar();
   const script = [intake, review(false, { template_patch: [LOOK_PATCH] }), review(true)];
-  const a = await finished(varDir, script);
-  const b = await finished(varDir, script);
+  // D33: a patch is applied only for a blocker that comes back; here the kit of cut 1 ships failing
+  const kit = { FAKE_ENGINE_FAILING_KIT: '1' };
+  const a = await finished(varDir, script, kit);
+  const b = await finished(varDir, script, kit);
   await rewind(varDir, a, insideRound);
   await rewind(varDir, b, insideRound);
   const working = path.join(varDir, 'templates');
@@ -350,6 +357,7 @@ await test('a restart after a patch was applied but before the checkpoints were 
       notes_rounds: [],
       harness_calls: s.harness_calls.slice(0, 2),
     }),
+    { FAKE_ENGINE_FAILING_KIT: '1' }, // D33: the patch is for a kit that ships failing
   );
   const dir = runDir(varDir, id);
   const working = path.join(varDir, 'templates');

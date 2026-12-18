@@ -3,8 +3,8 @@ import path from 'node:path';
 import type { M3Request, M3Result } from './minimax.ts';
 import {
   blockingFails,
+  decide,
   factErrors,
-  isApproved,
   mustFixNotes,
   RunRecord,
   type Review,
@@ -17,6 +17,10 @@ export interface RereviewResult {
   review: Review;
   /** What `isApproved` says of the recorded cut with this new review in place of the old one. */
   approved: boolean;
+  /** The raw score sum of the new review (D33: 15 of 30 passes). */
+  score: number | null;
+  /** Why it is or is not approved, the way a job says it (decide). */
+  why: string;
   blockingFails: number;
   factErrors: number;
   mustFix: string[];
@@ -74,10 +78,13 @@ export async function rereviewCut(input: {
     m3: input.m3,
   });
   const again = { ...record, review: reviewed.review };
+  const d = decide(again);
   return {
     file: reviewed.file,
     review: reviewed.review,
-    approved: isApproved(again),
+    approved: d.approved,
+    score: d.score,
+    why: d.why,
     blockingFails: blockingFails(again),
     factErrors: factErrors(again).length,
     mustFix: mustFixNotes(reviewed.review),

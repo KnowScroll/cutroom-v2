@@ -63,6 +63,8 @@ export function noteTimes(note: string, shot: Pick<CheckedShot, 'dur' | 'at'>): 
 export interface NoteCheckInput {
   review: Review;
   shots: readonly CheckedShot[];
+  /** The cut's blocking gate FAILs as the review saw them: measured by code, so certain (a note may name their cause). */
+  gates?: readonly string[];
   /** The asset sheet's pages, for notes on an asset. */
   sheets: readonly ContentBlock[];
   /** The reel's frame at `t` seconds into shot `i` (0-based), full size; null when the film has none there. */
@@ -72,11 +74,12 @@ export interface NoteCheckInput {
 }
 
 /**
- * D30 (#190): before a must-fix note blocks a cut it is checked once against the full-size frames it talks about, all notes
- * in one call. A note the frames contradict leaves `notes` and is kept in `dropped_notes` with what the frames show; one
- * whose fault is real but not on the must-fix list becomes `polish` (`softened_notes`). Only
- * shot and asset notes are checked: fact errors, gate FAILs, changed lines and chart corrections are never dropped here. An
- * answer that cannot be used drops nothing. `result` is null when there was nothing to check, so no call was made.
+ * D30 (#190), D33: before a must-fix note blocks a cut it is checked once against the full-size frames it talks about, all
+ * notes in one call. A note the frames contradict leaves `notes` and is kept in `dropped_notes` with what the frames show;
+ * one whose fault is real but small or medium (the meaning survives) becomes `polish` (`softened_notes`), and no word in it
+ * can make it block again. "true", "unclear", a note the answer skips, and an answer that cannot be used leave the note
+ * blocking. Only shot and asset notes are checked: fact errors, gate FAILs, changed lines and chart corrections are never
+ * dropped here. `result` is null when there was nothing to check, so no call was made.
  */
 export async function dropContradicted(
   input: NoteCheckInput,
@@ -87,6 +90,12 @@ export async function dropContradicted(
 
   const content: ContentBlock[] = [];
   const add = (text: string): void => void content.push({ type: 'text', text });
+  const gates = input.gates ?? [];
+  if (gates.length > 0) {
+    add(
+      `Measured by code on this cut, so certain: these [block] gates FAIL and stop the reel until fixed:\n${gates.map((g) => `- ${g}`).join('\n')}`,
+    );
+  }
   const addFrames = async (i: number, times: readonly number[]): Promise<void> => {
     for (const t of times) {
       const frame = await input.frame(i, t);

@@ -203,7 +203,7 @@ async function review(args: string[]): Promise<number> {
   process.stdout.write(
     `${[
       `review of cut ${String(cut)} written: ${result.file}`,
-      `approved: ${result.approved ? 'yes' : 'no'} (the review said ${result.review.approve ? 'approve' : 'fixes wanted'})`,
+      `approved: ${result.approved ? 'yes' : 'no'} (${result.why}; the review said ${result.review.approve ? 'approve' : 'fixes wanted'})`,
       `blocking gate FAILs: ${String(result.blockingFails)}, fact errors: ${String(result.factErrors)}, must-fix notes: ${String(result.mustFix.length)}${must}`,
       ...Object.entries(result.review.dropped_notes ?? {}).map(
         ([key, d]) => `dropped, the frames contradict it: ${key} (${d.frames_show})`,

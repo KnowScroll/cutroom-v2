@@ -12,7 +12,7 @@ import { parseConfig } from '../src/config.ts';
 import { ReelResult } from '../src/contract.ts';
 import { createM3 } from '../src/minimax.ts';
 import { startWorker } from '../src/queue.ts';
-import { runDir } from '../src/record.ts';
+import { RunRecord, runDir } from '../src/record.ts';
 import { createApi } from '../src/server.ts';
 import { syncTemplates } from '../src/templates.ts';
 import { startFakeMiniMax, type Step } from './fixtures/fake-minimax.ts';
@@ -561,4 +561,39 @@ await test('request_id: the facts and the length cap are part of the body that m
       assert.equal((await postReel(base, other)).status, 409, JSON.stringify(other).slice(0, 80));
     }
   });
+});
+
+await test('D33: the result applies 15 of 30 to a recorded run: approved when it was made and still above 15, never below', async () => {
+  const { varDir, id, dir } = await venusVar();
+  const file = path.join(dir, 'run.json');
+  const run = RunRecord.parse(JSON.parse(await readFile(file, 'utf8')));
+  const at = async (scores: Record<string, number>, approved: boolean): Promise<boolean> => {
+    const cuts = run.cuts.map((c) =>
+      c.n !== 4 || c.review === null
+        ? c
+        : {
+            ...c,
+            gates: c.gates.map((g) => ({ ...g, pass: true })),
+            review: {
+              ...c.review,
+              scores: { ...c.review.scores, ...scores },
+              notes: {},
+              severity: undefined,
+              fact_errors: [],
+              wrong_template: undefined,
+            },
+          },
+    );
+    await writeFile(file, JSON.stringify({ ...run, cuts, approved }));
+    let out = false;
+    await withApi(varDir, async (base) => {
+      out = ReelResult.parse(await (await get(base, `/reels/${id}/result`)).json()).approved;
+    });
+    return out;
+  };
+  const fourteen = { hook: 3, clarity: 3, visual: 2, pacing: 2, audio: 2, fit: 2 };
+  const fifteen = { hook: 3, clarity: 3, visual: 3, pacing: 2, audio: 2, fit: 2 };
+  assert.equal(await at(fifteen, true), true);
+  assert.equal(await at(fourteen, true), false, 'an old approval below 15 does not hold');
+  assert.equal(await at(fifteen, false), false, 'a run refused when it was made stays refused');
 });

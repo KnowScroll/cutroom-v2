@@ -1,14 +1,14 @@
-A reviewer looked at small frames of a short vertical animated reel and wrote notes on what must be fixed before it is published. Small frames mislead, so some notes are wrong, and some name a real but small flaw that should not stop the reel. You get each note again with the full-size frames it talks about. Say for each note whether the frames bear it out.
+A reviewer looked at small frames of a short vertical animated reel and wrote notes it says must be fixed before the reel is published. Small frames mislead, so some notes are wrong, and many name a real flaw that should not stop the reel. A rough but clear reel is fine to publish. You get each note again with the full-size frames it talks about. Check the named issue only.
 
 For every note:
-1. Look at all of its frames, in time order, and write in "frames_show" what they really show about the fault the note names: what is there, where, how many, open or closed, before and after. Say it from the pictures, not from the note.
+1. Look at all of its frames, in time order, and write in "frames_show" what they really show about the fault the note names: what is there, where, how many, open or closed, before and after. Say it from the pictures, not from the note. Use the measured facts when they are given.
 2. Then give the verdict:
-- "true": the frames show the fault, and it is one that stops a reel: an empty box, a blank or frozen scene, a label or board with no text; text that cannot be read, is cut off or is covered; a wrong fact, number or label; a picture that clearly says the opposite of its line; the main subject missing, or another thing in its place.
-- "small": the frames show what the note means, and it is none of those: the thing is drawn and says its line, and the note asks for it larger, clearer, richer, smoother, better placed or better timed, or wants something the spoken line does not need.
-- "contradicted": the frames plainly show that the fault is not there (the thing the note calls missing is drawn, the shape it calls unchanged changes between two frames, the words it calls unreadable can be read).
-- "unclear": the frames cannot settle it, or it is a question of taste.
+- "true": the evidence shows serious harm to understanding or to factual accuracy: an ordinary viewer at normal speed would be materially misled, would lose the main point, or could not watch or hear it. For example: a false claim, number or label; the essential action shown backwards; the central subject missing, so the explanation fails; a blank or frozen scene; essential information (the answer, the one label the point depends on) that cannot be read or recovered; the cause of a measured [block] gate FAIL when such FAILs are listed with the notes.
+- "small": the frames show what the note means, but the intended meaning survives. Use "small" for BOTH small and medium flaws: noticeable, distracting, awkward or imperfect can still pass. Plain drawings, sparse detail, stiff motion, imperfect timing, a missing incidental prop, an awkward transition, a reused pose, a partly covered or hard-to-read secondary label, an overlap that leaves the meaning clear, or something larger, clearer, richer, smoother or better placed: all "small". When the flaw is visible but its harm is borderline, choose "small".
+- "contradicted": the evidence disproves the complaint (the thing the note calls missing is drawn, the shape it calls unchanged changes between two frames, the words it calls unreadable can be read).
+- "unclear": the evidence cannot settle whether the defect exists.
 
-A note that names several faults is contradicted only when every fault in it is, and small only when every fault in it is small. Unsure between true and small: true. A line "Measured by code" is certain: a note that says otherwise is wrong about that. Judge the fault, not the fix the note asks for. Do not look for other faults.
+A note that names several faults is contradicted only when every fault in it is, and true only when at least one fault in it is serious. A line "Measured by code" is certain: a note that says otherwise is wrong about that. Judge the fault, not the fix the note asks for. Do not look for other problems and do not propose upgrades.
 
 Return one JSON object and nothing else, with one entry per note and the note's key copied exactly:
-{ "checks": [ { "key": "shot 7", "frames_show": "what the frames show about this fault", "verdict": "true" } ] }
+{ "checks": [ { "key": "shot 7", "frames_show": "what the frames show about this fault", "verdict": "small" } ] }

@@ -33,14 +33,17 @@ import {
   blockingFails,
   claimJob,
   createJob,
+  decide,
   factErrors,
   gateValue,
   intakeOf,
   isApproved,
   mustFixNotes,
+  PASS_SCORE,
   readJob,
   runDir,
   scoreSum,
+  scoreText,
   setJobStage,
   setJobStatus,
   writeReport,
@@ -273,6 +276,61 @@ export function checkNotes(
     },
     ignored,
   };
+}
+
+/**
+ * D33: only what blocks the cut reaches a paid fix: the must-fix notes left after the full-size check (mustFixNotes) and
+ * every chart correction. A polish note stays in the review, its record and the report, and is listed here as not sent, so
+ * no small or medium request rides along with a necessary repair.
+ */
+export function blockingNotes(review: Review): { notes: ReviewNotes; ignored: string[] } {
+  const must = new Set(mustFixNotes(review));
+  const ignored: string[] = [];
+  const pick = <T>(
+    kind: string,
+    label: string,
+    from: Record<string, T> | undefined,
+  ): Record<string, T> => {
+    const out: Record<string, T> = {};
+    for (const [k, v] of Object.entries(from ?? {})) {
+      if (must.has(`${kind} ${k}`)) out[k] = v;
+      else ignored.push(`${label} ${k}: polish, not sent (it does not block the cut)`);
+    }
+    return out;
+  };
+  const { notes } = review;
+  return {
+    notes: {
+      lines: pick('lines', 'lines of shot', notes.lines),
+      assets: pick('asset', 'asset', notes.assets),
+      shots: pick('shot', 'shot', notes.shots),
+      ...(notes.charts === undefined ? {} : { charts: notes.charts }),
+    },
+    ignored,
+  };
+}
+
+/**
+ * D33: a template patch is never a fix on its own. It is applied only for a blocker that comes back whatever the notes do:
+ * a kit that ships failing (no notes round draws the kit again, #201), or a blocking gate that failed in the cut before
+ * too. A shot or asset that fails again is D31's (made simple), a voice_pitch FAIL the voice switch's. Null: none.
+ */
+export function recurringBlocker(cut: CutRecord, prior: CutRecord | null): string | null {
+  const kit = cut.shipped_failing.find((f) => f.step === 'kit');
+  if (kit !== undefined) return 'the kit ships failing';
+  if (prior === null || prior.review === null) return null;
+  const failing = (c: CutRecord): string[] =>
+    c.gates
+      .filter(
+        (g) =>
+          g.mode === 'block' && !g.pass && g.name !== 'shipped_failing' && g.name !== 'voice_pitch',
+      )
+      .map((g) => g.name);
+  const before = failing(prior);
+  const again = failing(cut).filter((n) => before.includes(n));
+  return again.length > 0
+    ? `the blocking gate ${again.join(', ')} failed in cut ${String(prior.n)} too`
+    : null;
 }
 
 const STOP = new Set(
@@ -651,6 +709,8 @@ interface RoundInput {
   notesRounds: readonly number[];
   /** The cut before, when a notes round made this one from it: a must-fix note both reviews give makes the shot simple (D31). */
   previous: CutRecord | null;
+  /** The cut before, whatever made this one: a blocking gate that fails in both may earn a template patch (D33). */
+  prior: CutRecord | null;
   event: (stage: string, name: string, data: unknown) => Promise<void>;
   /** The counted M3 client (the fact check of the review's new lines is one call). */
   m3: (req: M3Request) => Promise<M3Result>;
@@ -821,9 +881,11 @@ async function forgetCharts(i: RoundInput): Promise<void> {
 }
 
 /**
- * Round n after the review of cut n (design §6.1): a valid template patch makes a template round (patch, invalidate,
- * rerun with no notes); otherwise the notes make a notes round (notes-<n+1>.json for --apply-notes); a voice_pitch
- * switch alone makes a voice round. `none`: no valid fix (why), the loop stops.
+ * Round n after the review of cut n (design §6.1, D33): a valid template patch for a blocker that came back
+ * (recurringBlocker) makes a template round (patch, invalidate, rerun with no notes); otherwise the blockers alone make a
+ * notes round (notes-<n+1>.json for --apply-notes: must-fix notes, fact errors, chart corrections, shipped-failing
+ * shots; polish notes are not sent); a voice_pitch switch alone makes a voice round. `none`: no valid fix (why), the loop
+ * stops.
  */
 async function planRound(i: RoundInput): Promise<Round | { none: string }> {
   const record = newRound(i);
@@ -831,11 +893,21 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
   const patches = i.review.template_patch ?? [];
   if (patches.length > 0) {
     const screened = screenPatches(patches, i);
+    const recurring = recurringBlocker(i.cut, i.prior);
+    const local =
+      recurring === null
+        ? screened.keep.map((patch) => ({
+            patch,
+            reason:
+              'a template patch is applied only for a blocker that came back (a kit that ships failing, or a blocking gate that failed in the cut before too); this one gets a local fix',
+          }))
+        : [];
+    const keep = recurring === null ? [] : screened.keep;
     const res: PatchResult =
-      screened.keep.length > 0
-        ? await appliedOrApply(i, screened.keep)
+      keep.length > 0
+        ? await appliedOrApply(i, keep)
         : { k: null, applied: [], rejected: [], sections: [] };
-    record.rejected_patches = [...screened.rejected, ...res.rejected];
+    record.rejected_patches = [...screened.rejected, ...local, ...res.rejected];
     for (const r of record.rejected_patches) {
       await i.event('round', 'patch.rejected', { round: i.n, ...r });
     }
@@ -884,7 +956,9 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
     };
   }
 
-  const checked = checkNotes(i.review.notes, await readWorkPlan(i.workDir));
+  // D33: filter to the blockers before any paid step (the line check, the engine); the full review stays in the record
+  const blocking = blockingNotes(i.review);
+  const checked = checkNotes(blocking.notes, await readWorkPlan(i.workDir));
   // D26: lines the review wrote are fact-checked like the writer's own before they are applied
   const lineChecked = await checkReviewLines({
     workDir: i.workDir,
@@ -930,7 +1004,10 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
   if (record.simplified.length > 0) {
     await i.event('round', 'notes.simplified', { round: i.n, ...repeated.simplify });
   }
-  record.ignored_notes = checked.ignored;
+  record.ignored_notes = [...blocking.ignored, ...checked.ignored];
+  if (blocking.ignored.length > 0) {
+    await i.event('round', 'notes.polish_not_sent', { round: i.n, notes: blocking.ignored });
+  }
   if (checked.ignored.length > 0) {
     await i.event('round', 'notes.ignored', { round: i.n, notes: checked.ignored });
   }
@@ -958,11 +1035,24 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
       : (i.review.unusable_patches?.length ?? 0) > 0
         ? `${String(i.review.unusable_patches?.length)} patch(es) unusable`
         : 'no patch',
+    ...(blocking.ignored.length > 0
+      ? [`${String(blocking.ignored.length)} polish note(s) not sent`]
+      : []),
     checked.ignored.length > 0
       ? `${String(checked.ignored.length)} note(s) not usable`
-      : 'no notes',
+      : blocking.ignored.length > 0
+        ? 'no blocking note'
+        : 'no notes',
+    ...(i.review.wrong_template === undefined
+      ? []
+      : ['the review calls the template wrong, which no note can change']),
   ];
-  return { none: why.join(', ') };
+  const d = decide(i.cut);
+  // D33: below 15 with nothing to repair, no cut is bought for the score alone
+  const low = d.scorePasses
+    ? ''
+    : `score ${scoreText(d.score)} is below ${String(PASS_SCORE)} and nothing that blocks can be repaired: `;
+  return { none: `${low}${why.join(', ')}` };
 }
 
 /**
@@ -1393,8 +1483,9 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
         if (review.softened_notes !== undefined) {
           await event('review', 'review.notes_softened', { cut: n, notes: review.softened_notes });
         }
+        const d = decide(record);
         log(
-          `review ${String(n)}: ${isApproved(record) ? 'approved' : 'fixes wanted'}${droppedNotes.length > 0 ? ` (dropped, the frames contradict them: ${droppedNotes.join(', ')})` : ''}`,
+          `review ${String(n)}: ${d.approved ? 'approved' : 'not approved'} (${d.why})${droppedNotes.length > 0 ? ` (dropped, the frames contradict them: ${droppedNotes.join(', ')})` : ''}`,
         );
       }
       // recordNextCut rewrites the entry's `next`, so a resume may repeat it
@@ -1418,8 +1509,9 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
         await save();
       }
 
-      if (isApproved(record)) {
-        loopEnd = `cut ${String(n)} approved (no must-fix note, no fact error, no blocking gate FAIL)`;
+      const decision = decide(record);
+      if (decision.approved) {
+        loopEnd = `cut ${String(n)} approved (${decision.why})`;
         break;
       }
       if (n > MAX_FIX_ROUNDS) {
@@ -1455,6 +1547,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
         fit: cutIntake.fit,
         notesRounds,
         previous: notesRounds.includes(n - 1) ? (cuts.find((c) => c.n === n - 1) ?? null) : null,
+        prior: cuts.find((c) => c.n === n - 1) ?? null,
         event,
       };
       const wrongTemplate = review.wrong_template;
@@ -1636,7 +1729,8 @@ export async function continueStills(
 }
 
 function selectionWhy(chosen: CutRecord, cuts: number, approved: boolean): string {
-  if (approved) return 'approved (no must-fix note, no fact error, no blocking gate FAIL)';
+  const d = decide(chosen);
+  if (approved) return `approved (${d.why})`;
   const fails = blockingFails(chosen);
   const wrong = factErrors(chosen).length;
   const mustFix = chosen.review === null ? 0 : mustFixNotes(chosen.review).length;
@@ -1645,7 +1739,7 @@ function selectionWhy(chosen: CutRecord, cuts: number, approved: boolean): strin
     chosen.review === null
       ? 'not reviewed'
       : chosen.review.approve
-        ? 'review approve overruled by the gates, its fact errors or its must-fix notes'
+        ? 'review approve overruled by the score, the gates, its fact errors or its must-fix notes'
         : 'review wants fixes';
-  return `best of ${String(cuts)} cut(s) by fewest fact errors, then fewest blocking gate FAILs, then fewest must-fix notes, then highest score sum, then the later cut: ${String(wrong)} fact error(s), ${String(fails)} blocking gate FAIL(s), ${String(mustFix)} must-fix note(s), score sum ${sum === null ? 'none' : String(sum)}, ${review}`;
+  return `best of ${String(cuts)} cut(s) by fewest fact errors, then fewest blocking gate FAILs, then fewest must-fix notes, then highest score sum, then the later cut: ${String(wrong)} fact error(s), ${String(fails)} blocking gate FAIL(s), ${String(mustFix)} must-fix note(s), score sum ${sum === null ? 'none' : String(sum)}, ${review}; not approved: ${d.why}`;
 }
