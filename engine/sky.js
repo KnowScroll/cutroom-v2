@@ -28,7 +28,7 @@ function cloud(x, y, s, dusk, t) {
 }
 // thin cloud far up
 function far(t, dusk, y0 = 0) {
-  ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = rgba(mix('#ffffff', '#ffc9a0', dusk), 0.5);
+  ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = rgba(mix('#ffffff', '#ffc9a0', dusk), 0.7);
   for (let i = 0; i < 9; i++) { const y = y0 + 90 + i * 118, x = ((i * 433 + t * (12 + 3 * (i % 3))) % 1500) - 260, w = 150 + 60 * (i % 3); ctx.lineWidth = 13; ctx.beginPath(); ctx.moveTo(x, y); ctx.bezierCurveTo(x + w * 0.4, y - 16, x + w * 0.6, y + 14, x + w, y); ctx.moveTo(x + 40, y + 27); ctx.lineTo(x + w * 0.7, y + 25); ctx.stroke(); }
   ctx.restore();
 }
@@ -39,13 +39,14 @@ function birds(t) {
   ctx.restore();
 }
 const HILLS = [path('M-20 1400 C200 1290 420 1330 620 1380 C800 1420 960 1370 1100 1310 L1100 1940 L-20 1940 Z'), path('M-20 1560 C240 1440 560 1440 1100 1600 L1100 1940 L-20 1940 Z'), path('M-20 1780 C300 1700 700 1720 1100 1800 L1100 1940 L-20 1940 Z')];
-const GRASS = [['#8ed081', '#8d6a78'], ['#5cb865', '#5d5a6f'], ['#3f9d55', '#3f4a5c']];
+const GRASS = [['#8ed081', '#8d6a78'], ['#5cb865', '#5d5a6f'], ['#3f9d55', '#3f4a5c']], NEAR_GRASS = [GRASS[0], ['#3d9450', '#454360'], ['#297243', '#2a3148']];
+let NEAR = false; // the same hills from lower down: dark, tall grass in front, so two outdoor scenes in a row do not share their foreground
 // the hills, with grass that bends in the wind
 function ground(dusk, t) {
-  HILLS.forEach((p, i) => shape(p, mix(GRASS[i][0], GRASS[i][1], dusk)));
+  const G = NEAR ? NEAR_GRASS : GRASS, tall = NEAR ? 1.3 : 1; HILLS.forEach((p, i) => shape(p, mix(G[i][0], G[i][1], dusk)));
   // row by row, bigger towards the viewer; some carry a flower
-  for (const [y0, n, k] of [[1620, 15, 0.8], [1700, 13, 1], [1800, 12, 1.15], [1885, 11, 1.3]]) for (let i = 0; i < n; i++) {
-    const x = (i + 0.5 + 0.3 * Math.sin(i * 5 + y0)) * W / n, y = y0 + 20 * Math.sin(i * 3.1 + y0), b = 14 * Math.sin(t * 1.9 + i * 0.8 + y0); ctx.strokeStyle = rgba(INK, 0.55); ctx.lineWidth = 6; ctx.beginPath();
+  for (const [y0, n, k0] of [[1620, 15, 0.8], [1700, 13, 1], [1800, 12, 1.15], [1885, 11, 1.3]].slice(0, NEAR ? 3 : 4)) for (let i = 0; i < n; i++) {
+    const x = (i + 0.5 + 0.3 * Math.sin(i * 5 + y0)) * W / n, y = y0 + 20 * Math.sin(i * 3.1 + y0), b = 14 * Math.sin(t * 1.9 + i * 0.8 + y0), k = k0 * tall; ctx.strokeStyle = rgba(INK, 0.55); ctx.lineWidth = 6; ctx.beginPath();
     for (const q of [-15, 0, 15]) { ctx.moveTo(x + q * 0.5 * k, y); ctx.quadraticCurveTo(x + q * k, y - 26 * k, x + (q * 1.5 + b) * k, y - 48 * k); } ctx.stroke();
     if ((i + n) % 3 === 0) { const f = circle(x + b * k, y - 52 * k, 11 * k); shape(f, mix(i % 2 ? '#ffffff' : '#ffd52e', '#e08a9a', dusk), 4); }
   }
@@ -159,6 +160,6 @@ const specks = t => { ctx.save(); ctx.globalAlpha = 0.35; for (const [x, y, r] o
 window.SKY_SCENES = Object.keys(SCENES);
 HK.sky = (id, lt, o = {}) => {
   if (!SCENES[id]) throw new Error(`no sky scene "${id}"; there are ${window.SKY_SCENES.join(', ')}`);
-  ctx.save(); IN_SCENE = true; try { SCENES[id](lt, { at: [0.3], ...o }); } finally { IN_SCENE = false; ctx.restore(); }
+  ctx.save(); IN_SCENE = true; NEAR = !!o.near; try { SCENES[id](lt, { at: [0.3], ...o }); } finally { IN_SCENE = NEAR = false; ctx.restore(); }
 };
 })();

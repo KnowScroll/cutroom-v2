@@ -62,8 +62,19 @@ function unclear(plan, i) {
   if (low) return has(q => RE.blue.test(q) && (RE.eyes.test(q) || RE.wide.test(q) || /\bsky\b/i.test(q)) && !NO.test(q) && !RE.away.test(q)) || (own && has(q => RE.day.test(q)) && sceneOf(plan, i).id !== 'way') ? 'whether it is day or sunset' : null;
   return has(q => LONG_WAY.test(q) || (!own && RE.red.test(q) && !RE.blue.test(q) && ARRIVES.test(q))) ? 'whether it is day or sunset' : null;
 }
+// a last line that opens with "So your sky is blue because ...": blue, until a later sentence names the low Sun; null when it is anything else (#203, run 20261217-185439: the reason, "because
+// blue light turns aside most", counted as the blue being gone, so all of it was told under a red sky). Only this one form: four wider sets of word rules each broke other lines
+const SUN_LOW = /\b(?:low sun|sun (?:sets|sinks|is setting|(?:is|gets) (?:very )?low))\b/i, BLUE_BECAUSE = /^\s*(?:so,? )?(?:your|our|the) sky (?:is|looks) blue because\b/i;
+function blueBecause(plan, i) {
+  const texts = (plan.shots[i].lines || []).map(l => l.text), all = texts.join(' '), first = sentences(all)[0] || '', rest = all.slice(first.length), { LOW_SUN, LONG_WAY } = library(), MAYBE = [RE.dusk, SUN_DOWN, RE.low, LOW_SUN, LONG_WAY];
+  if (i !== plan.shots.length - 1 || !BLUE_BECAUSE.test(first) || RE.red.test(first) || MAYBE.some(re => re.test(first))) return null;
+  const at = [RE.dusk, SUN_LOW].map(re => rest.search(re)).filter(k => k >= 0); if (!at.length) return RE.red.test(rest) || MAYBE.some(re => re.test(rest)) ? null : { id: 'look' }; // "from the top to the horizon" is no sunset
+  let k = first.length + Math.min(...at); for (const [l, t] of texts.entries()) { if (k < t.length) return { id: 'look', turn: [l, tokens(t.slice(0, k)).length] }; k -= t.length + 1; }
+  return null;
+}
 // the first and the last shot, and one that only asks: the sky as their words have it, turning when they go from one to the other
 function look(plan, i) {
+  const plain = blueBecause(plan, i); if (plain) return plain;
   const s = plan.shots[i], qs = (s.lines || []).flatMap((ln, l) => { let from = 0; return sentences(ln.text).map(q => { const at = from; from += q.length; return { q, l, at, text: ln.text }; }); });
   const find = (re, ok = () => true) => { for (const { q, l, at, text } of qs) { const m = ok(q) && q.match(re); if (m) return [l, tokens(text.slice(0, at + m.index)).length]; } return null; };
   const red = find(RE.dusk), blue = i === 0 ? find(/\b(?:blue|by day|daytime|noon|midday)\b/i) : find(/\b(?:blue|by day|daytime|noon|midday)\b/i, isDay), before = (a, b) => a[0] - b[0] || a[1] - b[1];
@@ -105,9 +116,11 @@ const SHOWS = {
   red: () => 'close to the person: the Sun is low, only red and orange light reaches their face, and the sky turns red; name: RED REACHES YOU',
 };
 const WHY = "the story of the colour of the sky has the engine's own full-screen scenes", PLACE = 'open_sky';
+// two outdoor scenes in a row share their foreground, which then stands still for both (#203, run 20261217-185439: 16 s of 14): every second shot is seen from lower down, whatever is beside it, so a shot made again alone still differs from the next
+const OUTDOORS = new Set(['look', 'colours', 'around', 'away', 'red']);
 // what shot i is now, from its lines as they are (a director note may have changed them)
 export function setScene(plan, i) {
-  const s = plan.shots[i], c = sceneOf(plan, i); s.scene = c; s.simple = { why: WHY };
+  const s = plan.shots[i], c = sceneOf(plan, i); if (i % 2 && OUTDOORS.has(c.id)) c.near = true; s.scene = c; s.simple = { why: WHY };
   s.idea = `${SIMPLE_IDEA}, READY-MADE, the whole frame is one picture: ${SHOWS[c.id](c)}${c.then ? `. Then: ${SHOWS[c.then.id](c.then)}` : ''}. The names are part of the picture. Nothing else is meant to be in it.`;
   return c;
 }
