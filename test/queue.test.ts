@@ -635,13 +635,18 @@ await test('D33: a job resumed after the review of cut 1 at 15 (the model said n
 
 await test('D33: a held-back patch applied just before the worker died is finished as the template round on resume, once', async () => {
   const varDir = newVar();
-  const fix =
-    '0-1 s: the frame is one flat blue colour with nothing drawn; draw the Sun in the centre.';
+  // music_fit fails in cuts 1 to 3; shot 1 must change in every review (simple after round 2); review 3 adds a sound patch
+  const SOUND: TemplatePatch = {
+    section: 'sound',
+    op: 'append',
+    text: 'Pick a calm track with a clear beat.',
+    reason: 'the music never fits',
+  };
   const flat = (patch: boolean): Step =>
     review(false, {
-      notes: { shots: { '1': fix } },
+      notes: { shots: { '1': '0.2 s: the Sun is missing; draw it in the centre.' } },
       severity: { 'shot 1': 'must_fix' },
-      ...(patch ? { template_patch: [LOOK_PATCH] } : {}),
+      ...(patch ? { template_patch: [SOUND] } : {}),
     });
   const id = await interrupted(
     varDir,
@@ -665,12 +670,12 @@ await test('D33: a held-back patch applied just before the worker died is finish
       made: null,
       harness_calls: s.harness_calls.filter((c) => !/^review-4/.test(c.step)),
     }),
-    { FAKE_ENGINE_FLAT_FRAMES: '1,2,3' },
+    { FAKE_ENGINE_SYNTH: '1,2,3' },
   );
   const history = path.join(varDir, 'templates', 'history', 'alpha');
   assert.deepEqual((await readdir(history)).sort(), ['1.json', '1.md']);
   const ran = await withFake([review(true)], (url) =>
-    drain(optionsFor(varDir, url, { FAKE_ENGINE_FLAT_FRAMES: '1,2,3' })),
+    drain(optionsFor(varDir, url, { FAKE_ENGINE_SYNTH: '1,2,3' })),
   );
   assert.deepEqual(ran, [id]);
   const run = await readRunRecord(varDir, id);

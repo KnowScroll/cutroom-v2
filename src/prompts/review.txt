@@ -10,7 +10,7 @@ The template's directions (its look, motion, shots and director sections, and th
 
 Captions (the spoken words shown at the bottom of the frame) are drawn by the engine, not by the shots or the template: never write a note or a patch about how captions look, fade or move.
 
-The gates are measured by code. A FAIL of a gate marked [block] stops the reel whatever you decide: put one fix for it in your notes, on the shot that causes it. Gates marked [info] are for your judgement and never need a fix. The rejections show where the build struggled; a step marked "shipped failing" is in this cut although it failed its check.
+The gates are measured by code. A FAIL of a gate marked [block] stops the reel whatever you decide: put one fix for it in your notes, on the shot that causes it, and name the gate in that note (for example "for the balance gate: move ..."). Gates marked [info] are for your judgement and never need a fix. The rejections show where the build struggled; a step marked "shipped failing" is in this cut although it failed its check.
 
 Production constraints: lines are spoken by a speech engine, so write numbers as words (for example "nineteen fifty"). Each strip shows separate vertical frames side by side; the video itself is vertical. You cannot add new assets.
 

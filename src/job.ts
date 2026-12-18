@@ -23,6 +23,7 @@ import {
   frameSetup,
   measureFrames,
   readShots,
+  type FrameGateName,
   type FrameSetup,
 } from './gates/frames.ts';
 import { researchOf } from './contract.ts';
@@ -40,6 +41,7 @@ import {
   intakeOf,
   isApproved,
   mustFixNotes,
+  noteText,
   PASS_SCORE,
   readJob,
   runDir,
@@ -61,6 +63,7 @@ import {
   type RunRecord,
   type TemplatePatch,
   type VoiceSwitch,
+  type Gate,
 } from './record.ts';
 import { checkReviewLines } from './linecheck.ts';
 import { pidAlive } from './proc.ts';
@@ -284,19 +287,39 @@ export function checkNotes(
  * every chart correction. A polish note stays in the review, its record and the report, and is listed here as not sent, so
  * no small or medium request rides along with a necessary repair.
  */
+/**
+ * D33: the words of what each frame gate measures. A polish note is a frame gate's repair only when it speaks of that
+ * (run 20261218-184711: a "brighten the line" note rode along as a balance repair).
+ */
+const GATE_WORDS: Record<FrameGateName, RegExp> = {
+  balance:
+    /\b(balance|cent(re|er|red|ered)|empty|space|lower|upper|half|left|right|move|shift|position|scale|span)\b/i,
+  flat: /\b(flat|plain|bare|empty|blank|nothing|detail|fill)\b/i,
+  blank: /\b(blank|empty|nothing|bare|plain)\b/i,
+  frame0: /\b(first frame|frame 0|opening|opens|empty|blank|nothing)\b/i,
+  same_view: /\b(same view|view|angle|camera|still|static|hold|change)\b/i,
+  static_band: /\b(static|still|band|frozen|motion|move|moving|animate)\b/i,
+  alive: /\b(alive|still|static|frozen|motion|move|moving|animate)\b/i,
+  black_area: /\b(black|dark)\b/i,
+};
+const speaksOf = (text: string, gate: FrameGateName): boolean =>
+  text.toLowerCase().includes(gate) ||
+  text.toLowerCase().includes(gate.replace('_', ' ')) ||
+  GATE_WORDS[gate].test(text);
+
 export function blockingNotes(
   review: Review,
   cut?: Pick<CutRecord, 'gates'>,
 ): { notes: ReviewNotes; ignored: string[]; gateRepair: string[] } {
   const must = new Set(mustFixNotes(review));
   // A frame gate measures the whole reel, so only the review's notes can repair it (addBlockingShots covers
-  // shipped_failing alone). When it fails and no blocking shot or asset note is left, the shot and asset notes the review
-  // wrote are its repair, whatever their severity: a FAIL must not lose its only fix to the filter.
+  // shipped_failing alone). When it fails and no blocking shot or asset note is left, the shot and asset notes that speak
+  // of what it measures are its repair, whatever their severity: a FAIL must not lose its only fix to the filter, and a
+  // cosmetic note does not ride along.
   const frameFails = (cut?.gates ?? [])
-    .filter(
-      (g) => g.mode === 'block' && !g.pass && (FRAME_GATES as readonly string[]).includes(g.name),
-    )
-    .map((g) => g.name);
+    .filter((g) => g.mode === 'block' && !g.pass)
+    .map((g) => g.name)
+    .filter((n): n is FrameGateName => (FRAME_GATES as readonly string[]).includes(n));
   const visualBlocking = [...must].some((k) => /^(shot|asset) /.test(k));
   const repair = frameFails.length > 0 && !visualBlocking;
   const ignored: string[] = [];
@@ -309,7 +332,11 @@ export function blockingNotes(
     const out: Record<string, T> = {};
     for (const [k, v] of Object.entries(from ?? {})) {
       if (must.has(`${kind} ${k}`)) out[k] = v;
-      else if (repair && (kind === 'shot' || kind === 'asset')) {
+      else if (
+        repair &&
+        (kind === 'shot' || kind === 'asset') &&
+        frameFails.some((g) => speaksOf(noteText(review.notes, `${kind} ${k}`), g))
+      ) {
         out[k] = v;
         gateRepair.push(`${kind} ${k}`);
       } else ignored.push(`${label} ${k}: polish, not sent (it does not block the cut)`);
@@ -329,6 +356,34 @@ export function blockingNotes(
       (k) => `${k}: sent as the repair of the blocking gate FAIL ${frameFails.join(', ')}`,
     ),
   };
+}
+
+/**
+ * D33: the blocking frame gates that failed with the very same measured value in this cut and in the cut a notes round
+ * made it from, although that round redrew something: notes cannot move them (run 20261218-184711: balance 0.44 / 0.39 in
+ * all 4 cuts while shots 2, 6, 3 were redrawn). Only a template patch could; otherwise the loop stops and says so.
+ */
+export function stuckGates(cut: CutRecord, previous: CutRecord | null): Gate[] {
+  if (previous === null) return [];
+  const redrew =
+    Object.keys(cut.notes_applied?.shots ?? {}).length +
+      Object.keys(cut.notes_applied?.assets ?? {}).length +
+      cut.simplified.length >
+    0;
+  if (!redrew) return [];
+  return cut.gates.filter(
+    (g) =>
+      g.mode === 'block' &&
+      !g.pass &&
+      (FRAME_GATES as readonly string[]).includes(g.name) &&
+      previous.gates.some(
+        (p) =>
+          p.name === g.name &&
+          p.mode === 'block' &&
+          !p.pass &&
+          JSON.stringify(p.value) === JSON.stringify(g.value),
+      ),
+  );
 }
 
 /** D33: the template sections whose patch can change what a gate measures; a gate missing here no patch can move. */
@@ -970,6 +1025,7 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
   // patches held back for a local fix: applied after all when the notes round turns out to have nothing to send
   let deferred: TemplatePatch[] = [];
   let deferredWhy = '';
+  const stuck = stuckGates(i.cut, i.previous);
   if (patches.length > 0) {
     const screened = screenPatches(patches, i);
     const recurring = recurringBlocker(i.cut, i.prior);
@@ -990,7 +1046,9 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
         : `${recurring.why}, which a patch of the ${section} section cannot change`;
     };
     const fit = screened.keep.filter((patch) => why(patch) === null);
-    const waits = localFix && recurring !== null && recurring.sections !== 'any';
+    // a gate the notes could not move takes a fitting patch now: no local fix can make this cut pass
+    const waits =
+      localFix && stuck.length === 0 && recurring !== null && recurring.sections !== 'any';
     await reject([
       ...screened.rejected,
       ...screened.keep.flatMap((patch) => {
@@ -1018,6 +1076,12 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
     };
   }
 
+  if (stuck.length > 0) {
+    const what = stuck.map((g) => `${g.name} ${JSON.stringify(g.value)}`).join(', ');
+    return {
+      none: `the blocking gate ${what} measured the same after the notes round that made this cut, so notes cannot move it and no patch that could applies (for the template's gate calibration, D23, D24)`,
+    };
+  }
   if (blocking.gateRepair.length > 0) {
     await i.event('round', 'notes.gate_repair', { round: i.n, notes: blocking.gateRepair });
   }
