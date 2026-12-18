@@ -5,7 +5,10 @@ import { SIMPLE_IDEA } from './simple.mjs';
 
 const J = v => JSON.stringify(v), tokens = t => String(t || '').split(/\s+/).filter(Boolean);
 // the first shot asks for the colour of the sky itself (not of the sea under it, or of a bird in it), and the lines explain it by light thrown about in the air
-const ASKS = /\b(?:sk(?:y|ies)|sunsets?)\b/i, COLOUR = /\b(?:blue|red|orange|colou?rs?)\b/i, OTHER = /\b(?:seas?|oceans?|lakes?|rivers?|water|ice|glaciers?|eyes?|iris|feathers?|birds?|butterfl(?:y|ies)|flowers?|planes?|paint\w*|photos?|cameras?|flags?|clouds?|horizon|rainbows?|violet|purple|indigo|green|yellow|pink|white|grey|gray|black|dark|flash\w*|halo|twilight|blue hour|(?:after|before|without) (?:the |a )?sun(?:set|rise|down)?|under (?:a|the|your|our))\b/i;
+const ASKS = /\b(?:sk(?:y|ies)|sunsets?)\b/i, COLOUR = /\b(?:blue|red|orange|colou?rs?)\b/i, OTHER = /\b(?:seas?|oceans?|lakes?|rivers?|water|ice|glaciers?|eyes?|iris|feathers?|birds?|butterfl(?:y|ies)|flowers?|planes?|paint\w*|photos?|cameras?|flags?|clouds?|rainbows?|violet|purple|indigo|green|yellow|pink|white|grey|gray|black|dark|flash\w*|halo|twilight|blue hour|(?:after|before|without) (?:the |a )?sun(?:set|rise|down)?|under (?:a|the|your|our))\b/i;
+// the horizon only where the hook's own picture turns to the sunset there, which the scene shows; never a pale or bright horizon by day, which it does not (#207, run 20261218-144831:
+// "Why does the sky turn red when you watch the sun set? Look at the color change near the horizon.")
+const HORIZON = /\bhorizon\b/i, PALE = /\b(?:pale\w*|light(?:er|est)?|bright\w*|faint\w*|haz\w*|glow\w*|white\w*|wash\w*)\b/i;
 // told by something no scene shows
 const UNDRAWN = /\b(?:ozone|droplets?|volcan\w*|dust storms?)\b/i;
 const THROWN = /\b(?:scatter\w*|bounc\w*|deflect\w*|(?:sen[dt]s?|thr(?:ow[ns]?|ew)|spreads?|knock(?:s|ed)?)\b[^.?!]*\b(?:away|aside|around|directions?|ways|everywhere)|in (?:all|every|many|different|new) (?:\w+ )?directions?)\b/i;
@@ -16,6 +19,7 @@ export function notSkyStory(plan) {
   if (off) return off.word ? `it names "${off.word}"` : `the lines never say ${off.needs}`;
   if (!ASKS.test(first) || !COLOUR.test(first)) return 'the first shot does not ask for the colour of the sky';
   const other = first.match(OTHER); if (other) return `the first shot names "${other[0]}"`;
+  if (HORIZON.test(first) && (PALE.test(first) || !(c => c.dusk || c.turn)(look(plan, 0)))) return 'the first shot names "horizon"'; // only when its picture shows the sunset
   const un = all.match(UNDRAWN); if (un) return `it names "${un[0]}", which no scene shows`;
   const miss = NEEDS.find(([, re]) => !re.test(all)); if (miss) return `the lines never say ${miss[0]}`;
   if ((plan.shots || []).some(s => s.chart)) return 'a shot has a chart';
