@@ -236,6 +236,8 @@ await test('other stories are not taken: the sea, an eye, Mars, a space story, o
     'Why is the sky blue overhead but paler near the horizon?',
     'Why is the sky blue but pale near the horizon at sunset?',
     'Why is the horizon orange when the sky is blue?',
+    'Why does the sky change colour when the Sun touches the horizon?',
+    'Why is the sky blue at noon but red when the Sun sits on the horizon?',
   ])
     assert.match(not([[hook], ...STORY_B.slice(1)]), /the first shot names/, hook);
   // the horizon where the hook asks about the sunset there (#207, run 20261218-144831)
