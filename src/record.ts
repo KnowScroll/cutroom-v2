@@ -270,6 +270,8 @@ export const FixRound = z.object({
   notes_file: z.string().nullable(),
   /** Review notes not passed on: on a shot or asset the work plan.json lacks, or skipped by a template round. */
   ignored_notes: z.array(z.string()),
+  /** D33: polish shot and asset notes sent because they are the only repair of a blocking frame gate FAIL. */
+  gate_repair: z.array(z.string()).default([]),
   /** `shot <n>` / `asset <id>` made simple by code this round: a must-fix note in two reviews running (D31). */
   simplified: z.array(z.string()).default([]),
   /** The applied patch's history entry and the checkpoints it deleted (template round). */
@@ -591,7 +593,10 @@ export function scoreSum(cut: CutRecord): number | null {
 
 /** A score sum as the report shows it: the raw value, never rounded up to look like a pass. */
 export function scoreText(sum: number | null): string {
-  return sum === null ? '-' : `${String(Math.round(sum * 100) / 100)}/${String(MAX_SCORE)}`;
+  // floor, so 14.995 shows as 14.99 and never as a pass; the slack keeps a binary 14.999999999 that passes at 15
+  return sum === null
+    ? '-'
+    : `${String(Math.floor((sum + SUM_SLACK) * 100) / 100)}/${String(MAX_SCORE)}`;
 }
 
 /** The one approval decision every consumer uses (job loop, selection, report, re-review, result, CLI). */
@@ -663,6 +668,15 @@ export function isApproved(cut: CutRecord): boolean {
   return decide(cut).approved;
 }
 
+/**
+ * A finished run's verdict as read again (the service's status and result): approved only when it was approved when made
+ * and its selected cut still passes the current rule, so a run refused when made stays refused (D30, D33).
+ */
+export function runApproved(run: RunRecord): boolean {
+  const cut = run.cuts.find((c) => c.n === run.selected?.cut);
+  return run.approved && cut !== undefined && isApproved(cut);
+}
+
 function engineUsd(cut: CutRecord): number {
   return Object.values(cut.engine_cost).reduce((a, p) => a + p.usd, 0);
 }
@@ -720,6 +734,7 @@ function roundLine(r: FixRound): string {
   }
   if (r.simplified.length > 0) parts.push(`made simple: ${r.simplified.join(', ')}`);
   if (r.ignored_notes.length > 0) parts.push(`notes not passed on: ${r.ignored_notes.join(', ')}`);
+  if (r.gate_repair.length > 0) parts.push(`gate repair: ${r.gate_repair.join(', ')}`);
   if (r.voice !== null) parts.push(`voice ${r.voice.from} -> ${r.voice.to}`);
   return parts.join('; ');
 }

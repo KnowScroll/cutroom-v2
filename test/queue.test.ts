@@ -608,3 +608,27 @@ await test('a busy engine lock makes the job wait, not fail, and it finishes whe
   assert.equal(waits.length, 1);
   assert.deepEqual(waits[0]?.data, { cut: 1, holder_pid: holder.pid });
 });
+
+await test('D33: a job resumed after the review of cut 1 at 15 (the model said no, a polish note) finishes approved with no new call or cut', async () => {
+  const varDir = newVar();
+  const fifteen = review(false, {
+    scores: { hook: 2, clarity: 3, visual: 2, pacing: 3, audio: 2, fit: 3 },
+    notes: { shots: { '2': 'The tag slightly overlaps the circle.' } },
+    severity: { 'shot 2': 'polish' },
+  });
+  const id = await interrupted(varDir, [intake, fifteen], insideRound);
+  const fake = await startFakeMiniMax([]);
+  try {
+    assert.deepEqual(await drain(optionsFor(varDir, fake.url)), [id]);
+    assert.equal(fake.requests.length, 0, 'no second review, no score request');
+  } finally {
+    await fake.close();
+  }
+  const run = await readRunRecord(varDir, id);
+  assert.equal(run.approved, true);
+  assert.equal(run.cuts.length, 1);
+  assert.deepEqual(run.rounds, []);
+  assert.match(run.loop_end, /^cut 1 approved \(score 15\/30 passes 15; no blocker\)/);
+  assert.equal(countOf(await invocations(varDir, id), 1), 1, 'cut 1 is not made again');
+  assert.equal((await invocations(varDir, id)).length, 1);
+});

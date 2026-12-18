@@ -9,7 +9,7 @@ import { readLoop } from './loop.ts';
 import { MaxSeconds, RequestId, SuppliedFacts, storedResearch, orderProblems } from './contract.ts';
 import { enqueue, enqueueOnce, jobIdForRequest } from './queue.ts';
 import { buildResult } from './result.ts';
-import { readJob, readRunRecord, runDir, type CutRecord, type Job } from './record.ts';
+import { readJob, readRunRecord, runApproved, runDir, type CutRecord, type Job } from './record.ts';
 
 // design §8: the HTTP API. node:http, no framework.
 
@@ -157,7 +157,7 @@ async function status(res: ServerResponse, o: ServerOptions, job: Job): Promise<
     try {
       const run = await readRunRecord(o.varDir, id);
       report = {
-        approved: run.approved,
+        approved: runApproved(run),
         selected: run.selected,
         loop_end: run.loop_end,
         totals: run.totals,

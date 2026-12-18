@@ -717,10 +717,23 @@ await test('a chart note, or a fact error that is not about a chart, in a notes 
 });
 
 await test('a template round deletes the invalidated checkpoints and passes no notes', async () => {
-  // round 1 notes, round 2 a template patch (dropping round 1's changes) for the music_fit FAIL that came back, cut 3 approved
+  // round 1 notes; the frame gates fail again in cut 2, whose review has only a polish note and a look patch: round 2 is a
+  // template round (dropping round 1's changes); cut 3 approved
   const { run, varDir, dir } = await job(
-    [intake, answer({ notes: NOTES }), answer({ notes: NOTES, patch: [LOOK_PATCH] }), review(true)],
-    { FAKE_ENGINE_SYNTH: '1,2' },
+    [
+      intake,
+      answer({ notes: NOTES }),
+      reply({
+        approve: false,
+        summary: 'Still one flat colour.',
+        scores: SCORES,
+        notes: NOTES,
+        severity: { 'shot 2': 'polish' },
+        template_patch: [LOOK_PATCH],
+      }),
+      review(true),
+    ],
+    { FAKE_ENGINE_FLAT_FRAMES: '1,2' },
   );
   assert.equal(run.status, 'done');
   assert.deepEqual(
@@ -793,10 +806,24 @@ await test('a template round deletes the invalidated checkpoints and passes no n
 });
 
 await test('an invalid patch is logged and the round uses the notes alone', async () => {
+  // the frame gates fail in cuts 1 and 2, so cut 2's patch is for a blocker that came back; it is checked and refused,
+  // and its polish note goes out as the gates' repair (D33)
   const bad: TemplatePatch = { ...LOOK_PATCH, text: 'Draw the Sun twice as large.' };
   const { run, varDir, dir } = await job(
-    [intake, answer(), answer({ patch: [bad] }), review(true)],
-    { FAKE_ENGINE_SYNTH: '1,2' },
+    [
+      intake,
+      answer(),
+      reply({
+        approve: false,
+        summary: 'Still one flat colour.',
+        scores: SCORES,
+        notes: NOTES,
+        severity: { 'shot 2': 'polish' },
+        template_patch: [bad],
+      }),
+      review(true),
+    ],
+    { FAKE_ENGINE_FLAT_FRAMES: '1,2' },
   );
   const r = run.rounds[1];
   assert.ok(r);
@@ -804,6 +831,8 @@ await test('an invalid patch is logged and the round uses the notes alone', asyn
   assert.equal(r.patch, null);
   assert.equal(r.rejected_patches.length, 1);
   assert.match(r.rejected_patches[0]?.reason ?? '', /content words of the request/);
+  assert.equal(r.gate_repair.length, 1);
+  assert.match(r.gate_repair[0] ?? '', /^shot 2: sent as the repair of the blocking gate FAIL /);
   const argv = (await invocations(dir))[2]?.argv ?? [];
   assert.equal(argOf(argv, '--apply-notes'), path.join(dir, 'notes-3.json'));
   const working = path.join(varDir, 'templates');
@@ -827,17 +856,17 @@ await test('an invalid patch and no notes is no valid fix: the loop stops', asyn
 });
 
 await test('a patch whose next cut is not better is reverted when the job ends; its later cuts keep it', async () => {
-  // music_fit (block) fails in cuts 1 to 3. Cut 2 (sum 24) asks for a look patch for it; cut 3, made with it, scores 20;
-  // a notes round makes cut 4 from cut 3's checkpoints, which were built with the patch
+  // the frame gates fail in cuts 1 to 3. Cut 2 (sum 24, no note) asks for a look patch for them; cut 3, made with it,
+  // scores 20; a notes round makes cut 4 from cut 3's checkpoints, which were built with the patch
   const { run, varDir, dir } = await job(
     [
       intake,
       answer(),
-      answer({ scores: sum(24), patch: [LOOK_PATCH] }),
+      answer({ scores: sum(24), notes: {}, patch: [LOOK_PATCH] }),
       answer({ scores: sum(20) }),
       review(true),
     ],
-    { FAKE_ENGINE_SYNTH: '1,2,3' },
+    { FAKE_ENGINE_FLAT_FRAMES: '1,2,3' },
   );
   assert.equal(run.cuts.length, 4);
   const r = run.rounds[1];
@@ -1250,7 +1279,10 @@ await test('a voice_pitch FAIL with no untried model and no other fix stops the 
   assert.equal(run.cuts.length, 1);
   assert.deepEqual(run.rounds, []);
   assert.equal(run.approved, false);
-  assert.match(run.loop_end, /no valid fix after cut 1 \(no patch, no notes\)/);
+  assert.match(
+    run.loop_end,
+    /no valid fix after cut 1 \(no patch, no notes, no repair for the blocking gate FAIL voice_pitch\)/,
+  );
 });
 
 await test('a voice_pitch FAIL with no other fix still makes a voice round', async () => {
@@ -1950,6 +1982,123 @@ await test('D33: a 30 with a blocking gate FAIL is not approved; a template patc
   );
   assert.equal(run.approved, false);
   assert.equal(run.cuts.length, 1, 'no notes and a patch for a blocker that did not come back');
-  assert.match(run.loop_end, /no valid fix after cut 1 \(1 patch\(es\) rejected, no notes\)/);
+  assert.match(
+    run.loop_end,
+    /no valid fix after cut 1 \(1 patch\(es\) rejected, no notes, no repair for the blocking gate FAIL music_fit\)/,
+  );
   assert.match(run.selected?.why ?? '', /score 30\/30 passes 15; blocking gate FAIL: music_fit/);
+});
+
+const FLAT_FIX =
+  '0-1 s: the frame is one flat blue colour with nothing drawn; draw the Sun in the centre.';
+
+await test('D33: a blocking frame gate FAIL keeps its only repair: a polish note, or a must-fix note the check called small, is sent for it', async () => {
+  for (const [label, severity, check] of [
+    ['polish', 'polish', undefined],
+    [
+      'softened',
+      'must_fix',
+      checked([
+        { key: 'shot 1', verdict: 'small', frames_show: 'flat blue, the line still says it' },
+      ]),
+    ],
+  ] as const) {
+    const { run, dir } = await job(
+      [intake, graded(sum(23), { shots: { '1': FLAT_FIX } }, { 'shot 1': severity }), review(true)],
+      { FAKE_ENGINE_FLAT_FRAMES: '1' },
+      'heygen,minimax',
+      check === undefined ? {} : { noteCheck: check },
+    );
+    const notes = JSON.parse(await readFile(path.join(dir, 'notes-2.json'), 'utf8')) as {
+      shots: Record<string, string>;
+    };
+    assert.equal(notes.shots['1'], FLAT_FIX, label);
+    assert.match(
+      run.rounds[0]?.gate_repair[0] ?? '',
+      /^shot 1: sent as the repair of the blocking gate FAIL .*flat/,
+      label,
+    );
+    assert.equal(run.cuts.length, 2, label);
+    assert.equal(run.approved, true, label);
+  }
+});
+
+await test('D33: a blocking gate FAIL with no note to repair it stops and names the gate', async () => {
+  const { run } = await job([intake, graded(sum(23), {}, {})], { FAKE_ENGINE_FLAT_FRAMES: '1' });
+  assert.equal(run.cuts.length, 1);
+  assert.match(
+    run.loop_end,
+    /no valid fix after cut 1 \(no patch, no notes, no repair for the blocking gate FAIL .*flat/,
+  );
+});
+
+await test('D33: a gate that failed twice gets a patch only of a section that can change it, and only when no blocking note waits', async () => {
+  const SOUND_PATCH: TemplatePatch = {
+    section: 'sound',
+    op: 'append',
+    text: 'Pick a calm track with a clear beat.',
+    reason: 'the music never fits',
+  };
+  // music_fit fails in cuts 1 and 2: a look patch cannot change it; a sound patch can (sent alone: §5.3 keeps a writer
+  // patch out of a round with a look patch)
+  const MISSING = '0.4 s: the answer board is missing; draw the board with "109".';
+  const look = await job(
+    [
+      intake,
+      graded(sum(23), { shots: { '2': MISSING } }, { 'shot 2': 'must_fix' }),
+      graded(sum(23), {}, {}, { template_patch: [LOOK_PATCH] }),
+    ],
+    { FAKE_ENGINE_SYNTH: '1,2' },
+  );
+  assert.equal(look.run.cuts.length, 2);
+  assert.match(
+    look.run.loop_end,
+    /no valid fix after cut 2 \(1 patch\(es\) rejected, no notes, no repair for the blocking gate FAIL music_fit\)/,
+  );
+  const lookRound = await readEvents(look.varDir, look.run.id);
+  assert.ok(
+    lookRound.some(
+      (e) =>
+        e.event === 'patch.rejected' &&
+        /music_fit failed in cut 1 too, which a patch of the look section cannot change/.test(
+          JSON.stringify(e.data),
+        ),
+    ),
+  );
+  const sound = await job(
+    [
+      intake,
+      graded(sum(23), { shots: { '2': MISSING } }, { 'shot 2': 'must_fix' }),
+      graded(sum(23), {}, {}, { template_patch: [SOUND_PATCH] }),
+      review(true),
+    ],
+    { FAKE_ENGINE_SYNTH: '1,2' },
+  );
+  assert.equal(sound.run.rounds[1]?.kind, 'template');
+  assert.deepEqual(sound.run.cuts[2]?.patch_applied, [SOUND_PATCH]);
+  // the same patch while a must-fix note waits: the notes go first, and the patch waits
+  const waits = await job(
+    [
+      intake,
+      graded(
+        sum(23),
+        { shots: { '2': '0.4 s: the answer board is missing; draw the board with "109".' } },
+        { 'shot 2': 'must_fix' },
+      ),
+      graded(
+        sum(23),
+        { shots: { '1': '0.2 s: the Sun is missing; draw it.' } },
+        { 'shot 1': 'must_fix' },
+        { template_patch: [SOUND_PATCH] },
+      ),
+      review(true),
+    ],
+    { FAKE_ENGINE_SYNTH: '1,2' },
+  );
+  assert.equal(waits.run.rounds[1]?.kind, 'notes');
+  assert.match(
+    waits.run.rounds[1].rejected_patches[0]?.reason ?? '',
+    /this round has a local fix to send first/,
+  );
+  assert.deepEqual(Object.keys((await notesOf(waits.dir, 3)).shots ?? {}), ['1']);
 });

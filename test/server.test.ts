@@ -588,6 +588,10 @@ await test('D33: the result applies 15 of 30 to a recorded run: approved when it
     let out = false;
     await withApi(varDir, async (base) => {
       out = ReelResult.parse(await (await get(base, `/reels/${id}/result`)).json()).approved;
+      const status = (await (await get(base, `/reels/${id}`)).json()) as {
+        report: { approved: boolean } | null;
+      }; // our own JSON
+      assert.equal(status.report?.approved, out, 'the status and the result agree');
     });
     return out;
   };

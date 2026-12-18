@@ -18,6 +18,7 @@ import {
 } from './engine.ts';
 import { basicGates, shippedFailing } from './gates/basic.ts';
 import {
+  FRAME_GATES,
   frameGates,
   frameSetup,
   measureFrames,
@@ -283,9 +284,23 @@ export function checkNotes(
  * every chart correction. A polish note stays in the review, its record and the report, and is listed here as not sent, so
  * no small or medium request rides along with a necessary repair.
  */
-export function blockingNotes(review: Review): { notes: ReviewNotes; ignored: string[] } {
+export function blockingNotes(
+  review: Review,
+  cut?: Pick<CutRecord, 'gates'>,
+): { notes: ReviewNotes; ignored: string[]; gateRepair: string[] } {
   const must = new Set(mustFixNotes(review));
+  // A frame gate measures the whole reel, so only the review's notes can repair it (addBlockingShots covers
+  // shipped_failing alone). When it fails and no blocking shot or asset note is left, the shot and asset notes the review
+  // wrote are its repair, whatever their severity: a FAIL must not lose its only fix to the filter.
+  const frameFails = (cut?.gates ?? [])
+    .filter(
+      (g) => g.mode === 'block' && !g.pass && (FRAME_GATES as readonly string[]).includes(g.name),
+    )
+    .map((g) => g.name);
+  const visualBlocking = [...must].some((k) => /^(shot|asset) /.test(k));
+  const repair = frameFails.length > 0 && !visualBlocking;
   const ignored: string[] = [];
+  const gateRepair: string[] = [];
   const pick = <T>(
     kind: string,
     label: string,
@@ -294,7 +309,10 @@ export function blockingNotes(review: Review): { notes: ReviewNotes; ignored: st
     const out: Record<string, T> = {};
     for (const [k, v] of Object.entries(from ?? {})) {
       if (must.has(`${kind} ${k}`)) out[k] = v;
-      else ignored.push(`${label} ${k}: polish, not sent (it does not block the cut)`);
+      else if (repair && (kind === 'shot' || kind === 'asset')) {
+        out[k] = v;
+        gateRepair.push(`${kind} ${k}`);
+      } else ignored.push(`${label} ${k}: polish, not sent (it does not block the cut)`);
     }
     return out;
   };
@@ -307,30 +325,47 @@ export function blockingNotes(review: Review): { notes: ReviewNotes; ignored: st
       ...(notes.charts === undefined ? {} : { charts: notes.charts }),
     },
     ignored,
+    gateRepair: gateRepair.map(
+      (k) => `${k}: sent as the repair of the blocking gate FAIL ${frameFails.join(', ')}`,
+    ),
   };
+}
+
+/** D33: the template sections whose patch can change what a gate measures; a gate missing here no patch can move. */
+const PATCH_SECTIONS: Record<string, readonly string[]> = {
+  music_fit: ['sound'],
+  voice_over_music: ['sound'],
+  length: ['story', 'plan'],
+  ...Object.fromEntries(
+    FRAME_GATES.map((g) => [g, ['plan', 'look', 'motion', 'assets', 'shots']] as const),
+  ),
+};
+
+export interface Recurring {
+  why: string;
+  /** The sections a patch may change to address it; 'any' for the kit (#201: only a template round draws it again). */
+  sections: readonly string[] | 'any';
 }
 
 /**
  * D33: a template patch is never a fix on its own. It is applied only for a blocker that comes back whatever the notes do:
  * a kit that ships failing (no notes round draws the kit again, #201), or a blocking gate that failed in the cut before
- * too. A shot or asset that fails again is D31's (made simple), a voice_pitch FAIL the voice switch's. Null: none.
+ * too and that a patch of some section can move (PATCH_SECTIONS). A shot or asset that fails again is D31's (made
+ * simple), a voice_pitch FAIL the voice switch's. Null: none.
  */
-export function recurringBlocker(cut: CutRecord, prior: CutRecord | null): string | null {
+export function recurringBlocker(cut: CutRecord, prior: CutRecord | null): Recurring | null {
   const kit = cut.shipped_failing.find((f) => f.step === 'kit');
-  if (kit !== undefined) return 'the kit ships failing';
+  if (kit !== undefined) return { why: 'the kit ships failing', sections: 'any' };
   if (prior === null || prior.review === null) return null;
   const failing = (c: CutRecord): string[] =>
-    c.gates
-      .filter(
-        (g) =>
-          g.mode === 'block' && !g.pass && g.name !== 'shipped_failing' && g.name !== 'voice_pitch',
-      )
-      .map((g) => g.name);
+    c.gates.filter((g) => g.mode === 'block' && !g.pass).map((g) => g.name);
   const before = failing(prior);
-  const again = failing(cut).filter((n) => before.includes(n));
-  return again.length > 0
-    ? `the blocking gate ${again.join(', ')} failed in cut ${String(prior.n)} too`
-    : null;
+  const again = failing(cut).filter((n) => before.includes(n) && PATCH_SECTIONS[n] !== undefined);
+  if (again.length === 0) return null;
+  return {
+    why: `the blocking gate ${again.join(', ')} failed in cut ${String(prior.n)} too`,
+    sections: [...new Set(again.flatMap((n) => PATCH_SECTIONS[n] ?? []))],
+  };
 }
 
 const STOP = new Set(
@@ -727,6 +762,7 @@ function newRound(i: RoundInput): FixRound {
     intake: null,
     notes_file: null,
     ignored_notes: [],
+    gate_repair: [],
     simplified: [],
     patch: null,
     rejected_patches: [],
@@ -891,18 +927,34 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
   const record = newRound(i);
   await forgetCharts(i);
   const patches = i.review.template_patch ?? [];
+  // D33: filter to the blockers before any paid step (the line check, the engine); the full review stays in the record
+  const blocking = blockingNotes(i.review, i.cut);
   if (patches.length > 0) {
     const screened = screenPatches(patches, i);
     const recurring = recurringBlocker(i.cut, i.prior);
-    const local =
-      recurring === null
-        ? screened.keep.map((patch) => ({
-            patch,
-            reason:
-              'a template patch is applied only for a blocker that came back (a kit that ships failing, or a blocking gate that failed in the cut before too); this one gets a local fix',
-          }))
-        : [];
-    const keep = recurring === null ? [] : screened.keep;
+    // the simplest local fix first: while this round has a blocking note, fact error or failing shot to send, a patch
+    // waits. Polish notes sent only as a frame gate's repair do not count: once that gate is back, the patch is the next step
+    const localFix =
+      noteCount(blockingNotes(i.review).notes) > 0 ||
+      (i.review.fact_errors ?? []).length > 0 ||
+      addBlockingShots({}, i.cut, await readWorkPlan(i.workDir)).added.length > 0;
+    const why = (patch: TemplatePatch): string | null => {
+      if (recurring === null) {
+        return 'a template patch is applied only for a blocker that came back (a kit that ships failing, or a blocking gate that failed in the cut before too); this one gets a local fix';
+      }
+      if (recurring.sections === 'any') return null;
+      if (localFix) {
+        return `${recurring.why}, but this round has a local fix to send first`;
+      }
+      return recurring.sections.includes(patch.section)
+        ? null
+        : `${recurring.why}, which a patch of the ${patch.section} section cannot change`;
+    };
+    const local = screened.keep.flatMap((patch) => {
+      const reason = why(patch);
+      return reason === null ? [] : [{ patch, reason }];
+    });
+    const keep = screened.keep.filter((patch) => why(patch) === null);
     const res: PatchResult =
       keep.length > 0
         ? await appliedOrApply(i, keep)
@@ -956,8 +1008,9 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
     };
   }
 
-  // D33: filter to the blockers before any paid step (the line check, the engine); the full review stays in the record
-  const blocking = blockingNotes(i.review);
+  if (blocking.gateRepair.length > 0) {
+    await i.event('round', 'notes.gate_repair', { round: i.n, notes: blocking.gateRepair });
+  }
   const checked = checkNotes(blocking.notes, await readWorkPlan(i.workDir));
   // D26: lines the review wrote are fact-checked like the writer's own before they are applied
   const lineChecked = await checkReviewLines({
@@ -1005,6 +1058,7 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
     await i.event('round', 'notes.simplified', { round: i.n, ...repeated.simplify });
   }
   record.ignored_notes = [...blocking.ignored, ...checked.ignored];
+  record.gate_repair = blocking.gateRepair;
   if (blocking.ignored.length > 0) {
     await i.event('round', 'notes.polish_not_sent', { round: i.n, notes: blocking.ignored });
   }
@@ -1048,6 +1102,9 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
       : ['the review calls the template wrong, which no note can change']),
   ];
   const d = decide(i.cut);
+  const unrepaired = i.cut.gates.filter((g) => g.mode === 'block' && !g.pass).map((g) => g.name);
+  if (unrepaired.length > 0)
+    why.push(`no repair for the blocking gate FAIL ${unrepaired.join(', ')}`);
   // D33: below 15 with nothing to repair, no cut is bought for the score alone
   const low = d.scorePasses
     ? ''

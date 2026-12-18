@@ -12,6 +12,7 @@ import {
   Gate,
   isApproved,
   mustFixNotes,
+  scoreText,
   renderReport,
   Review,
   RunRecord,
@@ -447,6 +448,8 @@ await test('D33: the raw sum decides: 15 passes, 14 and 14.99 do not, fractions 
   assert.equal(d.score !== null && Math.abs(d.score - 14.99) < 1e-9, true);
   assert.match(d.why, /^score 14\.99\/30 is below 15; no blocker$/);
   assert.equal(isApproved(cutOf(null, clean)), false, 'an unreviewed cut never passes');
+  assert.equal(scoreText(14.995), '14.99/30', 'a failing sum never shows as 15');
+  assert.equal(scoreText(2.1 + 2.9 + 2.5 + 2.5 + 2.5 + 2.5), '15/30');
 });
 
 await test('D33: a 30 with any one blocker is not approved: a fact error, a wrong template, a blocking gate FAIL, a confirmed missing answer', async () => {
