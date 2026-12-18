@@ -53,7 +53,7 @@ function ground(dusk, t) {
 }
 const CROWN = path('M0 -260 C60 -262 88 -214 72 -178 C104 -140 70 -84 0 -86 C-70 -84 -104 -140 -72 -178 C-88 -214 -60 -262 0 -260 Z');
 function tree(x, y, s, dusk, t) {
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); shape(path('M-13 0 L-9 -90 L9 -90 L13 0 Z'), mix('#9a6238', '#4c3a4a', dusk), LINE / s); ctx.rotate(0.012 * Math.sin(t * 1.1)); shape(CROWN, mix('#43a35b', '#3d5560', dusk), LINE / s);
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); shape(path('M-13 0 L-9 -90 L9 -90 L13 0 Z'), mix('#9a6238', '#5e4858', dusk), LINE / s); ctx.rotate(0.012 * Math.sin(t * 1.1)); shape(CROWN, mix('#43a35b', '#4f6a6e', dusk), LINE / s);
   inside(CROWN, () => { ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fill(circle(-26, -206, 48)); }); ctx.restore();
 }
 // a person from the side who looks up at the sky; (x, y) the feet, f: 1 looks right, -1 left. The eye is at eyeOf
@@ -85,11 +85,11 @@ function air(x, y, r, turn, t = 0) {
   for (const k of [-1, 1]) { const p = circle(k * r * 0.68, 0, r); ctx.fillStyle = '#f4f7ff'; ctx.fill(p); inside(p, () => { ctx.fillStyle = '#c5d3f2'; ctx.fill(circle(k * r * 0.68 + r * 0.1, r * 0.95, r * 0.95)); }); ctx.lineWidth = LINE; ctx.strokeStyle = INK; ctx.stroke(p); ctx.fillStyle = '#ffffff'; ctx.fill(circle(k * r * 0.68 - r * 0.35, -r * 0.38, r * 0.16)); }
   ctx.restore();
 }
-// the name of a thing on a pill; to: the point on the thing its line ends at
+// the name of a thing on a pill; to: the point on the thing its line ends at. It grows in solid: a half-transparent name reads as pale (#205, run 20261218-092740)
 function name(x, y, text, k, { bg = PAPER, fg = INK, size = 50, to } = {}) {
-  if (!(k > 0)) return; ctx.save(); ctx.globalAlpha = k; ctx.font = `900 ${size}px Nunito`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const w = ctx.measureText(text).width + size * 1.1, hh = size * 1.65;
+  if (!(k > 0)) return; ctx.save(); ctx.font = `900 ${size}px Nunito`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const w = ctx.measureText(text).width + size * 1.1, hh = size * 1.65;
   if (to) { ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(...to); ctx.stroke(); ctx.fillStyle = INK; ctx.fill(circle(...to, 11)); }
-  const p = new Path2D(); p.roundRect(x - w / 2, y - hh / 2, w, hh, hh * 0.32); shape(p, bg); ctx.fillStyle = fg; ctx.fillText(text, x, y + size * 0.05); ctx.restore();
+  const g = 0.6 + 0.4 * Math.min(1, k); ctx.translate(x, y); ctx.scale(g, g); ctx.translate(-x, -y); const p = new Path2D(); p.roundRect(x - w / 2, y - hh / 2, w, hh, hh * 0.32); shape(p, bg); ctx.fillStyle = fg; ctx.fillText(text, x, y + size * 0.05); ctx.restore();
 }
 const onBlue = { bg: BLUE, fg: '#ffffff' }, onRed = { bg: RED, fg: '#ffffff' }, onOrange = { bg: ORANGE };
 const toward = (p, a, r) => [p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r];

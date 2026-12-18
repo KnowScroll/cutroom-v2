@@ -951,10 +951,10 @@ async function applyNotes(plan, stage, notes, dir) {
     const errs = lineNoteErrors(plan.shots, +k - 1, nl, plan.story?.facts || null, Math.min(Math.floor((seconds - padOf(plan.shots)) * wpsOf(plan)), wordCap(seconds, checks())), brief), hard = errs.filter(e => !e.soft);
     if (hard.length) { log(`director lines for shot ${k} rejected: ${hard.join('; ')}; the old lines are kept`); continue; }
     if (errs.length) log(`director lines for shot ${k} taken with craft problems: ${errs.join('; ')}`);
-    s.lines = nl; relined.add(+k);
+    s.lines = nl; relined.add(+k); delete s.point; // the point was written for the old lines; kept, it briefs the redraw and the review on what is no longer said (#205, run 20261218-092740: a kettle)
   }
   await voiceAll(plan);
-  const saved = JSON.parse(ckLoad('plan.json')); saved.shots.forEach((s, i) => { s.lines = plan.shots[i].lines.map(({ _clip, ...l }) => l); }); ckSave('plan.json', saved); // only the lines change in the plan checkpoint; code lives in kit.js, asset_*.js and shot_*.js
+  const saved = JSON.parse(ckLoad('plan.json')); saved.shots.forEach((s, i) => { s.lines = plan.shots[i].lines.map(({ _clip, ...l }) => l); if (relined.has(i + 1)) delete s.point; }); ckSave('plan.json', saved); // only the lines change in the plan checkpoint; code lives in kit.js, asset_*.js and shot_*.js
   notes.shots = notes.shots || {};
   const charted = EXPLAIN('charts') ? await applyChartNotes(plan, notes) : {};
   // a shot whose lines changed keeps its code while that code still passes against them (makeShot recheck); when it fails (a cue
