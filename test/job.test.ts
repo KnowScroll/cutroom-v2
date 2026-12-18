@@ -2225,3 +2225,24 @@ await test('D33: a frame gate is not called stuck after a round that redrew only
   assert.match((await notesOf(dir, 3)).shots?.['2'] ?? '', /for the balance and flat gates/);
   assert.equal(run.approved, true);
 });
+
+await test('D33: words code adds to a sent note ("still fails a blocking check") do not make a frame gate stuck', async () => {
+  // round 1 sends only code's shipped_failing note for shot 2; review 2 writes the first note aimed at the alive gate
+  const { run, dir } = await job(
+    [
+      intake,
+      graded(sum(23), {}, {}),
+      graded(
+        sum(23),
+        { shots: { '1': 'for the alive gate: the Sun never moves; animate it.' } },
+        { 'shot 1': 'must_fix' },
+      ),
+      review(true),
+    ],
+    { FAKE_ENGINE_FLAT_FRAMES: '1,2', FAKE_ENGINE_FAILING_SHOT: '1' },
+  );
+  assert.match((await notesOf(dir, 2)).shots?.['2'] ?? '', /still fails a blocking check/);
+  assert.equal(run.cuts.length, 3);
+  assert.match((await notesOf(dir, 3)).shots?.['1'] ?? '', /for the alive gate/);
+  assert.equal(run.approved, true);
+});

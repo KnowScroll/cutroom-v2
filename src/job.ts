@@ -360,16 +360,20 @@ export function blockingNotes(
 
 /**
  * D33: the blocking frame gates that failed with the very same measured value in this cut and in the cut a notes round
- * made it from, although that round sent a shot or asset note aimed at the gate (it speaks of what the gate measures):
+ * made it from, although that round sent a shot or asset note aimed at the gate (the review's own note speaks of what the
+ * gate measures):
  * notes cannot move them (run 20261218-184711: balance 0.44 / 0.39 in all 4 cuts while shots 2, 6, 3 were redrawn for
  * it). Only a template patch could; otherwise the loop stops and says so. A round that redrew only for something else
  * proves nothing about the gate.
  */
 export function stuckGates(cut: CutRecord, previous: CutRecord | null): Gate[] {
   if (previous === null) return [];
+  // the review's own words for each shot or asset the round sent: code adds words of its own to what it sends (a fact
+  // error's values, "this shot still fails a blocking check"), and those must not count as aimed at a gate
+  const own = previous.review?.notes;
   const sent = [
-    ...Object.values(cut.notes_applied?.shots ?? {}),
-    ...Object.values(cut.notes_applied?.assets ?? {}),
+    ...Object.keys(cut.notes_applied?.shots ?? {}).map((k) => own?.shots?.[k] ?? ''),
+    ...Object.keys(cut.notes_applied?.assets ?? {}).map((k) => own?.assets?.[k] ?? ''),
   ];
   const isFrame = (n: string): n is FrameGateName => (FRAME_GATES as readonly string[]).includes(n);
   return cut.gates.filter(
