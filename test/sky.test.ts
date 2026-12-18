@@ -233,8 +233,17 @@ await test('other stories are not taken: the sea, an eye, Mars, a space story, o
     'Why does the Sun look yellow in a blue sky?',
     'Why does the sunset flash green, between red and blue?',
     'Why is the sky blue and not violet?',
+    'Why is the sky blue overhead but paler near the horizon?',
+    'Why is the sky blue but pale near the horizon at sunset?',
+    'Why is the horizon orange when the sky is blue?',
   ])
     assert.match(not([[hook], ...STORY_B.slice(1)]), /the first shot names/, hook);
+  // the horizon where the hook asks about the sunset there (#207, run 20261218-144831)
+  for (const hook of [
+    'Why does the sky turn red when you watch the sun set? Look at the color change near the horizon.',
+    'Why is the sky red at sunset, when the Sun sits on the horizon?',
+  ])
+    assert.equal(not([[hook], ...STORY_B.slice(1)]), 'taken', hook);
   assert.match(not([...STORY_B, ['Ozone in the air absorbs red light.']]), /Ozone/);
   const vague = ['The answer is older than you think.'];
   assert.match(not([...STORY_B.slice(0, 4), vague, vague, vague, vague]), /no scene shows/);
