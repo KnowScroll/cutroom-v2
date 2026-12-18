@@ -632,3 +632,53 @@ await test('D33: a job resumed after the review of cut 1 at 15 (the model said n
   assert.equal(countOf(await invocations(varDir, id), 1), 1, 'cut 1 is not made again');
   assert.equal((await invocations(varDir, id)).length, 1);
 });
+
+await test('D33: a held-back patch applied just before the worker died is finished as the template round on resume, once', async () => {
+  const varDir = newVar();
+  const fix =
+    '0-1 s: the frame is one flat blue colour with nothing drawn; draw the Sun in the centre.';
+  const flat = (patch: boolean): Step =>
+    review(false, {
+      notes: { shots: { '1': fix } },
+      severity: { 'shot 1': 'must_fix' },
+      ...(patch ? { template_patch: [LOOK_PATCH] } : {}),
+    });
+  const id = await interrupted(
+    varDir,
+    [intake, flat(false), flat(false), flat(true), review(true)],
+    // what the worker held when it died inside round 3: cut 3 reviewed, the patch applied, the round not yet saved. The
+    // resumed notes path now has something to send (as a line check that answers otherwise would): a fact error on shot 2
+    (s) => ({
+      ...s,
+      cuts: s.cuts.slice(0, 3).map((c) =>
+        c.n !== 3 || c.review === null
+          ? c
+          : {
+              ...c,
+              review: {
+                ...c.review,
+                fact_errors: ['shot 2, 0.4 s: the label says planet; true: star'],
+              },
+            },
+      ),
+      rounds: s.rounds.slice(0, 2),
+      made: null,
+      harness_calls: s.harness_calls.filter((c) => !/^review-4/.test(c.step)),
+    }),
+    { FAKE_ENGINE_FLAT_FRAMES: '1,2,3' },
+  );
+  const history = path.join(varDir, 'templates', 'history', 'alpha');
+  assert.deepEqual((await readdir(history)).sort(), ['1.json', '1.md']);
+  const ran = await withFake([review(true)], (url) =>
+    drain(optionsFor(varDir, url, { FAKE_ENGINE_FLAT_FRAMES: '1,2,3' })),
+  );
+  assert.deepEqual(ran, [id]);
+  const run = await readRunRecord(varDir, id);
+  assert.deepEqual(
+    run.rounds.map((r) => r.kind),
+    ['notes', 'notes', 'template'],
+  );
+  assert.equal(run.rounds[2]?.patch?.k, 1, 'the patch applied before the restart');
+  assert.deepEqual((await readdir(history)).sort(), ['1.json', '1.md'], 'not applied twice');
+  assert.equal(run.approved, true);
+});

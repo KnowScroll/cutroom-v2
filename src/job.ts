@@ -998,7 +998,10 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
         return reason === null ? [] : [{ patch, reason }];
       }),
     ]);
-    if (waits) {
+    // a start of this job that died inside this round may have applied a held-back patch already: that round is the
+    // template round, whatever the notes would make of it now (the line check is a model call and may answer otherwise)
+    const before = waits ? await findAppliedPatch(i.workingDir, i.kind, i.job, i.n) : null;
+    if (waits && before === null) {
       deferred = fit;
       deferredWhy = `${recurring.why}, but this round has a local fix to send first`;
     } else if (fit.length > 0) {
