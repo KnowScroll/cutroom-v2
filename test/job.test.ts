@@ -805,9 +805,9 @@ await test('a template round deletes the invalidated checkpoints and passes no n
   }
 });
 
-await test('an invalid patch is logged and changes nothing; the frame gates the notes could not move end the loop', async () => {
-  // the frame gates fail in cuts 1 and 2 with the same values after round 1 redrew shot 2: cut 2's patch is checked and
-  // refused, and no note can move the gates (D33)
+await test('an invalid patch is logged and changes nothing; and no note speaks of the frame gates, so the loop ends', async () => {
+  // the frame gates fail in cuts 1 and 2: cut 2's patch is checked and refused, and its polish note does not speak of
+  // what the gates measure, so it is no repair (D33)
   const bad: TemplatePatch = { ...LOOK_PATCH, text: 'Draw the Sun twice as large.' };
   const { run, varDir } = await job(
     [
@@ -826,10 +826,7 @@ await test('an invalid patch is logged and changes nothing; the frame gates the 
   );
   assert.equal(run.cuts.length, 2);
   assert.equal(run.rounds.length, 1);
-  assert.match(
-    run.loop_end,
-    /measured the same after the notes round that made this cut, so notes cannot move it/,
-  );
+  assert.match(run.loop_end, /no repair for the blocking gate FAIL .*balance/);
   const working = path.join(varDir, 'templates');
   assert.equal(await readFile(path.join(working, 'alpha.md'), 'utf8'), ALPHA);
   assert.ok(!existsSync(path.join(working, 'history')));
@@ -2197,5 +2194,34 @@ await test('D33: a frame gate repair takes the polish notes that speak of what i
   assert.deepEqual(run.rounds[0]?.ignored_notes, [
     'shot 2: polish, not sent (it does not block the cut)',
   ]);
+  assert.equal(run.approved, true);
+});
+
+await test('D33: a frame gate is not called stuck after a round that redrew only for something else', async () => {
+  // round 1 sends only a fact error to shot 1; review 2 writes the first note aimed at the gates: it is sent
+  const { run, dir } = await job(
+    [
+      intake,
+      graded(
+        sum(23),
+        {},
+        {},
+        { fact_errors: ['shot 1, 0.5 s: the Sun is 50 Earths wide; true: 109 Earths wide'] },
+      ),
+      graded(
+        sum(23),
+        {
+          shots: {
+            '2': 'for the balance and flat gates: the frame is one flat colour; draw the Sun in the lower half.',
+          },
+        },
+        { 'shot 2': 'must_fix' },
+      ),
+      review(true),
+    ],
+    { FAKE_ENGINE_FLAT_FRAMES: '1,2' },
+  );
+  assert.equal(run.cuts.length, 3);
+  assert.match((await notesOf(dir, 3)).shots?.['2'] ?? '', /for the balance and flat gates/);
   assert.equal(run.approved, true);
 });

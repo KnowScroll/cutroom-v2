@@ -360,22 +360,24 @@ export function blockingNotes(
 
 /**
  * D33: the blocking frame gates that failed with the very same measured value in this cut and in the cut a notes round
- * made it from, although that round redrew something: notes cannot move them (run 20261218-184711: balance 0.44 / 0.39 in
- * all 4 cuts while shots 2, 6, 3 were redrawn). Only a template patch could; otherwise the loop stops and says so.
+ * made it from, although that round sent a shot or asset note aimed at the gate (it speaks of what the gate measures):
+ * notes cannot move them (run 20261218-184711: balance 0.44 / 0.39 in all 4 cuts while shots 2, 6, 3 were redrawn for
+ * it). Only a template patch could; otherwise the loop stops and says so. A round that redrew only for something else
+ * proves nothing about the gate.
  */
 export function stuckGates(cut: CutRecord, previous: CutRecord | null): Gate[] {
   if (previous === null) return [];
-  const redrew =
-    Object.keys(cut.notes_applied?.shots ?? {}).length +
-      Object.keys(cut.notes_applied?.assets ?? {}).length +
-      cut.simplified.length >
-    0;
-  if (!redrew) return [];
+  const sent = [
+    ...Object.values(cut.notes_applied?.shots ?? {}),
+    ...Object.values(cut.notes_applied?.assets ?? {}),
+  ];
+  const isFrame = (n: string): n is FrameGateName => (FRAME_GATES as readonly string[]).includes(n);
   return cut.gates.filter(
     (g) =>
       g.mode === 'block' &&
       !g.pass &&
-      (FRAME_GATES as readonly string[]).includes(g.name) &&
+      isFrame(g.name) &&
+      sent.some((text) => speaksOf(text, g.name as FrameGateName)) &&
       previous.gates.some(
         (p) =>
           p.name === g.name &&
