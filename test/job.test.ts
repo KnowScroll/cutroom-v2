@@ -2102,3 +2102,43 @@ await test('D33: a gate that failed twice gets a patch only of a section that ca
   );
   assert.deepEqual(Object.keys((await notesOf(waits.dir, 3)).shots ?? {}), ['1']);
 });
+
+await test('D33: a patch held back for a local fix is applied when that fix comes to nothing (the shot is simple already)', async () => {
+  // the frame gates fail in cuts 1 to 3; reviews 1 to 3 say shot 1 must change, so round 2 makes it simple (D31); review 3
+  // adds a look patch: the note has nothing left to send, so the patch is round 3's fix
+  const flat = (patch: boolean): Step =>
+    graded(
+      sum(23),
+      { shots: { '1': FLAT_FIX } },
+      { 'shot 1': 'must_fix' },
+      patch ? { template_patch: [LOOK_PATCH] } : {},
+    );
+  const { run } = await job([intake, flat(false), flat(false), flat(true), review(true)], {
+    FAKE_ENGINE_FLAT_FRAMES: '1,2,3',
+  });
+  assert.deepEqual(
+    run.rounds.map((r) => r.kind),
+    ['notes', 'notes', 'template'],
+  );
+  assert.deepEqual(run.rounds[1]?.simplified, ['shot 1']);
+  assert.deepEqual(run.cuts[3]?.patch_applied, [LOOK_PATCH]);
+  assert.deepEqual(run.rounds[2]?.rejected_patches, []);
+  assert.equal(run.cuts.length, 4);
+  assert.equal(run.approved, true);
+});
+
+await test('D33: a patch section is read as the patch code reads it ("Look" is the look section)', async () => {
+  const { run } = await job(
+    [
+      intake,
+      graded(sum(23), { shots: { '1': FLAT_FIX } }, { 'shot 1': 'polish' }),
+      graded(sum(23), {}, {}, { template_patch: [{ ...LOOK_PATCH, section: 'Look' }] }),
+      review(true),
+    ],
+    { FAKE_ENGINE_FLAT_FRAMES: '1,2' },
+  );
+  assert.deepEqual(
+    run.rounds.map((r) => r.kind),
+    ['notes', 'template'],
+  );
+});

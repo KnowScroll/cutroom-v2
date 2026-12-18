@@ -929,6 +929,47 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
   const patches = i.review.template_patch ?? [];
   // D33: filter to the blockers before any paid step (the line check, the engine); the full review stays in the record
   const blocking = blockingNotes(i.review, i.cut);
+  const reject = async (list: FixRound['rejected_patches']): Promise<void> => {
+    record.rejected_patches.push(...list);
+    for (const r of list) await i.event('round', 'patch.rejected', { round: i.n, ...r });
+  };
+  // a template round from these patches, or null when none of them can be applied after all
+  const templateRound = async (keep: TemplatePatch[]): Promise<Round | null> => {
+    const res = await appliedOrApply(i, keep);
+    await reject(res.rejected);
+    if (res.k === null) return null;
+    const inv = await invalidateCheckpoints(i.workDir, res.sections);
+    record.kind = 'template';
+    record.patch = { k: res.k, from: inv.from, deleted: inv.deleted, kept: null, reverted: false };
+    record.drops_rounds = [...i.notesRounds];
+    // a round is never both (§6.1): the patch makes the shots regenerate anyway
+    record.ignored_notes = noteList(i.review.notes).map(
+      (t) => `${t}: skipped by the template round`,
+    );
+    record.gate_repair = [];
+    await i.event('round', 'patch.applied', {
+      round: i.n,
+      k: res.k,
+      applied: res.applied,
+      sections: res.sections,
+      from: inv.from,
+      deleted: inv.deleted,
+    });
+    if (record.drops_rounds.length > 0) {
+      await i.event('round', 'patch.drops_notes', {
+        round: i.n,
+        rounds: record.drops_rounds,
+        why: `checkpoints from ${inv.from} are rebuilt from the patched template, so the line changes and redraws of these notes rounds are gone`,
+      });
+    }
+    if (record.ignored_notes.length > 0) {
+      await i.event('round', 'notes.skipped', { round: i.n, notes: record.ignored_notes });
+    }
+    return { record, notes: null, patches: res.applied, before: null };
+  };
+  // patches held back for a local fix: applied after all when the notes round turns out to have nothing to send
+  let deferred: TemplatePatch[] = [];
+  let deferredWhy = '';
   if (patches.length > 0) {
     const screened = screenPatches(patches, i);
     const recurring = recurringBlocker(i.cut, i.prior);
@@ -943,60 +984,26 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
         return 'a template patch is applied only for a blocker that came back (a kit that ships failing, or a blocking gate that failed in the cut before too); this one gets a local fix';
       }
       if (recurring.sections === 'any') return null;
-      if (localFix) {
-        return `${recurring.why}, but this round has a local fix to send first`;
-      }
-      return recurring.sections.includes(patch.section)
+      const section = patch.section.trim().toLowerCase();
+      return recurring.sections.includes(section)
         ? null
-        : `${recurring.why}, which a patch of the ${patch.section} section cannot change`;
+        : `${recurring.why}, which a patch of the ${section} section cannot change`;
     };
-    const local = screened.keep.flatMap((patch) => {
-      const reason = why(patch);
-      return reason === null ? [] : [{ patch, reason }];
-    });
-    const keep = screened.keep.filter((patch) => why(patch) === null);
-    const res: PatchResult =
-      keep.length > 0
-        ? await appliedOrApply(i, keep)
-        : { k: null, applied: [], rejected: [], sections: [] };
-    record.rejected_patches = [...screened.rejected, ...local, ...res.rejected];
-    for (const r of record.rejected_patches) {
-      await i.event('round', 'patch.rejected', { round: i.n, ...r });
-    }
-    if (res.k !== null) {
-      const inv = await invalidateCheckpoints(i.workDir, res.sections);
-      record.kind = 'template';
-      record.patch = {
-        k: res.k,
-        from: inv.from,
-        deleted: inv.deleted,
-        kept: null,
-        reverted: false,
-      };
-      record.drops_rounds = [...i.notesRounds];
-      // a round is never both (§6.1): the patch makes the shots regenerate anyway
-      record.ignored_notes = noteList(i.review.notes).map(
-        (t) => `${t}: skipped by the template round`,
-      );
-      await i.event('round', 'patch.applied', {
-        round: i.n,
-        k: res.k,
-        applied: res.applied,
-        sections: res.sections,
-        from: inv.from,
-        deleted: inv.deleted,
-      });
-      if (record.drops_rounds.length > 0) {
-        await i.event('round', 'patch.drops_notes', {
-          round: i.n,
-          rounds: record.drops_rounds,
-          why: `checkpoints from ${inv.from} are rebuilt from the patched template, so the line changes and redraws of these notes rounds are gone`,
-        });
-      }
-      if (record.ignored_notes.length > 0) {
-        await i.event('round', 'notes.skipped', { round: i.n, notes: record.ignored_notes });
-      }
-      return { record, notes: null, patches: res.applied, before: null };
+    const fit = screened.keep.filter((patch) => why(patch) === null);
+    const waits = localFix && recurring !== null && recurring.sections !== 'any';
+    await reject([
+      ...screened.rejected,
+      ...screened.keep.flatMap((patch) => {
+        const reason = why(patch);
+        return reason === null ? [] : [{ patch, reason }];
+      }),
+    ]);
+    if (waits) {
+      deferred = fit;
+      deferredWhy = `${recurring.why}, but this round has a local fix to send first`;
+    } else if (fit.length > 0) {
+      const round = await templateRound(fit);
+      if (round !== null) return round;
     }
   }
 
@@ -1066,6 +1073,7 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
     await i.event('round', 'notes.ignored', { round: i.n, notes: checked.ignored });
   }
   if (noteCount(checked.notes) + record.simplified.length > 0) {
+    await reject(deferred.map((patch) => ({ patch, reason: deferredWhy })));
     const before = await snapshot(i.workDir);
     const file = path.join(i.runDir, `notes-${String(i.n + 1)}.json`);
     // a JS string written as utf8 has no BOM, which the engine's JSON.parse would reject
@@ -1078,6 +1086,12 @@ async function planRound(i: RoundInput): Promise<Round | { none: string }> {
     record.notes_file = file;
     await i.event('round', 'notes.written', { round: i.n, file, notes: checked.notes });
     return { record, notes: checked.notes, patches: null, before };
+  }
+  if (deferred.length > 0) {
+    // the local fix it waited for came to nothing (a note on a shot already simple, a fact error no shot carries, a line
+    // that changes nothing): the patch is this round's fix after all
+    const round = await templateRound(deferred);
+    if (round !== null) return round;
   }
   if (i.voice !== null) {
     record.kind = 'voice';
