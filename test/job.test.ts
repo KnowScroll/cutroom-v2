@@ -2246,3 +2246,40 @@ await test('D33: words code adds to a sent note ("still fails a blocking check")
   assert.match((await notesOf(dir, 3)).shots?.['1'] ?? '', /for the alive gate/);
   assert.equal(run.approved, true);
 });
+
+await test('D33: an unsent polish note that names a gate does not make it stuck', async () => {
+  // review 1: must-fix on shot 1 (not about the gates), polish on shot 2 naming flat; shot 2 ships failing, so code sends
+  // its own note to shot 2 and the polish words are not sent. Review 2 writes the first note aimed at the gates, on shot 2 (made simple, D31)
+  const { run, dir } = await job(
+    [
+      intake,
+      graded(
+        sum(23),
+        {
+          shots: {
+            '1': '0.2 s: the label covers the Sun; put the label under it.',
+            '2': 'The frame is one flat colour; add a little detail.',
+          },
+        },
+        { 'shot 1': 'must_fix', 'shot 2': 'polish' },
+      ),
+      graded(
+        sum(23),
+        {
+          shots: {
+            '2': 'for the flat gate: the frame is one flat colour; draw the Sun large in the centre.',
+          },
+        },
+        { 'shot 2': 'must_fix' },
+      ),
+      review(true),
+    ],
+    { FAKE_ENGINE_FLAT_FRAMES: '1,2', FAKE_ENGINE_FAILING_SHOT: '1' },
+  );
+  assert.match((await notesOf(dir, 2)).shots?.['2'] ?? '', /still fails a blocking check/);
+  assert.equal(run.cuts.length, 3);
+  // shot 2 got a blocking note in round 1 (code's) and a must-fix again: the gate's repair goes out as its simple version
+  assert.deepEqual(run.rounds[1]?.simplified, ['shot 2']);
+  assert.doesNotMatch(run.loop_end, /measured the same/);
+  assert.equal(run.approved, true);
+});

@@ -369,8 +369,9 @@ export function blockingNotes(
 export function stuckGates(cut: CutRecord, previous: CutRecord | null): Gate[] {
   if (previous === null) return [];
   // the review's own words for each shot or asset the round sent: code adds words of its own to what it sends (a fact
-  // error's values, "this shot still fails a blocking check"), and those must not count as aimed at a gate
-  const own = previous.review?.notes;
+  // error's values, "this shot still fails a blocking check"), and those must not count as aimed at a gate; nor does a
+  // polish note the round did not send (only must-fix notes and a gate's repair are sent, as blockingNotes picks them)
+  const own = previous.review === null ? null : blockingNotes(previous.review, previous).notes;
   const sent = [
     ...Object.keys(cut.notes_applied?.shots ?? {}).map((k) => own?.shots?.[k] ?? ''),
     ...Object.keys(cut.notes_applied?.assets ?? {}).map((k) => own?.assets?.[k] ?? ''),
