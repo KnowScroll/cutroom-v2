@@ -270,7 +270,10 @@ const mp4 = spawnSync(
   [
     ...['-y', '-loglevel', 'error'],
     ...['-f', 'lavfi', '-i', picture],
-    ...['-f', 'lavfi', '-i', `sine=frequency=440:sample_rate=44100:d=${reelS}`],
+    // FAKE_ENGINE_NO_AUDIO=<cuts>: a reel with no audio stream fails the format gate (D34)
+    ...(inCut('FAKE_ENGINE_NO_AUDIO')
+      ? []
+      : ['-f', 'lavfi', '-i', `sine=frequency=440:sample_rate=44100:d=${reelS}`]),
     ...[
       '-t',
       reelS,
@@ -280,8 +283,7 @@ const mp4 = spawnSync(
       'ultrafast',
       '-pix_fmt',
       'yuv420p',
-      '-c:a',
-      'aac',
+      ...(inCut('FAKE_ENGINE_NO_AUDIO') ? ['-an'] : ['-c:a', 'aac']),
     ],
     ...['-shortest', path.join(dir, 'reel.mp4')],
   ],

@@ -98,3 +98,18 @@ await test('loadConfig reads CUTROOM_ENV_FILE', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+await test('D34: CUTROOM_APPROVAL is review by default, render when asked, and a wrong value names the key only', () => {
+  assert.equal(parseConfig({ MINIMAX_API_KEY: KEY }).approval, 'review');
+  assert.equal(
+    parseConfig({ MINIMAX_API_KEY: KEY, CUTROOM_APPROVAL: 'render' }).approval,
+    'render',
+  );
+  assert.throws(
+    () => parseConfig({ MINIMAX_API_KEY: KEY, CUTROOM_APPROVAL: 'anything-goes' }),
+    (e: unknown) =>
+      e instanceof Error &&
+      e.message === 'CUTROOM_APPROVAL: must be one of review, render' &&
+      !e.message.includes('anything-goes'),
+  );
+});

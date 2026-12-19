@@ -71,13 +71,19 @@ const failing: Step = { kind: 'http', status: 400, body: '{"error":"bad request"
 
 let counter = 0;
 const newVar = (): string => path.join(root, `var${String(++counter)}`);
-function optionsFor(varDir: string, endpoint: string, engineEnv = {}): WorkerOptions {
+function optionsFor(
+  varDir: string,
+  endpoint: string,
+  engineEnv = {},
+  configEnv: Record<string, string> = {},
+): WorkerOptions {
   return {
     config: parseConfig({
       MINIMAX_API_KEY: 'test-key',
       CUTROOM_VAR: varDir,
       CUTROOM_ENGINE: fakeEngine,
       CUTROOM_VOICE_MODELS: 'heygen,minimax',
+      ...configEnv,
     }),
     m3: createM3({ apiKey: 'test-key', endpoint, retryWaitsMs: [] }),
     originalsDir,
@@ -200,10 +206,11 @@ async function finished(
   varDir: string,
   script: Step[],
   engineEnv: Record<string, string> = {},
+  configEnv: Record<string, string> = {},
 ): Promise<string> {
   const id = await enqueue(varDir, { request: 'how big is the Sun' });
   await withFake(script, async (url) => {
-    const o = optionsFor(varDir, url, engineEnv);
+    const o = optionsFor(varDir, url, engineEnv, configEnv);
     await runJob({ ...o, request: { request: 'how big is the Sun' }, jobId: id });
   });
   return id;
@@ -686,4 +693,30 @@ await test('D33: a held-back patch applied just before the worker died is finish
   assert.equal(run.rounds[2]?.patch?.k, 1, 'the patch applied before the restart');
   assert.deepEqual((await readdir(history)).sort(), ['1.json', '1.md'], 'not applied twice');
   assert.equal(run.approved, true);
+});
+
+await test('D34: a cut made under render keeps its rule when the job resumes under the review rule', async () => {
+  const varDir = newVar();
+  // score 10 with a must-fix note: the review rule would refuse it and send a round
+  const poor = review(false, {
+    scores: { hook: 1, clarity: 2, visual: 2, pacing: 2, audio: 2, fit: 1 },
+    notes: { shots: { '1': '0.2 s: the Sun is missing; draw it in the centre.' } },
+    severity: { 'shot 1': 'must_fix' },
+  });
+  const id = await finished(varDir, [intake, poor], {}, { CUTROOM_APPROVAL: 'render' });
+  await rewind(varDir, id, insideRound);
+  const fake = await startFakeMiniMax([]);
+  try {
+    // resumed with CUTROOM_APPROVAL unset (review)
+    assert.deepEqual(await drain(optionsFor(varDir, fake.url)), [id]);
+    assert.equal(fake.requests.length, 0, 'no new review and no round');
+  } finally {
+    await fake.close();
+  }
+  const run = await readRunRecord(varDir, id);
+  assert.equal(run.cuts[0]?.approval, 'render');
+  assert.equal(run.approved, true);
+  assert.equal(run.cuts.length, 1);
+  assert.deepEqual(run.rounds, []);
+  assert.match(run.loop_end, /^cut 1 approved \(rendered playable/);
 });

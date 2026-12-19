@@ -34,6 +34,14 @@ export const DEFAULT_VOICE_MODELS: readonly VoiceModelKey[] = [
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
 
+/**
+ * D34: what approves a cut. `review` (the default) is D33: the review's score sum, its notes and the blocking gates decide.
+ * `render` (KnowScroll's MVP, owner 2026-12-19): a cut that rendered a playable file within the asked length is approved,
+ * so a job makes one cut; the review and the gates are still made and recorded.
+ */
+export const APPROVAL_RULES = ['review', 'render'] as const;
+export type ApprovalRule = (typeof APPROVAL_RULES)[number];
+
 export interface Config {
   /** The language model (CUTROOM_LLM_MODEL, CUTROOM_LLM_PROVIDER; unset: MiniMax-M3), engine/llm.mjs. */
   llm: Llm;
@@ -44,6 +52,8 @@ export interface Config {
   elevenlabsApiKey: string | undefined;
   apiToken: string | undefined;
   voiceModels: readonly VoiceModelKey[];
+  /** CUTROOM_APPROVAL (D34); unset: `review`. */
+  approval: ApprovalRule;
   varDir: string;
   engineEntry: string;
   host: string;
@@ -89,6 +99,10 @@ export function parseConfig(env: Env): Config {
   const llmApiKey = llm.service === 'minimax' ? minimaxApiKey : openrouterApiKey;
   if (llmApiKey === undefined) throw new Error(`missing ${llm.keyName}`);
 
+  const approval = z.enum(APPROVAL_RULES).safeParse(optional(env, 'CUTROOM_APPROVAL') ?? 'review');
+  if (!approval.success)
+    throw new Error(`CUTROOM_APPROVAL: must be one of ${APPROVAL_RULES.join(', ')}`);
+
   const port = portSchema.safeParse(optional(env, 'CUTROOM_PORT') ?? '8080');
   if (!port.success) throw new Error('CUTROOM_PORT: must be an integer from 1 to 65535');
 
@@ -100,6 +114,7 @@ export function parseConfig(env: Env): Config {
     elevenlabsApiKey: optional(env, 'ELEVENLABS_API_KEY'),
     apiToken: optional(env, 'CUTROOM_API_TOKEN'),
     voiceModels: parseVoiceModels(optional(env, 'CUTROOM_VOICE_MODELS')),
+    approval: approval.data,
     varDir: path.resolve(optional(env, 'CUTROOM_VAR') ?? path.join(repoRoot, 'var')),
     engineEntry: path.resolve(
       optional(env, 'CUTROOM_ENGINE') ?? path.join(repoRoot, 'engine', 'asset_reel.mjs'),

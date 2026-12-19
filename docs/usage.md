@@ -219,6 +219,15 @@ The engine picks a voice from `CUTROOM_VOICE_MODELS`, a comma-separated list tri
 - **Still known, in no default list:** `eleven-v4`, `eleven-v3`, `minimax`, `kokoro`, `heygen` (the free tier), `fish-drama`, `fish-s3-free`, `local`. The keys stay in the engine so old checkpoints and runs resolve; name one in `CUTROOM_VOICE_MODELS` to use it. `kokoro` never passes `voice_pitch`, so a Kokoro cut is never approved. With none of the five answering, a job fails with every refusal listed.
 - Through OpenRouter there are no word timestamps: word times are estimated from each word's share of the line's letters, so cues may drift.
 
+## Approval rule
+
+`CUTROOM_APPROVAL` says what approves a cut (D34):
+
+- **`review`** (the default): D33. The six scores add up to 15 or more, and there is no must-fix note, fact error, blocking gate FAIL or wrong template. Up to 3 fix rounds.
+- **`render`**: KnowScroll's MVP. A cut is approved when it plays: the `format` gate passes, and the `length` gate when the request set `max_seconds`. The job ends at the first such cut, so one cut and no fix round. The review and the gates still run and are written in the report and `run.json`, so a weak reel can be found later.
+
+The rule is stored on each cut. A job made under `render` and resumed after a restart under `review` keeps `render` for the cuts already made.
+
 ## Where the output goes
 
 Everything a job writes is under `$CUTROOM_VAR` (default `<repo>/var`, never committed):

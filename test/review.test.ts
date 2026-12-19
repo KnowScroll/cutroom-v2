@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -719,6 +719,30 @@ await test('rereviewCut reviews a recorded cut again into review-<n>-rerun.json 
 
     await assert.rejects(rereviewCut({ runDir, cut: 1, templatesDir, m3 }), /never overwritten/);
     await assert.rejects(rereviewCut({ runDir, cut: 9, templatesDir, m3 }), /has no cut 9/);
+  } finally {
+    await fake.close();
+  }
+});
+
+await test('D34: a re-review keeps the rule the cut was made under', async () => {
+  const runDir = path.dirname(cut.dir);
+  const run = JSON.parse(await readFile(path.join(runDir, 'run.json'), 'utf8')) as {
+    cuts: object[];
+  };
+  run.cuts = run.cuts.map((c) => ({ ...c, approval: 'render' }));
+  await writeFile(path.join(runDir, 'run.json'), JSON.stringify(run));
+  await rm(path.join(runDir, 'review-1-rerun.json'));
+  await rm(path.join(runDir, 'review-1-rerun'), { recursive: true });
+  const fake = await startFakeMiniMax([answer({ ...valid, approve: false })]);
+  try {
+    const m3 = createM3({ apiKey: 'k', endpoint: fake.url, retryWaitsMs: [5] });
+    const done = await rereviewCut({ runDir, cut: 1, templatesDir, m3 });
+    assert.equal(done.blockingFails, 1, 'shipped_failing is still reported');
+    assert.equal(done.approved, true, 'the cut plays: format passes');
+    assert.match(
+      done.why,
+      /^rendered playable: format passes \(CUTROOM_APPROVAL=render, D34\); by the review rule: /,
+    );
   } finally {
     await fake.close();
   }

@@ -142,10 +142,14 @@ function sha256(data: string | Buffer): string {
  * cut 2, with 1), then within the length cap (a cut over it never beats one within it), then fewest blocking FAILs, then
  * fewest must-fix notes, then the highest score sum (an unreviewed cut has none).
  */
-function compareCuts(a: CutRecord, b: CutRecord): number {
+function compareCuts(a: CutRecord, b: CutRecord, byReview = false): number {
   const mustFix = (c: CutRecord): number => (c.review === null ? 0 : mustFixNotes(c.review).length);
+  // byReview: rank by the review rule whatever the cut's own (D34): a template patch is graded on quality, not on whether
+  // the reel plays, since a kept patch changes later jobs that may run under the review rule
+  const approved = (c: CutRecord): boolean =>
+    byReview ? decide({ ...c, approval: 'review' }).approved : isApproved(c);
   const keys = (c: CutRecord): number[] => [
-    isApproved(c) ? 0 : 1,
+    approved(c) ? 0 : 1,
     factErrors(c).length,
     c.gates.some((g) => g.name === 'length' && !g.pass) ? 1 : 0,
     blockingFails(c),
@@ -1543,6 +1547,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
           shipped_failing: [],
           simplified: simplifiedIn(await readWorkPlan(workDir)),
           credits: await readFile(cut.creditsPath, 'utf8'),
+          approval: config.approval,
         };
         cuts.push(record);
         if (record.simplified.length > 0) {
@@ -1644,7 +1649,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
         });
         // design §5.3: a patch stays only if the cut it made ranks better than the cut that asked for it; one that
         // does not is undone when the job ends (revertUnkept), since this job's later cuts resume from its checkpoints
-        patched.kept = compareCuts(record, asked) < 0;
+        patched.kept = compareCuts(record, asked, true) < 0;
         await event('round', 'patch.graded', {
           k: patched.k,
           cut: n,
@@ -1760,7 +1765,10 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
 
   const last = cuts.at(-1);
   const chosen = last !== undefined && isApproved(last) ? last : bestCut(cuts);
-  const approved = chosen !== undefined && isApproved(chosen);
+  // D34: under render a cut that plays is approved even unreviewed, but a job that failed (its review call errored) does
+  // not offer it as approved; under review the run's verdict is as before
+  const approved =
+    chosen !== undefined && isApproved(chosen) && !(error !== null && chosen.approval === 'render');
   const finished = new Date();
   const harnessUsd = calls.reduce((a, c) => a + c.usd, 0);
   const engineUsd =

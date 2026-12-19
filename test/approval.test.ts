@@ -501,3 +501,53 @@ await test('D33: a note the full-size check verified small cannot block again by
   assert.deepEqual(mustFixNotes(verified), []);
   assert.equal(isApproved(cutOf(verified, passing(gates))), true);
 });
+
+const FORMAT_OK: Gate = {
+  name: 'format',
+  value: '1080x1920, 30 fps, audio, 50.00 s (timeline 50.00 s)',
+  threshold: '1080x1920, 30 fps, audio',
+  pass: true,
+  mode: 'block',
+};
+const render = (review: Review | null, gates: Gate[]): CutRecord => ({
+  ...cutOf(review, gates),
+  approval: 'render',
+});
+
+await test('D34: a cut record made before the rule keeps the review rule', () => {
+  assert.equal(cutOf(null, []).approval, 'review');
+});
+
+await test('D34 render: format decides, whatever the review, the score and the other gates say', async () => {
+  const { review, gates } = await recorded('star-cut2');
+  // every blocking gate but format and length fails
+  const failingFrames = gates.map((g) =>
+    g.mode === 'block' && g.name !== 'format' && g.name !== 'length' ? { ...g, pass: false } : g,
+  );
+  assert.equal(decide(cutOf(review, failingFrames)).approved, false, 'the review rule refuses it');
+  const d = decide(render(review, failingFrames));
+  assert.equal(d.approved, true);
+  assert.match(
+    d.why,
+    /^rendered playable: format and length pass \(CUTROOM_APPROVAL=render, D34\); by the review rule: /,
+  );
+  assert.equal(isApproved(render(null, [FORMAT_OK])), true, 'a playable cut with no review yet');
+  assert.equal(decide(render(review, [])).approved, false, 'nothing measured yet');
+  assert.match(decide(render(review, [])).why, /^not measured yet/);
+  const noAudio: Gate = { ...FORMAT_OK, pass: false, value: '1080x1920, 30 fps, no audio' };
+  assert.equal(decide(render(review, [noAudio])).approved, false);
+  const tooLong: Gate = {
+    name: 'length',
+    value: '130.00 s',
+    threshold: '<= 119 s',
+    pass: false,
+    mode: 'block',
+  };
+  const long = decide(render(review, [FORMAT_OK, tooLong]));
+  assert.equal(long.approved, false);
+  assert.match(long.why, /^not playable: length 130\.00 s \(threshold <= 119 s\)/);
+  assert.match(
+    decide(render(review, [FORMAT_OK, { ...tooLong, pass: true }])).why,
+    /^rendered playable: format and length pass/,
+  );
+});
