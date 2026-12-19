@@ -165,17 +165,17 @@ await test('the review and the director fix layout, text, contrast, finish, in t
   assert.match(director, /Flag at most 5 shots and 4 assets per round\./);
 });
 
-await test('the scores and the output form of the review are unchanged, and the approval rule is the one of D30', async () => {
+await test('the scores and the output form of the review are unchanged; the anchors and the approval rule are the ones of D33', async () => {
   const review = await read('src', 'prompts', 'review.txt');
   assert.ok(
     review.includes(
-      'Scores, 1 to 5 each: hook (the first 3 seconds), clarity (the picture says what the words say), visual (the look), pacing (the rhythm), audio (from the gate numbers only; nobody here can hear), fit (what the brief asked for). 5 = would make a stranger stop and share; 3 = fine but forgettable; 1 = broken.',
+      'Scores, 1 to 5 each: hook (the first 3 seconds), clarity (the picture says what the words say), visual (the look), pacing (the rhythm), audio (from the gate numbers only; nobody here can hear), fit (what the brief asked for). 1 = broken in that dimension, 2 = rough but usable, 3 = clear enough, 4 = strong, 5 = exceptional.',
     ),
   );
-  // D30 (#190): code decides from the findings
+  // D30 (#190), D33 (#209): code decides from the score and the findings
   assert.ok(
     review.includes(
-      'a cut with no must_fix note, no fact error, no [block] gate FAIL and no wrong template is published. Set "approve" to match.',
+      'a cut whose scores add up to 15 or more, with no must_fix note, no fact error, no [block] gate FAIL and no wrong template, is published. Set "approve" to true when the sum reaches 15 and no blocker remains.',
     ),
   );
   assert.ok(review.includes('When unsure, polish.'));

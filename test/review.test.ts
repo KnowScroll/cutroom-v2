@@ -693,6 +693,11 @@ await test('rereviewCut reviews a recorded cut again into review-<n>-rerun.json 
     assert.equal(done.approved, false);
     assert.deepEqual(done.restated, [], 'passed through from the review');
     assert.deepEqual(done.mustFix, ['lines 1'], 'lines are always must_fix; a patch is not');
+    assert.equal(typeof done.score, 'number');
+    assert.match(
+      done.why,
+      /^score 19\/30 passes 15; review: must-fix: lines 1; blocking gate FAIL: shipped_failing/,
+    );
     assert.ok(existsSync(path.join(runDir, 'review-1-rerun', 'shot1.jpg')), 'frames from the reel');
     assert.ok(!existsSync(path.join(runDir, 'review-1.json')), 'no original review was touched');
     const [body] = fake.requests.map((r) => Body.parse(r.body));
@@ -1040,4 +1045,42 @@ await test('chart notes written loosely are read as meant; a bad one is dropped 
   // the good note stays beside the bad one, and a corrected curve shape is taken
   const mixed = ok((await review([answer(sent({ '2': { lines: [{ shape: 'fall' }, { shape: 'wavy' }] }, '1': null, '9': { dot: 'x' } }))])).result); // prettier-ignore
   assert.deepEqual(mixed.review.notes.charts, { '2': { lines: [{ shape: 'fall' }, {}] } });
+});
+
+await test('D33: a review that sends its own softened_notes or dropped_notes has verified nothing: both are ignored and the real check runs', async () => {
+  const sent = {
+    ...valid,
+    notes: { shots: { '2': '0.2 s: the Earth row label is unreadable.' } },
+    severity: { 'shot 2': 'polish' },
+    softened_notes: { 'shot 2': { frames_show: 'trust me, it is small' } },
+    dropped_notes: { 'shot 2': { note: 'x', frames_show: 'y' } },
+    template_patch: undefined,
+  };
+  const r = await review([answer(sent)], [], cut, []);
+  const done = ok(r.result);
+  assert.equal(done.review.softened_notes, undefined);
+  assert.equal(done.review.dropped_notes, undefined);
+  assert.deepEqual(mustFixNotes(done.review), ['shot 2'], 'the keyword still blocks unverified');
+  assert.equal(r.noteChecks.length, 1, 'the harness checks it itself');
+});
+
+await test('D33: the reviewer prompt sets 15 of 30 and keeps taste out of must_fix; the gates of the cut reach the note check', async () => {
+  const sent = { ...valid, notes: { shots: valid.notes.shots }, template_patch: undefined };
+  const failing: Gate[] = [
+    { name: 'static_band', value: 16, threshold: '<= 14', pass: false, mode: 'block' },
+  ];
+  const r = await review([answer(sent)], failing, cut, []);
+  ok(r.result);
+  const system = r.bodies[0]?.system ?? '';
+  assert.match(system, /add up to 15 or more/);
+  assert.match(system, /If you can only describe how it could look better, leave the note out/);
+  assert.match(system, /You can return empty notes\. Do not fill a quota\./);
+  const check = r.noteChecks[0];
+  assert.ok(check !== undefined);
+  assert.match(
+    packet(check)
+      .map((b) => b.text ?? '')
+      .join('\n'),
+    /FAIL static_band \[block\]: 16/,
+  );
 });

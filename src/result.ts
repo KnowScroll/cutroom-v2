@@ -6,7 +6,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { RESULT_CONTRACT, ReelResult } from './contract.ts';
-import { isApproved, readRunRecord, runDir, type Job } from './record.ts';
+import { readRunRecord, runApproved, runDir, type Job } from './record.ts';
 
 // design §8: the publish-ready result, derived from the files on disk every time it is asked for.
 // Per cut, the story and each shot's fact ids come from that cut's own reel-v<n>/plan.json, not reel-work/script.json:
@@ -129,7 +129,7 @@ export async function buildResult(varDir: string, job: Job): Promise<ReelResult 
     request_id: job.request_id,
     status: job.status,
     // a run refused when it was made stays refused: the rule became calmer since (D30)
-    approved: run.approved && isApproved(cut),
+    approved: runApproved(run),
     selected_cut: n,
     template: cut.template,
     voice_model: cut.voice_model,

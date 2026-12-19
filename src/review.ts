@@ -494,6 +494,15 @@ function sortPatches(raw: readonly unknown[]): { usable: unknown[]; unusable: Un
   return { usable, unusable };
 }
 
+/** Review fields the harness fills in after the answer; the model's own values for them are ignored. */
+const CODE_FIELDS = [
+  'unusable_patches',
+  'dropped_notes',
+  'softened_notes',
+  'dropped_shapes',
+  'first_fact_errors',
+] as const;
+
 /**
  * The answer as a Review, with every note on a shot and asset of this cut. A template_patch entry that cannot be used
  * never makes the answer unusable and is never asked again (that would invite the model to drop a patch that blocks
@@ -504,8 +513,9 @@ function readAnswer(json: string, shots: number, assetIds: readonly string[]): R
   let input = raw;
   if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
     const obj: Record<string, unknown> = { ...raw };
-    // only this function writes unusable_patches; one the model sent is not a record of ours
-    delete obj.unusable_patches;
+    // Code writes these, never the model: a reviewer that sends its own "softened_notes" has verified nothing (D33), and
+    // one that sends "dropped_notes" or "unusable_patches" is not a record of ours.
+    for (const k of CODE_FIELDS) Reflect.deleteProperty(obj, k);
     const sent: unknown = obj.template_patch;
     const list = sent !== null && typeof sent === 'object' && !Array.isArray(sent) ? [sent] : sent;
     if (Array.isArray(list)) {
@@ -838,6 +848,7 @@ export async function reviewCut(input: ReviewInput): Promise<ReviewResult> {
     const check = await dropContradicted({
       review,
       shots: checked,
+      gates: blocking,
       sheets: await Promise.all(sheets.map(jpeg)),
       frame: async (i, t) => {
         const file = path.join(stripDir, `shot${String(i + 1)}-${t.toFixed(2)}s.jpg`);

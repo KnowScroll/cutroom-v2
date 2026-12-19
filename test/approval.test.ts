@@ -8,9 +8,11 @@ import { checkReviewLines } from '../src/linecheck.ts';
 import type { M3Request, M3Result } from '../src/minimax.ts';
 import {
   CutRecord,
+  decide,
   Gate,
   isApproved,
   mustFixNotes,
+  scoreText,
   renderReport,
   Review,
   RunRecord,
@@ -417,4 +419,85 @@ await test('a chart correction always blocks, whatever its severity says (D30)',
   });
   assert.deepEqual(mustFixNotes(review), ['chart 3']);
   assert.equal(isApproved(cutOf(review, [])), false);
+});
+
+// D33 (#209): 15 of 30 passes, on the raw sum; no score overrides a blocker.
+const scored = (scores: Review['scores'], extra: Partial<Review> = {}): Review =>
+  Review.parse({ approve: false, summary: 's', scores, notes: {}, ...extra });
+const all = (v: number): Review['scores'] => ({
+  hook: v,
+  clarity: v,
+  visual: v,
+  pacing: v,
+  audio: v,
+  fit: v,
+});
+
+await test('D33: the raw sum decides: 15 passes, 14 and 14.99 do not, fractions add up without rounding', async () => {
+  const { gates } = await recorded('haemoglobin-cut3');
+  const clean = passing(gates);
+  const at = (scores: Review['scores']) => isApproved(cutOf(scored(scores), clean));
+  assert.equal(at({ hook: 2, clarity: 3, visual: 2, pacing: 3, audio: 2, fit: 3 }), true);
+  assert.equal(
+    at({ hook: 2.1, clarity: 2.9, visual: 2.5, pacing: 2.5, audio: 2.5, fit: 2.5 }),
+    true,
+  );
+  assert.equal(at({ hook: 3, clarity: 3, visual: 2, pacing: 2, audio: 2, fit: 2 }), false, '14');
+  assert.equal(at({ ...all(2.5), fit: 2.49 }), false, '14.99');
+  const d = decide(cutOf(scored({ ...all(2.5), fit: 2.49 }), clean));
+  assert.equal(d.score !== null && Math.abs(d.score - 14.99) < 1e-9, true);
+  assert.match(d.why, /^score 14\.99\/30 is below 15; no blocker$/);
+  assert.equal(isApproved(cutOf(null, clean)), false, 'an unreviewed cut never passes');
+  assert.equal(scoreText(14.995), '14.99/30', 'a failing sum never shows as 15');
+  assert.equal(scoreText(2.1 + 2.9 + 2.5 + 2.5 + 2.5 + 2.5), '15/30');
+});
+
+await test('D33: a 30 with any one blocker is not approved: a fact error, a wrong template, a blocking gate FAIL, a confirmed missing answer', async () => {
+  const { gates } = await recorded('haemoglobin-cut3');
+  const clean = passing(gates);
+  assert.equal(isApproved(cutOf(scored(all(5)), clean)), true);
+  const blocked: [string, CutRecord][] = [
+    ['fact error', cutOf(scored(all(5), { fact_errors: ['shot 1, 1 s: x; true: y'] }), clean)],
+    ['wrong template', cutOf(scored(all(5), { wrong_template: 'cannot draw maps' }), clean)],
+    ['blocking gate', cutOf(scored(all(5)), gates)],
+    [
+      'missing answer',
+      cutOf(
+        scored(all(5), {
+          notes: {
+            shots: { '4': 'the answer board is missing: the viewer never sees the number' },
+          },
+          severity: { 'shot 4': 'must_fix' },
+        }),
+        clean,
+      ),
+    ],
+  ];
+  for (const [what, cut] of blocked) {
+    const d = decide(cut);
+    assert.equal(d.approved, false, what);
+    assert.equal(d.scorePasses, true, what);
+  }
+  const [fact, , gate] = blocked.map(([, cut]) => decide(cut));
+  assert.ok(fact !== undefined && gate !== undefined);
+  assert.deepEqual(gate.ai, [], 'gates are not the review');
+  assert.ok(gate.gates.length > 0);
+  assert.deepEqual(fact.gates, [], 'the review is not the gates');
+  assert.deepEqual(fact.ai, ['1 fact error(s)']);
+});
+
+await test('D33: a note the full-size check verified small cannot block again by a word; the same word on an unchecked polish note still blocks', async () => {
+  const { review, gates } = await recorded('haemoglobin-cut3');
+  const tag = 'the secondary tag "corona" is unreadable at this size';
+  const unchecked = cleanYes(review, {
+    notes: { shots: { '1': tag } },
+    severity: { 'shot 1': 'polish' },
+  });
+  assert.deepEqual(mustFixNotes(unchecked), ['shot 1'], 'mislabelled polish still blocks');
+  const verified = {
+    ...unchecked,
+    softened_notes: { 'shot 1': { frames_show: 'a side tag; the answer reads' } },
+  };
+  assert.deepEqual(mustFixNotes(verified), []);
+  assert.equal(isApproved(cutOf(verified, passing(gates))), true);
 });

@@ -196,10 +196,14 @@ const deadPid = (): number => {
 };
 
 /** Runs a job to its end in `varDir`. */
-async function finished(varDir: string, script: Step[]): Promise<string> {
+async function finished(
+  varDir: string,
+  script: Step[],
+  engineEnv: Record<string, string> = {},
+): Promise<string> {
   const id = await enqueue(varDir, { request: 'how big is the Sun' });
   await withFake(script, async (url) => {
-    const o = optionsFor(varDir, url);
+    const o = optionsFor(varDir, url, engineEnv);
     await runJob({ ...o, request: { request: 'how big is the Sun' }, jobId: id });
   });
   return id;
@@ -233,8 +237,9 @@ async function interrupted(
   varDir: string,
   script: Step[],
   cut: (state: LoopState) => LoopState,
+  engineEnv: Record<string, string> = {},
 ): Promise<string> {
-  const id = await finished(varDir, script);
+  const id = await finished(varDir, script, engineEnv);
   await rewind(varDir, id, cut);
   return id;
 }
@@ -316,8 +321,10 @@ await test('an engine lock naming this pid under a foreign token is stale; its l
 await test('two dead jobs that applied a patch resume one after the other without applying it again', async () => {
   const varDir = newVar();
   const script = [intake, review(false, { template_patch: [LOOK_PATCH] }), review(true)];
-  const a = await finished(varDir, script);
-  const b = await finished(varDir, script);
+  // D33: a patch is applied only for a blocker that comes back; here the kit of cut 1 ships failing
+  const kit = { FAKE_ENGINE_FAILING_KIT: '1' };
+  const a = await finished(varDir, script, kit);
+  const b = await finished(varDir, script, kit);
   await rewind(varDir, a, insideRound);
   await rewind(varDir, b, insideRound);
   const working = path.join(varDir, 'templates');
@@ -350,6 +357,7 @@ await test('a restart after a patch was applied but before the checkpoints were 
       notes_rounds: [],
       harness_calls: s.harness_calls.slice(0, 2),
     }),
+    { FAKE_ENGINE_FAILING_KIT: '1' }, // D33: the patch is for a kit that ships failing
   );
   const dir = runDir(varDir, id);
   const working = path.join(varDir, 'templates');
@@ -599,4 +607,83 @@ await test('a busy engine lock makes the job wait, not fail, and it finishes whe
   const waits = (await readEvents(varDir, id)).filter((e) => e.event === 'engine.wait');
   assert.equal(waits.length, 1);
   assert.deepEqual(waits[0]?.data, { cut: 1, holder_pid: holder.pid });
+});
+
+await test('D33: a job resumed after the review of cut 1 at 15 (the model said no, a polish note) finishes approved with no new call or cut', async () => {
+  const varDir = newVar();
+  const fifteen = review(false, {
+    scores: { hook: 2, clarity: 3, visual: 2, pacing: 3, audio: 2, fit: 3 },
+    notes: { shots: { '2': 'The tag slightly overlaps the circle.' } },
+    severity: { 'shot 2': 'polish' },
+  });
+  const id = await interrupted(varDir, [intake, fifteen], insideRound);
+  const fake = await startFakeMiniMax([]);
+  try {
+    assert.deepEqual(await drain(optionsFor(varDir, fake.url)), [id]);
+    assert.equal(fake.requests.length, 0, 'no second review, no score request');
+  } finally {
+    await fake.close();
+  }
+  const run = await readRunRecord(varDir, id);
+  assert.equal(run.approved, true);
+  assert.equal(run.cuts.length, 1);
+  assert.deepEqual(run.rounds, []);
+  assert.match(run.loop_end, /^cut 1 approved \(score 15\/30 passes 15; no blocker\)/);
+  assert.equal(countOf(await invocations(varDir, id), 1), 1, 'cut 1 is not made again');
+  assert.equal((await invocations(varDir, id)).length, 1);
+});
+
+await test('D33: a held-back patch applied just before the worker died is finished as the template round on resume, once', async () => {
+  const varDir = newVar();
+  // music_fit fails in cuts 1 to 3; shot 1 must change in every review (simple after round 2); review 3 adds a sound patch
+  const SOUND: TemplatePatch = {
+    section: 'sound',
+    op: 'append',
+    text: 'Pick a calm track with a clear beat.',
+    reason: 'the music never fits',
+  };
+  const flat = (patch: boolean): Step =>
+    review(false, {
+      notes: { shots: { '1': '0.2 s: the Sun is missing; draw it in the centre.' } },
+      severity: { 'shot 1': 'must_fix' },
+      ...(patch ? { template_patch: [SOUND] } : {}),
+    });
+  const id = await interrupted(
+    varDir,
+    [intake, flat(false), flat(false), flat(true), review(true)],
+    // what the worker held when it died inside round 3: cut 3 reviewed, the patch applied, the round not yet saved. The
+    // resumed notes path now has something to send (as a line check that answers otherwise would): a fact error on shot 2
+    (s) => ({
+      ...s,
+      cuts: s.cuts.slice(0, 3).map((c) =>
+        c.n !== 3 || c.review === null
+          ? c
+          : {
+              ...c,
+              review: {
+                ...c.review,
+                fact_errors: ['shot 2, 0.4 s: the label says planet; true: star'],
+              },
+            },
+      ),
+      rounds: s.rounds.slice(0, 2),
+      made: null,
+      harness_calls: s.harness_calls.filter((c) => !/^review-4/.test(c.step)),
+    }),
+    { FAKE_ENGINE_SYNTH: '1,2,3' },
+  );
+  const history = path.join(varDir, 'templates', 'history', 'alpha');
+  assert.deepEqual((await readdir(history)).sort(), ['1.json', '1.md']);
+  const ran = await withFake([review(true)], (url) =>
+    drain(optionsFor(varDir, url, { FAKE_ENGINE_SYNTH: '1,2,3' })),
+  );
+  assert.deepEqual(ran, [id]);
+  const run = await readRunRecord(varDir, id);
+  assert.deepEqual(
+    run.rounds.map((r) => r.kind),
+    ['notes', 'notes', 'template'],
+  );
+  assert.equal(run.rounds[2]?.patch?.k, 1, 'the patch applied before the restart');
+  assert.deepEqual((await readdir(history)).sort(), ['1.json', '1.md'], 'not applied twice');
+  assert.equal(run.approved, true);
 });
