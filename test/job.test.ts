@@ -2320,6 +2320,19 @@ await test('D34 render: a playable cut is approved whatever the review says, aft
   assert.ok(d.gates.length > 0);
 });
 
+await test('D34 render: a job whose review call failed is not approved, though its cut plays', async () => {
+  const { run } = await job(
+    [intake, { kind: 'http', status: 400, body: '{"error":"bad request"}' }],
+    {},
+    undefined,
+    RENDER,
+  );
+  assert.equal(run.status, 'failed');
+  assert.equal(run.cuts.length, 1);
+  assert.equal(run.cuts[0]?.review, null);
+  assert.equal(run.approved, false);
+});
+
 await test('D34 render: a cut that is not playable is not approved and the loop goes on as before', async () => {
   const { run } = await job(
     [
