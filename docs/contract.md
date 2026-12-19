@@ -61,4 +61,6 @@ Answers what `GET /reels/<id>` answers for the job made for that `request_id`; 4
 
 2026-12-18 (#209, D33): the fields are unchanged. `approved` also needs the six scores of the selected cut to add up to 15 or more (the raw sum). Small and medium flaws no longer block it. A job read again is still never turned into approved: a run that ended not approved stays so, and an old approved run whose selected cut scores below 15 now reads as not approved.
 
+2026-12-19 (#211, D34): the fields are unchanged. On a service started with `CUTROOM_APPROVAL=render` (KnowScroll's MVP), `approved` means the selected cut plays: its `format` gate passes, and its `length` gate when `max_seconds` was asked. Its score, notes, fact errors and other gates do not count, and the job stops at the first such cut. `blocking_fails` still lists every blocking gate the cut failed, so a reader that also refuses on `blocking_fails` must stop doing so to publish these cuts.
+
 Why `plan.json` of the cut and not `reel-work/script.json`: a notes round changes lines and facts in the work files, so `reel-work/script.json` holds the last cut's script. Each `reel-v<n>/plan.json` is what the engine shipped for that cut, and its lines equal those in `timeline.json`.

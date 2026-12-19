@@ -1543,6 +1543,7 @@ export async function runJob(options: JobOptions): Promise<RunRecord | StillsWai
           shipped_failing: [],
           simplified: simplifiedIn(await readWorkPlan(workDir)),
           credits: await readFile(cut.creditsPath, 'utf8'),
+          approval: config.approval,
         };
         cuts.push(record);
         if (record.simplified.length > 0) {

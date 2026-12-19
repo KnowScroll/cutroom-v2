@@ -15,6 +15,7 @@ import { createM3 } from '../src/minimax.ts';
 import {
   CutRecord,
   IndexLine,
+  decide,
   gateValue,
   readEvents,
   readJob,
@@ -120,6 +121,8 @@ async function job(
     llmEnv?: Record<string, string>;
     /** The answer of the full-size check of must-fix notes (default: it checks nothing, so every note stays). */
     noteCheck?: Step;
+    /** More settings for parseConfig, e.g. CUTROOM_APPROVAL (D34). */
+    configEnv?: Record<string, string>;
   } = {},
 ): Promise<Ran> {
   const varDir = opts.varDir ?? path.join(root, `var${String(++counter)}`);
@@ -132,6 +135,7 @@ async function job(
       CUTROOM_VAR: varDir,
       CUTROOM_ENGINE: fakeEngine,
       CUTROOM_VOICE_MODELS: voices,
+      ...opts.configEnv,
     });
     const run = await runJob({
       config,
@@ -2282,4 +2286,72 @@ await test('D33: an unsent polish note that names a gate does not make it stuck'
   assert.deepEqual(run.rounds[1]?.simplified, ['shot 2']);
   assert.doesNotMatch(run.loop_end, /measured the same/);
   assert.equal(run.approved, true);
+});
+
+const RENDER = { configEnv: { CUTROOM_APPROVAL: 'render' } };
+
+await test('D34 render: a playable cut is approved whatever the review says, after one cut and no fix round', async () => {
+  // the frame gates FAIL, the score is 10, shot 1 must change and a fact is wrong: D33 would refuse it on every count
+  const { run } = await job(
+    [
+      intake,
+      graded(
+        sum(10),
+        { shots: { '1': FLAT_FIX } },
+        { 'shot 1': 'must_fix' },
+        { fact_errors: ['shot 1, 0.5 s: the Sun is 50 Earths wide; true: 109 Earths wide'] },
+      ),
+    ],
+    { FAKE_ENGINE_FLAT_FRAMES: '1' },
+    undefined,
+    RENDER,
+  );
+  assert.equal(run.cuts.length, 1);
+  assert.equal(run.rounds.length, 0);
+  assert.equal(run.approved, true);
+  assert.equal(run.cuts[0]?.approval, 'render');
+  assert.match(
+    run.loop_end,
+    /^cut 1 approved \(rendered playable: format passes \(CUTROOM_APPROVAL=render, D34\); by the review rule: score 10\/30 is below 15; review: 1 fact error\(s\); must-fix: shot 1; blocking gate FAIL: /,
+  );
+  const d = decide(CutRecord.parse(run.cuts[0]));
+  // the review's findings are still reported
+  assert.deepEqual(d.ai, ['1 fact error(s)', 'must-fix: shot 1']);
+  assert.ok(d.gates.length > 0);
+});
+
+await test('D34 render: a cut that is not playable is not approved and the loop goes on as before', async () => {
+  const { run } = await job(
+    [
+      intake,
+      graded(
+        sum(23),
+        { shots: { '1': '0.2 s: the Sun is missing; draw it in the centre.' } },
+        { 'shot 1': 'must_fix' },
+      ),
+      review(false),
+    ],
+    { FAKE_ENGINE_NO_AUDIO: '1' },
+    undefined,
+    RENDER,
+  );
+  const format = run.cuts[0]?.gates.find((g) => g.name === 'format');
+  assert.ok(format !== undefined);
+  assert.equal(format.pass, false);
+  assert.match(gateValue(format.value), /no audio/);
+  assert.equal(run.cuts.length, 2);
+  assert.equal(run.rounds[0]?.kind, 'notes');
+  assert.equal(run.selected?.cut, 2);
+  assert.equal(run.approved, true);
+  assert.match(run.loop_end, /^cut 2 approved \(rendered playable/);
+});
+
+await test('D34 review (the default): the same cut as the render test is refused and repaired', async () => {
+  const { run } = await job(
+    [intake, graded(sum(10), { shots: { '1': FLAT_FIX } }, { 'shot 1': 'must_fix' }), review(true)],
+    { FAKE_ENGINE_FLAT_FRAMES: '1' },
+  );
+  assert.equal(run.cuts[0]?.approval, 'review');
+  assert.equal(run.cuts.length, 2);
+  assert.match(run.loop_end, /^cut 2 approved \(score /);
 });

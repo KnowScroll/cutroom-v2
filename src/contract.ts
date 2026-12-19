@@ -73,7 +73,7 @@ export const ReelResult = z.strictObject({
   id: z.string(),
   request_id: z.string().nullable(),
   status: z.enum(['done', 'failed']),
-  /** The job's own approved for the selected cut (design §6.5, D26, D30, D33): score sum 15 or more of 30, no blocking gate FAIL, no fact error, no must-fix note, no wrong_template, decided by code. Recomputed when the result is read, and never true for a run that was refused when it was made. */
+  /** The job's own approved for the selected cut (design §6.5, D26, D30, D33): score sum 15 or more of 30, no blocking gate FAIL, no fact error, no must-fix note, no wrong_template, decided by code; under CUTROOM_APPROVAL=render, a cut that plays (D34). Recomputed when the result is read, and never true for a run that was refused when it was made. */
   approved: z.boolean(),
   selected_cut: z.number().int().positive(),
   template: z.string(),

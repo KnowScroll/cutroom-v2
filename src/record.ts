@@ -233,8 +233,16 @@ export const CutRecord = z.object({
   /** What is a simple version made by code in this cut (D31, #191): `shot 3`, `asset lungs`, `place sky` (one background of the kit, #197) or `kit`, and why. */
   simplified: z.array(z.object({ what: z.string(), why: z.string() })).default([]),
   credits: z.string(),
+  /** The rule that approves this cut (D34), set when the cut is made, so a resumed job, a re-review and a report agree. */
+  approval: z.enum(['review', 'render']).default('review'),
 });
 export type CutRecord = z.infer<typeof CutRecord>;
+
+/**
+ * D34: the gates that say a cut is a playable file within the asked length; `render` approves on them alone. `format` is
+ * always measured; `length` only when the request set max_seconds (§6.3).
+ */
+export const RENDER_GATES = ['format', 'length'] as const;
 
 export const HarnessCall = z.object({
   step: z.string(),
@@ -628,14 +636,15 @@ export function decide(cut: CutRecord): Decision {
     .filter((g) => g.mode === 'block' && !g.pass)
     .map((g) => `${g.name} ${gateValue(g.value)} (threshold ${String(g.threshold)})`);
   if (review === null) {
+    const render = cut.approval === 'render' ? renderDecision(cut) : null;
     return {
-      approved: false,
+      approved: render?.approved ?? false,
       reviewed: false,
       score: null,
       scorePasses: false,
       ai: [],
       gates,
-      why: 'not reviewed',
+      why: render === null ? 'not reviewed' : `${render.why}; not reviewed`,
     };
   }
   const score = scoreSum(cut) ?? 0;
@@ -653,14 +662,38 @@ export function decide(cut: CutRecord): Decision {
     ...(ai.length > 0 ? [`review: ${ai.join('; ')}`] : []),
     ...(gates.length > 0 ? [`blocking gate FAIL: ${gates.join('; ')}`] : []),
   ];
+  const why = [scoreLine, ...(blockers.length > 0 ? blockers : ['no blocker'])].join('; ');
+  if (cut.approval === 'render') {
+    const render = renderDecision(cut);
+    // the review's findings are still reported, for the day quality decides again
+    return {
+      ...render,
+      reviewed: true,
+      score,
+      scorePasses,
+      ai,
+      gates,
+      why: `${render.why}; by the review rule: ${why}`,
+    };
+  }
+  return { approved, reviewed: true, score, scorePasses, ai, gates, why };
+}
+
+/** D34 `render`: approved when the cut's format and length gates were measured and pass, whatever the review says. */
+function renderDecision(cut: CutRecord): { approved: boolean; why: string } {
+  if (!cut.gates.some((g) => g.name === 'format'))
+    return { approved: false, why: 'not measured yet (CUTROOM_APPROVAL=render)' };
+  const failing = cut.gates.filter(
+    (g) => (RENDER_GATES as readonly string[]).includes(g.name) && !g.pass,
+  );
+  if (failing.length > 0)
+    return {
+      approved: false,
+      why: `not playable: ${failing.map((g) => `${g.name} ${gateValue(g.value)} (threshold ${String(g.threshold)})`).join('; ')} (CUTROOM_APPROVAL=render)`,
+    };
   return {
-    approved,
-    reviewed: true,
-    score,
-    scorePasses,
-    ai,
-    gates,
-    why: [scoreLine, ...(blockers.length > 0 ? blockers : ['no blocker'])].join('; '),
+    approved: true,
+    why: `rendered playable: ${cut.gates.some((g) => g.name === 'length') ? 'format and length pass' : 'format passes'} (CUTROOM_APPROVAL=render, D34)`,
   };
 }
 
