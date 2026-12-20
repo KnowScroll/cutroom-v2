@@ -410,6 +410,11 @@ await test('an answer M3 closed one brace early is read (runs 20261220-014730, -
   const once = await review([{ kind: 'stream', chunks: [early], usage }]);
   assert.deepEqual(ok(once.result).review, valid);
   assert.equal(once.bodies.length, 1, 'read at once, no second request');
+  const spaced = `${JSON.stringify(head)} \n,"template_patch":${JSON.stringify(template_patch)}}`;
+  assert.deepEqual(
+    ok((await review([{ kind: 'stream', chunks: [spaced], usage }])).result).review,
+    valid,
+  );
 
   // a closing brace with no comma after it is another slip: still refused, and the spot is shown
   const extra = `${JSON.stringify(valid)}}`;

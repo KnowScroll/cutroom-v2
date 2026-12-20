@@ -325,13 +325,15 @@ function parseJson(text: string): unknown {
     return JSON.parse(json);
   } catch (e) {
     // M3 closes the answer one brace early and goes on (`..."must_fix"}}, "wrong_template": ...}`, runs 20261220-014730 and
-    // -020330, both answers of each review): the object stops at a closing brace and a comma follows. Only one reading is possible, so
-    // that one brace is dropped; the answer is still checked field by field after.
-    const stray = /after JSON at position (\d+)/.exec(String(e));
-    const at = Number(stray?.[1] ?? -1);
-    if (at > 0 && json[at - 1] === '}' && /^\s*,/.test(json.slice(at))) {
+    // -020330, both answers of each review): the parse stops at a comma after a closing brace. That brace is dropped, which is the reading
+    // of every such answer seen. Were the extra brace deeper in, the keys after it would move up a level: the field checks below refuse
+    // those, except a chart note key that is not a number, which cleanCharts drops (one note lost rather than the whole job failed).
+    const at = Number(/after JSON at position (\d+)/.exec(String(e))?.[1] ?? -1);
+    let end = at - 1;
+    while (end >= 0 && /\s/.test(json[end] ?? '')) end--;
+    if (at > 0 && json[at] === ',' && json[end] === '}') {
       try {
-        return JSON.parse(json.slice(0, at - 1) + json.slice(at));
+        return JSON.parse(json.slice(0, end) + json.slice(end + 1));
       } catch {
         // not that slip: report the first break, below
       }

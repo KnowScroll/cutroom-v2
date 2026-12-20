@@ -41,6 +41,19 @@ await test('a low-poly plan gets its host first and the subject right after it',
   assert.deepEqual(ids(q), ['fox', 'transformer', 'token_strip']);
 });
 
+await test('a host listed last goes first, and a subject that is the host stays first', () => {
+  const p = plan([subject, other, host]);
+  assert.deepEqual(repairPlan(p, story, { host: true }), [
+    'the subject\'s asset "transformer" was number 1 in "assets", now right after the host',
+    'the host "fox" was number 3 in "assets", now first (a low-poly reel lists its host first)',
+  ]);
+  assert.deepEqual(ids(p), ['fox', 'transformer', 'token_strip']);
+
+  const q = { ...plan([other, host]), subject: { asset: 'fox' } };
+  repairPlan(q, story, { host: true });
+  assert.deepEqual(ids(q), ['fox', 'token_strip']);
+});
+
 await test('two characters are not guessed at: the subject goes first and the check asks the writer', () => {
   const p = plan([host, { id: 'owl', kind: 'character' }, subject]);
   repairPlan(p, story, { host: true });
