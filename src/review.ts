@@ -324,11 +324,23 @@ function parseJson(text: string): unknown {
   try {
     return JSON.parse(json);
   } catch (e) {
+    // M3 closes the answer one brace early and goes on (`..."must_fix"}}, "wrong_template": ...}`, runs 20261220-014730 and
+    // -020330, both answers of each review): the object stops at a closing brace and a comma follows. Only one reading is possible, so
+    // that one brace is dropped; the answer is still checked field by field after.
+    const stray = /after JSON at position (\d+)/.exec(String(e));
+    const at = Number(stray?.[1] ?? -1);
+    if (at > 0 && json[at - 1] === '}' && /^\s*,/.test(json.slice(at))) {
+      try {
+        return JSON.parse(json.slice(0, at - 1) + json.slice(at));
+      } catch {
+        // not that slip: report the first break, below
+      }
+    }
     // fastreel (engine/lib.mjs extractJson): a bare "position N" made M3 return the same broken JSON again; show it the spot.
-    const at = Number(/position (\d+)/.exec(String(e))?.[1] ?? -1);
-    if (at < 0) throw e;
+    const pos = Number(/position (\d+)/.exec(String(e))?.[1] ?? -1);
+    if (pos < 0) throw e;
     throw new Error(
-      `${String(e)}. The JSON breaks here: «${json.slice(Math.max(0, at - 90), at)}⟨HERE⟩${json.slice(at, at + 40)}». A double quote inside a string must be written \\"`,
+      `${String(e)}. The JSON breaks here: «${json.slice(Math.max(0, pos - 90), pos)}⟨HERE⟩${json.slice(pos, pos + 40)}». A double quote inside a string must be written \\"`,
       { cause: e },
     );
   }

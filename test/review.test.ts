@@ -404,6 +404,20 @@ await test('a score outside 1-5 is rejected: one retry, then an error', async ()
   assert.ok(!existsSync(path.join(twice.outDir, 'review-1.json')), 'nothing saved');
 });
 
+await test('an answer M3 closed one brace early is read (runs 20261220-014730, -020330)', async () => {
+  const { template_patch, ...head } = valid;
+  const early = `${JSON.stringify(head)},"template_patch":${JSON.stringify(template_patch)}}`;
+  const once = await review([{ kind: 'stream', chunks: [early], usage }]);
+  assert.deepEqual(ok(once.result).review, valid);
+  assert.equal(once.bodies.length, 1, 'read at once, no second request');
+
+  // a closing brace with no comma after it is another slip: still refused, and the spot is shown
+  const extra = `${JSON.stringify(valid)}}`;
+  const twice = await review([{ kind: 'stream', chunks: [extra], usage }]);
+  assert.ok(twice.result instanceof Error);
+  assert.match(twice.result.message, /no usable answer twice: .*The JSON breaks here/s);
+});
+
 await test('an unknown note key is rejected, and so is a note outside notes', async () => {
   const music = { ...valid, notes: { ...valid.notes, music: 'louder' } };
   const once = await review([answer(music), answer(valid)]);

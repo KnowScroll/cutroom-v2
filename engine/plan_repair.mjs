@@ -108,7 +108,7 @@ const repairKinds = p => (Array.isArray(p.assets) ? p.assets : []).filter(a => a
 
 // small slips of the form, where only one reading is possible (each one ended or spoiled a paid run, or could have)
 const keyOf = t => text(t).toLowerCase().replace(/[^a-z0-9]+/g, '');
-function repairForm(p) {
+function repairForm(p, { host = false } = {}) {
   const log = [], shots = shotsOf(p), assets = Array.isArray(p.assets) ? p.assets : [], bgs = Array.isArray(p.style?.backgrounds) ? p.style.backgrounds : [];
   // {"param": "state", "value": "unbound", "oxygen_bound": 0}: the example's own words copied as names, so the previews never showed the
   // state (run 20261213-183155). Also in what a carried thing looks like
@@ -118,8 +118,16 @@ function repairForm(p) {
     if (JSON.stringify(a.states) !== was) log.push(`asset "${a.id}": its states were written as "param" and "value", now ${JSON.stringify(a.states)}`);
   }
   for (const s of shots) if (Array.isArray(s.carry)) s.carry.forEach(c => { if (obj(c?.look)) c.look = named(c.look, assets.find(a => a?.id === c.thing)); });
-  // the subject's asset is the hero, and the hero comes first
-  const at = assets.findIndex(a => a?.id && a.id === p.subject?.asset); if (at > 0) { assets.unshift(...assets.splice(at, 1)); log.push(`the subject's asset "${assets[0].id}" was number ${at + 1} in "assets", now first`); }
+  // the subject's asset is the hero, and the hero comes first. A low-poly reel lists its one host first and the hero right after it
+  // (planLpErrors): moving the hero in front of the host made every such plan refused four times over, "no usable plan" (runs 20261220-013030,
+  // -021133, -021333, -021933)
+  const at = assets.findIndex(a => a?.id && a.id === p.subject?.asset), hero = at >= 0 ? assets[at] : null;
+  const hosts = host ? assets.filter(a => a?.kind === 'character') : [], one = hosts.length === 1 ? hosts[0] : null, hostAt = one ? assets.indexOf(one) : -1;
+  if (at > 0) assets.unshift(...assets.splice(at, 1));
+  if (one && assets.indexOf(one) > 0) assets.unshift(...assets.splice(assets.indexOf(one), 1));
+  const now = hero ? assets.indexOf(hero) : -1;
+  if (hero && hero !== one && now !== at) log.push(`the subject's asset "${hero.id}" was number ${at + 1} in "assets", now ${one ? 'right after the host' : 'first'}`);
+  if (one && hostAt > 0) log.push(`the host "${one.id}" was number ${hostAt + 1} in "assets", now first (a low-poly reel lists its host first)`);
   bgs.forEach(b => { if (obj(b) && !text(b.name) && text(b.id)) b.name = b.id; });
   const same = (v, names) => { if (names.includes(v)) return null; const hit = names.filter(n => keyOf(n) && keyOf(n) === keyOf(v)); return hit.length === 1 ? hit[0] : null; };
   shots.forEach((s, i) => {
@@ -293,10 +301,10 @@ function repairHandGraphs(p) {
 
 // repair the plan in place; story: the script's shots (beat, lines); on: which of the template's checks apply; checks: the checks
 // themselves. Returns what was changed, one line each
-export function repairPlan(p, story, { journey = false, charts = false, view = false, labels = false, checks = {}, ink = false } = {}) {
+export function repairPlan(p, story, { journey = false, charts = false, view = false, labels = false, checks = {}, ink = false, host = false } = {}) {
   if (!shotsOf(p) || p.shots.length !== story.length) return [];
   const beats = beatsOf(story), lines = story.map(s => s.lines || []);
-  return [...repairForm(p), ...(ink ? repairKinds(p) : []), ...(journey || charts ? repairPalette(p) : []), ...(charts ? [...repairCharts(p, lines), ...repairHandGraphs(p)] : []), ...(journey ? [...fillWay(p, story), ...repairJourney(p, beats)] : []), ...(view ? repairViews(p, beats) : []),
+  return [...repairForm(p, { host }), ...(ink ? repairKinds(p) : []), ...(journey || charts ? repairPalette(p) : []), ...(charts ? [...repairCharts(p, lines), ...repairHandGraphs(p)] : []), ...(journey ? [...fillWay(p, story), ...repairJourney(p, beats)] : []), ...(view ? repairViews(p, beats) : []),
     ...(journey || view ? repairCarry(p, { beats, lines, checks, labels, small: journey }) : []), ...(labels ? repairBoards(p, lines) : [])];
 }
 
