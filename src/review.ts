@@ -324,11 +324,25 @@ function parseJson(text: string): unknown {
   try {
     return JSON.parse(json);
   } catch (e) {
+    // M3 closes the answer one brace early and goes on (`..."must_fix"}}, "wrong_template": ...}`, runs 20261220-014730 and
+    // -020330, both answers of each review): the parse stops at a comma after a closing brace. That brace is dropped, which is the reading
+    // of every such answer seen. Were the extra brace deeper in, the keys after it would move up a level: the field checks below refuse
+    // those, except a chart note key that is not a number, which cleanCharts drops (one note lost rather than the whole job failed).
+    const at = Number(/after JSON at position (\d+)/.exec(String(e))?.[1] ?? -1);
+    let end = at - 1;
+    while (end >= 0 && /\s/.test(json[end] ?? '')) end--;
+    if (at > 0 && json[at] === ',' && json[end] === '}') {
+      try {
+        return JSON.parse(json.slice(0, end) + json.slice(end + 1));
+      } catch {
+        // not that slip: report the first break, below
+      }
+    }
     // fastreel (engine/lib.mjs extractJson): a bare "position N" made M3 return the same broken JSON again; show it the spot.
-    const at = Number(/position (\d+)/.exec(String(e))?.[1] ?? -1);
-    if (at < 0) throw e;
+    const pos = Number(/position (\d+)/.exec(String(e))?.[1] ?? -1);
+    if (pos < 0) throw e;
     throw new Error(
-      `${String(e)}. The JSON breaks here: «${json.slice(Math.max(0, at - 90), at)}⟨HERE⟩${json.slice(at, at + 40)}». A double quote inside a string must be written \\"`,
+      `${String(e)}. The JSON breaks here: «${json.slice(Math.max(0, pos - 90), pos)}⟨HERE⟩${json.slice(pos, pos + 40)}». A double quote inside a string must be written \\"`,
       { cause: e },
     );
   }

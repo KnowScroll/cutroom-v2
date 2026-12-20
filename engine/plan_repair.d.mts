@@ -18,6 +18,8 @@ export interface RepairOn {
   view?: boolean;
   labels?: boolean;
   ink?: boolean;
+  /** A low-poly reel: its one host (kind "character") is listed first and the subject's asset right after it. */
+  host?: boolean;
   checks?: Record<string, string | undefined>;
 }
 /** Repair a storyboard in place from the script's shots; returns what was changed, one line each. */
